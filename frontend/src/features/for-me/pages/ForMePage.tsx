@@ -27,6 +27,7 @@ import { useAppSelector } from "@/store/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ITrack } from "@/features/track/types";
 import { AnimatePresence, motion } from "framer-motion";
+import { useAutoTour, FOR_ME_TOUR_ID } from "@/features/onboarding";
 
 const SESSION_LIMIT = 10;
 
@@ -51,6 +52,14 @@ export const ForMePage = () => {
   const [tasteSkipped, setTasteSkipped] = useState(
     () => typeof window !== "undefined" && sessionStorage.getItem(TASTE_SKIP_KEY) === "1",
   );
+
+  // Auto trigger For Me Tour on first visit
+  useAutoTour({
+    tourId: FOR_ME_TOUR_ID,
+    delayMs: 700,
+    requiresRoute: "/for-me",
+  });
+
   const [refreshing, setRefreshing] = useState(false);
   const replaceQueue = useRef(false);
   const tasteKey = `${mix ?? "default"}|${mood ?? ""}|${genreIds.join(",")}`;
@@ -344,14 +353,16 @@ export const ForMePage = () => {
             transition={{ duration: 0.3 }}
             className="absolute inset-x-0 top-0 z-[55] pointer-events-none"
           >
-            <ForMeSessionBar
-              mix={mix ?? 0.5}
-              mood={mood}
-              refreshing={refreshing}
-              onMix={setMix}
-              onMood={setMood}
-              onRefresh={refreshTaste}
-            />
+            <div data-tour="for-me-vibes" className="pointer-events-auto">
+              <ForMeSessionBar
+                mix={mix ?? 0.5}
+                mood={mood}
+                refreshing={refreshing}
+                onMix={setMix}
+                onMood={setMood}
+                onRefresh={refreshTaste}
+              />
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -367,6 +378,7 @@ export const ForMePage = () => {
       {/* ForMeSessionActions has been moved inside FeedItem as a Drawer */}
       <div className="flex h-full pt-0">
         <div
+          data-tour="for-me-radar"
           className="relative min-w-0 flex-1"
           onWheel={onWheel}
           onTouchStart={onTouchStart}
@@ -397,7 +409,7 @@ export const ForMePage = () => {
           />
         </div>
         {!hideUI && (
-          <aside className="hidden w-80 shrink-0 flex-col border-l border-white/10 bg-black/50 pt-16 lg:flex">
+          <aside data-tour="for-me-tracks-list" className="hidden w-80 shrink-0 flex-col border-l border-white/10 bg-black/50 pt-16 lg:flex">
             <p className="px-4 pb-2 text-xs font-semibold uppercase tracking-wide text-white/60">
               Tiếp theo
             </p>

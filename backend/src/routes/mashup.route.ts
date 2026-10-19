@@ -12,7 +12,7 @@ import {
 
 const router = express.Router();
 
-// Public routes
+// ── Static routes (Public / Admin / Auth) ──────────────────────────────────
 router.get("/feed", mashupController.getFeed);
 router.get("/admin", protect, authorize("admin"), mashupController.getAdminMashups);
 router.post(
@@ -22,22 +22,22 @@ router.post(
   validate(mashupIdParamSchema),
   mashupController.adminSetPublish,
 );
+
+// Auth required static routes
+router.get("/my", protect, mashupController.getMyMashups);
+router.post("/ai-generate", protect, validate(aiGenerateMashupSchema), mashupController.aiGenerateMashup);
+router.post("/suggest", protect, validate(suggestShortsSchema), mashupController.suggestShorts);
+router.post("/create", protect, validate(createMashupSchema), mashupController.createMashup);
+
+// ── Dynamic routes (/:id) - MUST be defined after static routes ─────────────
 router.get("/:id", optionalAuth, mashupController.getMashup);
 
-// Auth required routes
-router.use(protect);
-
-router.post("/:id/like", validate(mashupIdParamSchema), mashupController.likeMashup);
-router.post("/:id/share", validate(mashupIdParamSchema), mashupController.shareMashup);
-router.get("/my", mashupController.getMyMashups);
-router.post("/ai-generate", validate(aiGenerateMashupSchema), mashupController.aiGenerateMashup);
-router.post("/suggest", validate(suggestShortsSchema), mashupController.suggestShorts);
-router.post("/create", validate(createMashupSchema), mashupController.createMashup);
-
-// Specific Mashup operations (Put /:id AFTER /my and other static paths)
-router.put("/:id", validate(updateMashupSchema), mashupController.updateMashup);
-router.delete("/:id", validate(mashupIdParamSchema), mashupController.deleteMashup);
-router.post("/:id/publish", validate(mashupIdParamSchema), mashupController.publishMashup);
-router.post("/:id/draft", validate(mashupIdParamSchema), mashupController.unpublishMashup);
+// Auth required dynamic operations
+router.post("/:id/like", protect, validate(mashupIdParamSchema), mashupController.likeMashup);
+router.post("/:id/share", protect, validate(mashupIdParamSchema), mashupController.shareMashup);
+router.put("/:id", protect, validate(updateMashupSchema), mashupController.updateMashup);
+router.delete("/:id", protect, validate(mashupIdParamSchema), mashupController.deleteMashup);
+router.post("/:id/publish", protect, validate(mashupIdParamSchema), mashupController.publishMashup);
+router.post("/:id/draft", protect, validate(mashupIdParamSchema), mashupController.unpublishMashup);
 
 export default router;

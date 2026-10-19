@@ -25,11 +25,10 @@ import { useRoomMutations } from "@/features/music-room/hooks/useRoomMutations";
 import { useSocket } from "@/hooks/useSocket";
 import { RoomErrorCode } from "@/config/constants";
 import { setIsPlaying } from "@/features/player/slice/playerSlice";
+import { useAutoTour, ROOM_TOUR_ID } from "@/features/onboarding";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const selectAuth = (state: any) => state.auth.user;
-
-
 
 const MusicRoomPage = () => {
   const { roomCode } = useParams<{ roomCode: string }>();
@@ -37,6 +36,15 @@ const MusicRoomPage = () => {
   const dispatch = useDispatch();
   const currentUser = useSelector(selectAuth);
   const { isConnected } = useSocket();
+
+  // Auto trigger Room Tour on first entry into room
+  useAutoTour({
+    tourId: ROOM_TOUR_ID,
+    triggerCondition: Boolean(roomCode),
+    delayMs: 800,
+    requiresRoute: "/rooms",
+  });
+
 
   const {
     joinRoom,

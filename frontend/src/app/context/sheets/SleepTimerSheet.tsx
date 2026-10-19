@@ -1,27 +1,53 @@
+// src/app/context/sheets/SleepTimerSheet.tsx
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { Clock } from "lucide-react";
+import {
+  Moon,
+  Sparkles,
+  Clock,
+  Plus,
+  Volume2,
+  CloudRain,
+  CloudLightning,
+  Waves,
+  Droplets,
+  Wind,
+  Flame,
+  Trees,
+  Activity,
+  Brain,
+  VolumeX,
+  Disc,
+  ListMusic,
+  Check,
+  SunDim,
+  SlidersHorizontal,
+  Music,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Input } from "@/components/ui/input";
 import {
   SheetBackdrop,
   SheetWrapper,
   HandleBar,
-  CancelFooter,
 } from "../sheetPrimitives";
-import { useSleepTimer } from "@/features/player/sleepTimer/SleepTimerProvider";
-import { handleError } from "@/utils/handleError";
-
-const PRESETS = [10, 20, 30, 60];
+import {
+  useSleepTimer,
+  type SleepMode,
+} from "@/features/player/sleepTimer/SleepTimerProvider";
+import { type AmbientSoundType } from "@/features/player/sleepTimer/ambientSound.service";
+import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
+import { TrackTitleMarquee } from "@/features/player/components/TrackTitleMarquee";
+import { selectCurrentTrack } from "@/features/player/slice/playerSlice";
+import { useAppSelector } from "@/store/hooks";
+import { cn } from "@/lib/utils";
 
 function formatMs(ms: number) {
-  if (ms <= 0) return "0:00";
+  if (ms <= 0) return "00:00";
   const s = Math.floor(ms / 1000);
   const m = Math.floor(s / 60);
   const ss = s % 60;
-  return `${m}:${ss.toString().padStart(2, "0")}`;
+  return `${m.toString().padStart(2, "0")}:${ss.toString().padStart(2, "0")}`;
 }
 
 export interface SleepTimerSheetProps {
@@ -34,268 +60,592 @@ export const SleepTimerSheet: React.FC<SleepTimerSheetProps> = ({
   onClose,
 }) => {
   const sleep = useSleepTimer();
+  const currentTrack = useAppSelector(selectCurrentTrack);
   const [minutes, setMinutes] = useState<number>(30);
-  const [mode, setMode] = useState<"fade" | "pause" | "stop" | "after-track">(
-    "fade",
-  );
+  const [mode, setMode] = useState<SleepMode>("fade");
   const [fadeSec, setFadeSec] = useState<number>(60);
-  const [showHistory, setShowHistory] = useState(false);
+  const [customSlider, setCustomSlider] = useState<number>(30);
 
+  // Sync state on open
+  useEffect(() => {
+    if (isOpen) {
+      if (sleep.active) {
+        setMode(sleep.mode);
+        setFadeSec(Math.round((sleep.fadeDurationMs || 60000) / 1000));
+      } else {
+        setMinutes(30);
+        setCustomSlider(30);
+        setMode("fade");
+      }
+    }
+  }, [isOpen, sleep.active, sleep.mode, sleep.fadeDurationMs]);
+
+  // Track remaining duration for "after-track" preview
   const trackRemainingMs = useMemo(() => {
-    if (mode !== "after-track") return null;
     try {
       const audio = document.querySelector("audio") as HTMLMediaElement | null;
       if (audio && Number.isFinite(audio.duration)) {
-        const rem = Math.max(
-          0,
-          (audio.duration - (audio.currentTime || 0)) * 1000,
-        );
-        return rem;
+        return Math.max(0, (audio.duration - (audio.currentTime || 0)) * 1000);
       }
     } catch (e) {
       // ignore
-      handleError(e, "Failed to get audio element for sleep timer");
     }
     return null;
-  }, [mode, isOpen]);
-
-  useEffect(() => {
-    if (isOpen && sleep.active) {
-      const mins = Math.max(1, Math.ceil(sleep.remainingMs / 60000));
-      setMinutes(mins);
-      setMode(sleep.mode);
-      setFadeSec(
-        Math.max(5, Math.round((sleep.fadeDurationMs || 30000) / 1000)),
-      );
-    }
   }, [isOpen]);
 
-  const remaining = useMemo(
-    () => formatMs(sleep.remainingMs),
-    [sleep.remainingMs],
-  );
+  // Radial countdown progress calculation
+  const progressPercent = useMemo(() => {
+    if (!sleep.active || sleep.totalDurationMs <= 0) return 0;
+    const elapsed = sleep.totalDurationMs - sleep.remainingMs;
+    return Math.max(0, Math.min(1, elapsed / sleep.totalDurationMs));
+  }, [sleep.active, sleep.remainingMs, sleep.totalDurationMs]);
 
-  const start = () => {
-    sleep.open(minutes, { mode, fadeDurationMs: fadeSec * 1000 });
-    onClose();
+  // SVG circular ring values
+  const radius = 72;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference - (1 - progressPercent) * circumference;
+
+  const handleStartPreset = (mins: number, selectedMode: SleepMode = "fade") => {
+    setMinutes(mins);
+    setMode(selectedMode);
+    sleep.open(mins, { mode: selectedMode, fadeDurationMs: fadeSec * 1000 });
   };
 
+  const handleStartCustom = () => {
+    sleep.open(customSlider, { mode, fadeDurationMs: fadeSec * 1000 });
+  };
+
+  const handleOpenNightMode = () => {
+    onClose();
+    sleep.setIsNightMode(true);
+  };
+
+  const PRESETS: { label: string; mins: number; desc: string; icon: any; mode?: SleepMode }[] = [
+    { label: "15 phút", mins: 15, desc: "Chợp mắt", icon: Sparkles },
+    { label: "30 phút", mins: 30, desc: "Chuẩn giấc", icon: Moon },
+    { label: "45 phút", mins: 45, desc: "Ngủ sâu", icon: Clock },
+    { label: "60 phút", mins: 60, desc: "Thư giãn dài", icon: Clock },
+    {
+      label: "Hết bài này",
+      mins: Math.ceil((trackRemainingMs || 180000) / 60000),
+      desc: trackRemainingMs ? `${formatMs(trackRemainingMs)}` : "Hết bản nhạc",
+      icon: Disc,
+      mode: "after-track",
+    },
+    {
+      label: "Hết danh sách",
+      mins: 60,
+      desc: "Hết hàng đợi",
+      icon: ListMusic,
+      mode: "end-of-queue",
+    },
+  ];
+
+  const AMBIENT_OPTIONS: { type: AmbientSoundType; label: string; desc: string; icon: any }[] = [
+    { type: "none", label: "Tắt", desc: "Không âm nền", icon: VolumeX },
+    { type: "rain", label: "Mưa đêm", desc: "Mưa rào dịu", icon: CloudRain },
+    { type: "thunder", label: "Sấm giông", desc: "Mưa kèm sấm", icon: CloudLightning },
+    { type: "ocean", label: "Sóng biển", desc: "Sóng vỗ bờ", icon: Waves },
+    { type: "stream", label: "Suối rừng", desc: "Nước róc rách", icon: Droplets },
+    { type: "breeze", label: "Gió đêm", desc: "Gió luồn cây", icon: Wind },
+    { type: "campfire", label: "Lửa trại", desc: "Lửa bập bùng", icon: Flame },
+    { type: "birds", label: "Rừng khuya", desc: "Rừng & chim", icon: Trees },
+    { type: "white_noise", label: "Ồn trắng", desc: "Tạp âm ru ngủ", icon: Activity },
+    { type: "binaural", label: "Sóng Delta", desc: "2.5Hz ngủ sâu", icon: Brain },
+  ];
+
+  // Dual Audio Cross-Mixer UI Component
+  const renderDualSoundMixer = () => (
+    <div className="p-4 rounded-2xl bg-muted/30 border border-border/80 space-y-4 w-full">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+          <SlidersHorizontal className="size-3.5 text-primary" />
+          Bộ hòa âm (Sound Cross-Mixer)
+        </span>
+        <div className="flex items-center gap-1.5 text-[11px] font-mono">
+          <span className="text-primary font-semibold">
+            🎵 {Math.round(sleep.musicVolume * 100)}%
+          </span>
+          <span className="text-muted-foreground/60">/</span>
+          <span className="text-emerald-500 font-semibold">
+            🌧️ {Math.round(sleep.ambientVolume * 100)}%
+          </span>
+        </div>
+      </div>
+
+      {/* Dual Volume Sliders */}
+      <div className="space-y-3">
+        {/* Music Volume */}
+        <div>
+          <div className="flex items-center justify-between text-xs mb-1.5">
+            <span className="text-muted-foreground flex items-center gap-1.5 font-medium">
+              <Music className="size-3.5 text-primary" />
+              Âm lượng bài hát
+            </span>
+            <span className="font-mono font-bold text-foreground text-[11px]">
+              {Math.round(sleep.musicVolume * 100)}%
+            </span>
+          </div>
+          <Slider
+            value={[sleep.musicVolume]}
+            min={0}
+            max={1}
+            step={0.05}
+            onValueChange={(val) => sleep.setMusicVolume(val[0])}
+            className="cursor-pointer"
+          />
+        </div>
+
+        {/* Ambient Effect Volume */}
+        <div>
+          <div className="flex items-center justify-between text-xs mb-1.5">
+            <span className="text-muted-foreground flex items-center gap-1.5 font-medium">
+              <Waves className="size-3.5 text-emerald-500" />
+              Âm thanh ru ngủ ({sleep.ambientType === "none" ? "Đang tắt" : AMBIENT_OPTIONS.find((o) => o.type === sleep.ambientType)?.label})
+            </span>
+            <span className="font-mono font-bold text-foreground text-[11px]">
+              {Math.round(sleep.ambientVolume * 100)}%
+            </span>
+          </div>
+          <Slider
+            value={[sleep.ambientVolume]}
+            min={0.05}
+            max={1}
+            step={0.05}
+            disabled={sleep.ambientType === "none"}
+            onValueChange={(val) => sleep.setAmbientVolume(val[0])}
+            className={cn("cursor-pointer", sleep.ambientType === "none" && "opacity-40 pointer-events-none")}
+          />
+        </div>
+      </div>
+
+      {/* Visual Balance Bar */}
+      <div>
+        <div className="h-2 w-full rounded-full bg-muted/60 overflow-hidden flex ring-1 ring-border/50">
+          <div
+            className="bg-primary h-full transition-all duration-200"
+            style={{ width: `${Math.round(sleep.balanceRatio * 100)}%` }}
+          />
+          <div
+            className="bg-emerald-500 h-full transition-all duration-200"
+            style={{ width: `${100 - Math.round(sleep.balanceRatio * 100)}%` }}
+          />
+        </div>
+        <div className="flex justify-between text-[10px] text-muted-foreground mt-1 font-medium">
+          <span>100% Nhạc</span>
+          <span className="font-mono text-foreground/70">Tỷ lệ hòa âm</span>
+          <span>100% Âm nền</span>
+        </div>
+      </div>
+
+      {/* 4 Quick Mix Preset Buttons */}
+      <div>
+        <label className="text-[11px] font-semibold text-muted-foreground block mb-1.5">
+          Preset hòa âm nhanh
+        </label>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          <button
+            type="button"
+            onClick={() => sleep.applyMixPreset("music-heavy")}
+            className="py-1.5 px-2 rounded-xl bg-card hover:bg-muted border border-border/70 hover:border-primary/40 text-[11px] font-semibold text-foreground transition-all active:scale-95 text-center"
+          >
+            🎵 Nhạc 85/20
+          </button>
+          <button
+            type="button"
+            onClick={() => sleep.applyMixPreset("balanced")}
+            className="py-1.5 px-2 rounded-xl bg-card hover:bg-muted border border-border/70 hover:border-primary/40 text-[11px] font-semibold text-foreground transition-all active:scale-95 text-center"
+          >
+            ⚖️ Cân bằng 50/50
+          </button>
+          <button
+            type="button"
+            onClick={() => sleep.applyMixPreset("ambient-heavy")}
+            className="py-1.5 px-2 rounded-xl bg-card hover:bg-muted border border-border/70 hover:border-primary/40 text-[11px] font-semibold text-foreground transition-all active:scale-95 text-center"
+          >
+            🌧️ Âm nền 20/80
+          </button>
+          <button
+            type="button"
+            onClick={() => sleep.applyMixPreset("ambient-only")}
+            className="py-1.5 px-2 rounded-xl bg-card hover:bg-muted border border-border/70 hover:border-primary/40 text-[11px] font-semibold text-foreground transition-all active:scale-95 text-center"
+          >
+            🍃 Chỉ âm nền
+          </button>
+        </div>
+      </div>
+
+      {/* Smart Sync Toggle */}
+      <div className="flex items-center justify-between pt-2 border-t border-border/50 text-xs">
+        <span className="text-muted-foreground">Tự tạm dừng âm nền khi tạm dừng nhạc</span>
+        <button
+          type="button"
+          onClick={() => sleep.setSyncWithMusic(!sleep.syncWithMusic)}
+          className={cn(
+            "px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all border",
+            sleep.syncWithMusic
+              ? "bg-primary/10 border-primary/30 text-primary"
+              : "bg-muted border-border text-muted-foreground",
+          )}
+        >
+          {sleep.syncWithMusic ? "Đang bật" : "Tắt"}
+        </button>
+      </div>
+    </div>
+  );
+
+  // Sound Effects Catalog (9 Soundscapes)
+  const renderSoundEffectsGrid = () => (
+    <div className="p-4 rounded-2xl bg-muted/30 border border-border/80 w-full">
+      <div className="flex items-center justify-between mb-2.5">
+        <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+          <Waves className="size-3.5 text-primary" />
+          Âm thanh ru ngủ tự nhiên (9 Hiệu ứng)
+        </span>
+        {sleep.ambientType !== "none" && (
+          <span className="text-[11px] text-emerald-500 font-mono font-semibold">
+            Đang phát: {AMBIENT_OPTIONS.find((o) => o.type === sleep.ambientType)?.label}
+          </span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+        {AMBIENT_OPTIONS.map((opt) => {
+          const Icon = opt.icon;
+          const isSelected = sleep.ambientType === opt.type;
+          return (
+            <button
+              key={opt.type}
+              type="button"
+              onClick={() => sleep.setAmbientSound(opt.type)}
+              className={cn(
+                "flex flex-col items-center justify-center p-2 rounded-xl text-xs transition-all active:scale-95 text-center group",
+                isSelected
+                  ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 font-bold border border-primary"
+                  : "bg-card hover:bg-muted text-muted-foreground hover:text-foreground border border-border/60",
+              )}
+            >
+              <Icon className={cn("size-4 mb-1 transition-transform group-hover:scale-110", isSelected && "animate-pulse")} />
+              <span className="font-semibold text-[11px] truncate w-full">{opt.label}</span>
+              <span className={cn("text-[9px] truncate w-full mt-0.5", isSelected ? "text-primary-foreground/80" : "text-muted-foreground/70")}>
+                {opt.desc}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <>
-          <SheetBackdrop onClick={onClose} />
+    <>
+      <AnimatePresence>
+        {isOpen && (
+          <SheetBackdrop key="sleep-timer-backdrop" onClick={onClose} zIndex={90} />
+        )}
+      </AnimatePresence>
 
-          <SheetWrapper ariaLabel="Hẹn giờ ngủ" onClose={onClose}>
-            <HandleBar />
+      <AnimatePresence>
+        {isOpen && (
+          <SheetWrapper
+            key="sleep-timer-wrapper"
+            ariaLabel="Hẹn giờ ngủ"
+            zIndex={91}
+            onClose={onClose}
+          >
+            <div className="bg-card text-card-foreground border-t sm:border border-border/80 backdrop-blur-2xl shadow-2xl overflow-hidden rounded-t-3xl sm:rounded-3xl">
+              <HandleBar />
 
-            <div className="px-5 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl bg-muted-foreground/8 p-2">
-                  <Clock className="w-5 h-5 text-primary" />
-                </div>
-                <div>
-                  <div className="text-lg font-semibold">Hẹn giờ ngủ</div>
-                  <div className="text-xs text-muted-foreground">
-                    Tự động dừng hoặc fade nhạc
+              <div className="px-5 pt-2 pb-6 max-h-[85vh] overflow-y-auto no-scrollbar">
+                {/* Header with Glowing Bedtime Moon */}
+                <div className="flex items-center justify-between pb-4 border-b border-border/60">
+                  <div className="flex items-center gap-3">
+                    <div className="size-10 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center shadow-lg shadow-primary/10">
+                      <Moon className="size-5 text-primary animate-pulse" />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-bold text-foreground flex items-center gap-1.5">
+                        Hẹn giờ ngủ & Hòa âm
+                        <Sparkles className="size-3.5 text-primary fill-current" />
+                      </h2>
+                      <p className="text-xs text-muted-foreground">
+                        Tự động làm dịu âm thanh và hòa trộn hiệu ứng ru ngủ sâu
+                      </p>
+                    </div>
                   </div>
-                </div>
-              </div>
 
-              <div className="mt-4 space-y-3">
-                <div className="flex gap-2 flex-wrap">
-                  {PRESETS.map((p) => (
-                    <Button
-                      key={p}
-                      variant={p === minutes ? "secondary" : "outline"}
-                      onClick={() => setMinutes(p)}
-                      size="sm"
-                      disabled={mode === "after-track"}
-                    >
-                      {p}m
-                    </Button>
-                  ))}
-
-                  <div className="flex items-center gap-2 ml-1">
-                    <Input
-                      type="number"
-                      min={1}
-                      max={1440}
-                      value={minutes}
-                      onChange={(e) =>
-                        setMinutes(
-                          Math.max(
-                            1,
-                            Math.min(1440, Number(e.target.value || 0)),
-                          ),
-                        )
-                      }
-                      className="w-20"
-                      aria-label="Phút"
-                      disabled={mode === "after-track"}
-                    />
-                    <span className="text-sm text-muted-foreground">phút</span>
-                  </div>
-                </div>
-
-                {mode === "after-track" && (
-                  <div className="text-sm text-muted-foreground">
-                    {trackRemainingMs != null
-                      ? `Bài hiện tại còn ${formatMs(trackRemainingMs)} — tự động áp dụng`
-                      : "Sau khi bài hát hiện tại kết thúc"}
-                  </div>
-                )}
-
-                <div>
-                  <div className="text-sm font-medium mb-2">Hành động</div>
-                  <RadioGroup
-                    value={mode}
-                    onValueChange={(v) => setMode(v as any)}
+                  {/* Night Clock Button */}
+                  <button
+                    type="button"
+                    onClick={handleOpenNightMode}
+                    title="Mở màn hình đêm chống chói"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/10 hover:bg-primary/20 border border-primary/20 text-primary text-xs font-semibold transition-all active:scale-95"
                   >
-                    <div className="grid gap-2">
-                      <label className="flex items-center gap-2">
-                        <RadioGroupItem value="fade" />
-                        <span className="ml-2">Fade dần rồi tạm dừng</span>
-                      </label>
-                      <label className="flex items-center gap-2">
-                        <RadioGroupItem value="pause" />
-                        <span className="ml-2">Tạm dừng ngay lập tức</span>
-                      </label>
-                      <label className="flex items-center gap-2">
-                        <RadioGroupItem value="stop" />
-                        <span className="ml-2">Dừng và reset</span>
-                      </label>
-                      <label className="flex items-center gap-2">
-                        <RadioGroupItem value="after-track" />
-                        <span className="ml-2">
-                          Sau khi bài hát hiện tại kết thúc
-                        </span>
-                      </label>
-                    </div>
-                  </RadioGroup>
+                    <SunDim className="size-3.5" />
+                    <span>Màn hình đêm</span>
+                  </button>
                 </div>
 
-                {mode === "fade" && (
-                  <div>
-                    <div className="text-sm font-medium mb-2">
-                      Thời lượng fade: {fadeSec}s
-                    </div>
-                    <Slider
-                      value={[fadeSec]}
-                      min={5}
-                      max={120}
-                      step={5}
-                      onValueChange={(v) => setFadeSec(v[0])}
+                {/* Compact Track Preview Pill */}
+                {currentTrack && (
+                  <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-muted/40 border border-border/50 my-3">
+                    <ImageWithFallback
+                      src={currentTrack.coverImage}
+                      alt={currentTrack.title}
+                      className="size-10 rounded-xl object-cover shrink-0 ring-1 ring-border/50"
                     />
+                    <div className="flex-1 min-w-0">
+                      <TrackTitleMarquee
+                        id={currentTrack._id}
+                        title={currentTrack.title}
+                        mainArtist={
+                          currentTrack.artist || {
+                            _id: "",
+                            name: "Unknown",
+                            slug: "",
+                          }
+                        }
+                        featuringArtists={currentTrack.featuringArtists}
+                        className="text-xs font-medium"
+                        titleClassName="text-foreground font-semibold"
+                        artistClassName="text-xs text-muted-foreground"
+                      />
+                    </div>
                   </div>
                 )}
 
-                <div className="text-sm text-muted-foreground">
-                  {sleep.active
-                    ? `Đang hoạt động — ${remaining} còn lại`
-                    : "Chưa có hẹn giờ"}
-                </div>
-              </div>
-            </div>
+                {/* ─────────────────────────────────────────────────────────────
+                    STATE A: TIMER ACTIVE (RADIAL COUNTDOWN & DUAL MIXER)
+                    ───────────────────────────────────────────────────────────── */}
+                {sleep.active ? (
+                  <div className="py-4 flex flex-col items-center space-y-5">
+                    {/* Radial Countdown Progress Ring */}
+                    <div className="relative size-44 flex items-center justify-center my-1">
+                      <svg className="size-full -rotate-90" viewBox="0 0 160 160">
+                        {/* Background track circle */}
+                        <circle
+                          cx="80"
+                          cy="80"
+                          r={radius}
+                          className="stroke-muted"
+                          strokeWidth="8"
+                          fill="transparent"
+                        />
+                        {/* Animated progress circle */}
+                        <circle
+                          cx="80"
+                          cy="80"
+                          r={radius}
+                          className="stroke-primary transition-all duration-500 ease-linear"
+                          strokeWidth="8"
+                          strokeDasharray={circumference}
+                          strokeDashoffset={strokeDashoffset}
+                          strokeLinecap="round"
+                          fill="transparent"
+                        />
+                      </svg>
 
-            <div className="px-4">
-              <div className="flex items-center gap-2 w-full">
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    sleep.cancel();
-                    onClose();
-                  }}
-                >
-                  Hủy hẹn giờ
-                </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() => setShowHistory((s) => !s)}
-                >
-                  Lịch sử
-                </Button>
-                <div className="flex-1" />
-                <Button onClick={start} disabled={minutes <= 0}>
-                  {sleep.active ? "Cập nhật" : "Bắt đầu"}
-                </Button>
-              </div>
-            </div>
-
-            {showHistory && (
-              <div className="mt-4 max-h-44 overflow-y-auto space-y-2 border-t border-border pt-3 px-5">
-                {sleep.getSessions().length === 0 && (
-                  <div className="text-sm text-muted-foreground">
-                    Chưa có lịch sử
-                  </div>
-                )}
-                {sleep
-                  .getSessions()
-                  .slice()
-                  .reverse()
-                  .slice(0, 20)
-                  .map((s: any) => (
-                    <div
-                      key={s.id}
-                      className="flex items-center justify-between text-sm"
-                    >
-                      <div className="flex-1">
-                        <div className="font-medium">
-                          {s.mode} —{" "}
-                          {s.plannedEnd
-                            ? `${Math.round((s.plannedEnd - s.startedAt) / 60000)}m`
-                            : "-"}
-                        </div>
-                        <div className="text-muted-foreground text-xs">
-                          {new Date(s.startedAt).toLocaleString()} •{" "}
-                          {s.endedAt
-                            ? new Date(s.endedAt).toLocaleString()
-                            : "active"}
-                        </div>
-                      </div>
-                      <div className="ml-3 flex items-center gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            const mins = s.plannedEnd
-                              ? Math.max(
-                                  1,
-                                  Math.round(
-                                    (s.plannedEnd - s.startedAt) / 60000,
-                                  ),
-                                )
-                              : minutes;
-                            sleep.open(mins, {
-                              mode: s.mode,
-                              fadeDurationMs: s.fadeDurationMs ?? 30000,
-                            });
-                            onClose();
-                          }}
-                        >
-                          Khởi động lại
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            sleep.clearSessions();
-                            setShowHistory(false);
-                          }}
-                        >
-                          Xóa
-                        </Button>
+                      {/* Inside Radial: Countdown & Icon */}
+                      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                        <Moon className="size-5 text-primary mb-1 animate-pulse" />
+                        <span className="text-3xl font-extrabold text-foreground font-mono tracking-tight">
+                          {formatMs(sleep.remainingMs)}
+                        </span>
+                        <span className="text-[11px] font-medium text-muted-foreground mt-0.5">
+                          {sleep.mode === "fade"
+                            ? "Làm dịu êm ái"
+                            : sleep.mode === "after-track"
+                            ? "Hết bài này"
+                            : "Tự động tắt"}
+                        </span>
                       </div>
                     </div>
-                  ))}
-              </div>
-            )}
 
-            <CancelFooter onClose={onClose} />
+                    {/* Quick Extend Buttons (+5m, +15m, +30m) */}
+                    <div className="w-full">
+                      <p className="text-xs font-semibold text-muted-foreground text-center mb-2">
+                        Gia hạn nhanh giấc ngủ
+                      </p>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[5, 15, 30].map((mins) => (
+                          <button
+                            key={mins}
+                            type="button"
+                            onClick={() => sleep.extendMinutes(mins)}
+                            className="flex items-center justify-center gap-1 py-2 px-3 rounded-xl bg-muted/50 hover:bg-muted text-foreground border border-border/80 hover:border-primary/40 text-xs font-bold transition-all active:scale-95"
+                          >
+                            <Plus className="size-3.5 text-primary" />
+                            <span>{mins} phút</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Dual Audio Cross-Mixer */}
+                    {renderDualSoundMixer()}
+
+                    {/* Ambient Sound Effects Catalog */}
+                    {renderSoundEffectsGrid()}
+
+                    {/* Action Footer: Cancel & Close */}
+                    <div className="flex items-center gap-3 w-full pt-2 border-t border-border/60">
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          sleep.cancel();
+                          onClose();
+                        }}
+                        className="flex-1 rounded-xl border-destructive/30 hover:bg-destructive/10 text-destructive font-semibold"
+                      >
+                        Hủy hẹn giờ
+                      </Button>
+                      <Button
+                        onClick={onClose}
+                        className="flex-1 rounded-xl bg-secondary hover:bg-secondary/80 text-secondary-foreground font-semibold"
+                      >
+                        Xong
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  /* ─────────────────────────────────────────────────────────────
+                     STATE B: TIMER SETUP (CHOOSE PRESET / CUSTOM / DUAL MIXER)
+                     ───────────────────────────────────────────────────────────── */
+                  <div className="py-3 space-y-5">
+                    {/* Presets Grid */}
+                    <div>
+                      <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block mb-2.5">
+                        Chọn thời gian hẹn giờ
+                      </label>
+                      <div className="grid grid-cols-3 gap-2.5">
+                        {PRESETS.map((preset) => {
+                          const Icon = preset.icon;
+                          const isSelected =
+                            minutes === preset.mins && (preset.mode ? mode === preset.mode : mode !== "after-track" && mode !== "end-of-queue");
+                          return (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() => handleStartPreset(preset.mins, preset.mode || "fade")}
+                              className={cn(
+                                "relative flex flex-col items-start p-3 rounded-2xl text-left transition-all active:scale-95 group",
+                                isSelected
+                                  ? "bg-primary text-primary-foreground shadow-lg shadow-primary/25 border border-primary font-medium"
+                                  : "bg-muted/40 hover:bg-muted/80 border border-border text-foreground",
+                              )}
+                            >
+                              <div className="flex items-center justify-between w-full mb-1">
+                                <Icon className={cn("size-4", isSelected ? "text-primary-foreground" : "text-primary")} />
+                                {isSelected && <Check className="size-3.5 text-primary-foreground" />}
+                              </div>
+                              <span className="font-bold text-sm block leading-tight">
+                                {preset.label}
+                              </span>
+                              <span
+                                className={cn(
+                                  "text-[10px] mt-0.5",
+                                  isSelected ? "text-primary-foreground/80" : "text-muted-foreground group-hover:text-foreground/80",
+                                )}
+                              >
+                                {preset.desc}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Custom Minute Slider */}
+                    <div className="p-4 rounded-2xl bg-muted/30 border border-border/80">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-semibold text-foreground">
+                          Tùy chỉnh số phút
+                        </span>
+                        <span className="text-base font-bold text-primary font-mono">
+                          {customSlider} phút
+                        </span>
+                      </div>
+                      <Slider
+                        value={[customSlider]}
+                        min={5}
+                        max={120}
+                        step={5}
+                        onValueChange={(val) => {
+                          setCustomSlider(val[0]);
+                          setMinutes(val[0]);
+                          setMode("fade");
+                        }}
+                        className="cursor-pointer"
+                      />
+                      <div className="flex justify-between text-[10px] text-muted-foreground mt-1 font-mono">
+                        <span>5m</span>
+                        <span>30m</span>
+                        <span>60m</span>
+                        <span>90m</span>
+                        <span>120m</span>
+                      </div>
+                    </div>
+
+                    {/* Fade-out Mode Selection */}
+                    <div>
+                      <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block mb-2">
+                        Hiệu ứng khi dừng nhạc
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setMode("fade")}
+                          className={cn(
+                            "p-3 rounded-xl text-left border transition-all text-xs",
+                            mode === "fade"
+                              ? "bg-primary/10 border-primary text-primary font-semibold"
+                              : "bg-muted/30 border-border text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          <p className="font-bold text-foreground text-xs mb-0.5">Làm dịu êm ái (Fade)</p>
+                          <p className="text-[10.5px] text-muted-foreground">Giảm âm lượng dần trong {fadeSec}s</p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setMode("pause")}
+                          className={cn(
+                            "p-3 rounded-xl text-left border transition-all text-xs",
+                            mode === "pause"
+                              ? "bg-primary/10 border-primary text-primary font-semibold"
+                              : "bg-muted/30 border-border text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          <p className="font-bold text-foreground text-xs mb-0.5">Dừng tức thì</p>
+                          <p className="text-[10.5px] text-muted-foreground">Tắt nhạc ngay khi hết giờ</p>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Dual Audio Cross-Mixer */}
+                    {renderDualSoundMixer()}
+
+                    {/* Ambient Sound Effects Catalog */}
+                    {renderSoundEffectsGrid()}
+
+                    {/* Start Button */}
+                    <div className="pt-2">
+                      <Button
+                        onClick={handleStartCustom}
+                        className="w-full h-12 rounded-2xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-sm shadow-xl shadow-primary/25 active:scale-[0.99] transition-all flex items-center justify-center gap-2"
+                      >
+                        <Moon className="size-4 fill-current" />
+                        <span>Bắt đầu hẹn giờ ngủ ({customSlider} phút)</span>
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           </SheetWrapper>
-        </>
-      )}
-    </AnimatePresence>
+        )}
+      </AnimatePresence>
+    </>
   );
 };
 

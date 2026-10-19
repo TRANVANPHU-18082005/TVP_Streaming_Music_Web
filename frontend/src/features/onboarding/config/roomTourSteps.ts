@@ -1,0 +1,76 @@
+// src/features/onboarding/config/roomTourSteps.ts
+import { TourConfig } from "../types/tour.types";
+
+export const ROOM_TOUR_ID = "music-room-tour";
+
+export const roomTourConfig: TourConfig = {
+  id: ROOM_TOUR_ID,
+  name: "Khám phá Phòng nhạc Trực tuyến",
+  description: "Trải nghiệm nghe nhạc đồng bộ thời gian thực cùng bạn bè, thêm bài vào hàng đợi và trò chuyện sôi nổi.",
+  iconName: "Radio",
+  category: "social",
+  requiresRoute: "/rooms",
+  version: 1,
+  steps: [
+    {
+      id: "room-header-info",
+      targetSelector: '[data-tour="room-header-info"]',
+      title: "Thông tin & Chia sẻ Mã phòng",
+      description: "Xem tên phòng, trạng thái kết nối và sao chép mã phòng hoặc link mời để rủ bạn bè cùng tham gia thưởng thức âm nhạc.",
+      badge: "Bước 1/6",
+      placement: "bottom",
+      padding: 8,
+    },
+    {
+      id: "room-player",
+      targetSelector: '[data-tour="room-player"]',
+      title: "Trình phát Nhạc Đồng bộ Realtime",
+      description: "Tất cả mọi người trong phòng sẽ nghe cùng một bài hát tại đúng từng mili-giây. Trưởng phòng có quyền chuyển bài, tạm dừng hoặc phát tiếp.",
+      badge: "Bước 2/6",
+      placement: "bottom",
+      padding: 10,
+    },
+    {
+      id: "room-queue-panel",
+      targetSelector: '[data-tour="room-queue-panel"]',
+      mobileTargetSelector: '[data-tour="room-tab-queue"]',
+      title: "Hàng đợi & Đề xuất Bài hát",
+      description: "Khám phá danh sách các bài hát chuẩn bị phát tiếp theo. Bạn có thể bấm 'Thêm bài' hoặc bình chọn (vote) đẩy bài yêu thích lên đầu hàng đợi.",
+      mobileDescription: "Chạm tab 'Hàng chờ' ở thanh dưới cùng để xem danh sách bài chuẩn bị phát và đề xuất bài mới.",
+      badge: "Bước 3/6",
+      placement: "right",
+      padding: 8,
+    },
+    {
+      id: "room-chat-panel",
+      targetSelector: '[data-tour="room-chat-panel"]',
+      mobileTargetSelector: '[data-tour="room-tab-chat"]',
+      title: "Trò chuyện & Thả Reaction Âm nhạc",
+      description: "Gửi tin nhắn tức thì cho mọi người trong phòng và thả các biểu cảm cảm xúc (reaction) rực rỡ bay lượn theo nhịp điệu bài hát.",
+      mobileDescription: "Chạm tab 'Chat' ở thanh dưới cùng để gửi tin nhắn tức thì và thả biểu cảm reaction theo giai điệu.",
+      badge: "Bước 4/6",
+      placement: "left",
+      padding: 8,
+    },
+    {
+      id: "room-karaoke-btn",
+      targetSelector: '[data-tour="room-karaoke-btn"]',
+      title: "Chế độ Karaoke Trong Phòng",
+      description: "Bật chế độ Karaoke để các thành viên trong phòng có thể đăng ký micro, xếp hàng lên sân khấu và hát live cho mọi người cùng nghe.",
+      badge: "Bước 5/6",
+      placement: "bottom",
+      padding: 6,
+    },
+    {
+      id: "room-settings-btn",
+      targetSelector: '[data-tour="room-settings-btn"]',
+      mobileTargetSelector: '[data-tour="room-settings-btn"], [data-tour="room-header-info"]',
+      title: "Quản trị Phòng & Tùy biến Chủ đề",
+      description: "Trưởng phòng có thể đổi hình nền nghệ thuật, đổi video nền Mood Canvas, phân quyền Phó phòng hoặc chỉnh chế độ hàng đợi mở.",
+      mobileDescription: "Tùy biến cài đặt phòng, đổi hình nền nghệ thuật hoặc phân quyền (chức năng dành cho Trưởng phòng).",
+      badge: "Bước 6/6",
+      placement: "bottom",
+      padding: 6,
+    },
+  ],
+};

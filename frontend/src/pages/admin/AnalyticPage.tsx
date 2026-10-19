@@ -6,6 +6,7 @@ import TrendingTracks from "@/features/analytics/components/TrendingTracks";
 import { LiveBadge } from "@/features/analytics/components/AnalyticsShared";
 import { useRealtimeStats } from "@/features/analytics/hooks/useRealtimeStats";
 import { WifiOff } from "lucide-react";
+import { useAutoTour, ANALYTICS_TOUR_ID } from "@/features/onboarding";
 
 function formatSnapshot(value?: string) {
   if (!value) return "";
@@ -25,6 +26,14 @@ const AnalyticPage = () => {
   const { data, loading, error, isConnected } = useRealtimeStats();
   const snapshot = formatSnapshot(data?.snapshotAt);
 
+  // Auto trigger Admin Analytics Tour on first visit
+  useAutoTour({
+    tourId: ANALYTICS_TOUR_ID,
+    triggerCondition: Boolean(data),
+    delayMs: 700,
+    requiresRoute: "/admin/analytics",
+  });
+
   if (loading && !data) return <AnalyticsSkeleton />;
 
   return (
@@ -34,7 +43,7 @@ const AnalyticPage = () => {
           title="Phân tích trực tiếp"
           subtitle="Người dùng, bài đang phát và lượt nghe theo giờ Việt Nam."
         />
-        <div className="flex flex-col items-start gap-2 sm:items-end">
+        <div data-tour="analytics-live-status" className="flex flex-col items-start gap-2 sm:items-end">
           {isConnected ? <LiveBadge /> : (
             <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs font-semibold text-destructive">
               <WifiOff size={13} />
@@ -53,19 +62,23 @@ const AnalyticPage = () => {
         </p>
       )}
 
-      <ActiveUsersCard
-        activeUsers={data?.activeUsers ?? 0}
-        activeGuests={data?.activeGuests ?? 0}
-        listeningNow={data?.listeningNow ?? 0}
-        playsThisHour={data?.playsThisHour ?? 0}
-      />
+      <div data-tour="analytics-active-cards">
+        <ActiveUsersCard
+          activeUsers={data?.activeUsers ?? 0}
+          activeGuests={data?.activeGuests ?? 0}
+          listeningNow={data?.listeningNow ?? 0}
+          playsThisHour={data?.playsThisHour ?? 0}
+        />
+      </div>
 
-      <TrendingTracks
-        trendingData={data?.trending ?? []}
-        nowListeningData={data?.nowListening ?? []}
-      />
+      <div data-tour="analytics-trending-tracks">
+        <TrendingTracks
+          trendingData={data?.trending ?? []}
+          nowListeningData={data?.nowListening ?? []}
+        />
+      </div>
 
-      <section className="space-y-4">
+      <section data-tour="analytics-geo-section" className="space-y-4">
         <h2 className="border-b border-border/50 pb-2 text-lg font-bold text-foreground/90">
           Khu vực đang nghe
         </h2>

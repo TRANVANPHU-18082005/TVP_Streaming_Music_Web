@@ -35,10 +35,11 @@ import {
   Focus,
   Film,
 } from "lucide-react";
-import { Clock } from "lucide-react";
+import { Clock, Moon } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
 import type { RootState } from "@/store/store";
 
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import { cn } from "@/lib/utils";
 import {
@@ -692,6 +693,7 @@ const ControlsRow = memo(
 
     return (
       <div
+        data-tour="fullplayer-controls"
         className="flex items-center justify-between w-full"
         role="group"
         aria-label="Playback controls"
@@ -873,8 +875,8 @@ const Toolbar = memo(
       title: isCinematic
         ? "Thoát chế độ toàn cảnh"
         : hasMoodVideo
-        ? "Xem toàn cảnh Mood Video"
-        : "Xem toàn cảnh (chọn video)",
+          ? "Xem toàn cảnh Mood Video"
+          : "Xem toàn cảnh (chọn video)",
       active: isCinematic,
       onClick: onToggleCinematic,
       disabled: false,
@@ -882,6 +884,7 @@ const Toolbar = memo(
 
     return (
       <div
+        data-tour="fullplayer-utilities"
         className="fp-stagger flex items-center justify-between pt-3"
         style={{
           borderTop: "1px solid var(--fp-border, hsl(var(--border) / 0.12))",
@@ -889,7 +892,7 @@ const Toolbar = memo(
         role="toolbar"
         aria-label="Player tools"
       >
-        <div className="flex items-center gap-2 relative z-[100]">
+        <div data-tour="fullplayer-sleep-timer" className="flex items-center gap-2 relative z-[100]">
           {/** Sleep timer sheet trigger */}
           <button
             onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
@@ -904,13 +907,17 @@ const Toolbar = memo(
             className={cn(
               "p-2 rounded-xl transition-colors relative",
               sleep.active
-                ? "bg-[var(--fp-active-bg)] text-[hsl(var(--primary))]"
+                ? "bg-primary/20 text-primary border border-primary/30 shadow-sm shadow-primary/20"
                 : "text-[var(--fp-fg-subtle)] hover:text-[var(--fp-fg)] hover:bg-[var(--fp-hover-bg)]",
             )}
           >
-            <Clock className="size-5" />
+            {sleep.active ? (
+              <Moon className="size-5 text-primary animate-pulse" />
+            ) : (
+              <Clock className="size-5" />
+            )}
             {sleep.active && (
-              <span className="absolute -top-1 -right-1 bg-primary text-white text-[10px] rounded-full px-1 leading-none">
+              <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-[10px] font-bold rounded-full px-1.5 py-0.5 leading-none shadow-sm shadow-primary/40">
                 {Math.max(1, Math.ceil(sleep.remainingMs / 60000))}m
               </span>
             )}
@@ -1000,6 +1007,7 @@ const ViewHeader = memo(
     return (
       <header className="flex items-center justify-between px-4 h-16 shrink-0 bg-transparent">
         <button
+          data-tour="fullplayer-collapse"
           onClick={onCollapse}
           className="flex items-center justify-center size-10 rounded-full text-[var(--fp-fg-muted)] hover:text-[var(--fp-fg)] hover:bg-[var(--fp-hover-bg)] active:scale-90 transition-all"
           aria-label="Close player"
@@ -1054,6 +1062,7 @@ const ViewHeader = memo(
           </AnimatePresence>
 
           <div
+            data-tour="fullplayer-tabs"
             className="flex gap-1.5"
             role="tablist"
             aria-label="Player views"
@@ -1061,6 +1070,7 @@ const ViewHeader = memo(
             {VIEWS.map((v) => (
               <motion.button
                 key={v}
+                data-tour={`fullplayer-tab-${v}`}
                 role="tab"
                 aria-selected={currentView === v}
                 aria-label={VIEW_LABEL[v]}
@@ -1077,6 +1087,7 @@ const ViewHeader = memo(
         </div>
 
         <button
+          data-tour="fullplayer-more-options"
           className="flex items-center justify-center size-10 rounded-full text-[var(--fp-fg-muted)] hover:text-[var(--fp-fg)] hover:bg-[var(--fp-hover-bg)] active:scale-90 transition-all"
           aria-label="More options"
           onClick={handleMoreOptions}
@@ -1088,6 +1099,120 @@ const ViewHeader = memo(
   },
 );
 ViewHeader.displayName = "ViewHeader";
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MOOD FLOATING BAR (With Tooltips for immersive Mood Video View)
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface MoodFloatingBarProps {
+  currentView: PlayerView;
+  setView: Dispatch<SetStateAction<PlayerView>>;
+  setSwipeDir: Dispatch<SetStateAction<number>>;
+  onCollapse: () => void;
+  handleMoreOptions: (e: React.MouseEvent) => void;
+}
+
+const MoodFloatingBar = memo(
+  ({
+    currentView,
+    setView,
+    setSwipeDir,
+    onCollapse,
+    handleMoreOptions,
+  }: MoodFloatingBarProps) => {
+    const handleViewChange = useCallback(
+      (v: PlayerView) => {
+        setSwipeDir(VIEWS.indexOf(v) > VIEWS.indexOf(currentView) ? -1 : 1);
+        setView(v);
+      },
+      [currentView, setView, setSwipeDir],
+    );
+
+    const tooltipLabels: Record<PlayerView, string> = {
+      mood: "Mood Video: Không gian hình ảnh nghệ thuật",
+      lyrics: "Chuyển sang Lời bài hát Karaoke",
+      artwork: "Chuyển sang Đĩa than đang phát",
+      info: "Xem thông tin bài hát & Audio specs",
+    };
+
+    return (
+      <header className="absolute top-3 inset-x-3 z-30 flex items-center justify-between pointer-events-auto select-none">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              data-tour="fullplayer-collapse"
+              onClick={onCollapse}
+              className="flex items-center justify-center size-9 rounded-full bg-black/40 hover:bg-black/65 text-white/90 hover:text-white backdrop-blur-md border border-white/10 active:scale-90 transition-all shadow-md cursor-pointer"
+              aria-label="Thu nhỏ trình phát"
+            >
+              <ChevronDown className="size-5" strokeWidth={2.2} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" className="text-xs font-medium">
+            Thu nhỏ trình phát
+          </TooltipContent>
+        </Tooltip>
+
+        <div
+          data-tour="fullplayer-tabs"
+          className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/10 shadow-lg"
+          role="tablist"
+          aria-label="Chuyển chế độ hiển thị"
+        >
+          {VIEWS.map((v) => {
+            const isActive = currentView === v;
+            return (
+              <Tooltip key={v}>
+                <TooltipTrigger asChild>
+                  <button
+                    data-tour={`fullplayer-tab-${v}`}
+                    role="tab"
+                    aria-selected={isActive}
+                    aria-label={VIEW_LABEL[v]}
+                    onClick={() => handleViewChange(v)}
+                    className="relative p-1.5 cursor-pointer flex items-center justify-center group"
+                  >
+                    <motion.span
+                      animate={{
+                        width: isActive ? 20 : 6,
+                        opacity: isActive ? 1 : 0.35,
+                      }}
+                      transition={SP.pill}
+                      className={cn(
+                        "h-[3px] rounded-full transition-colors",
+                        isActive ? "bg-white" : "bg-white/50 group-hover:bg-white/80",
+                      )}
+                    />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="text-xs font-medium">
+                  {tooltipLabels[v]}
+                </TooltipContent>
+              </Tooltip>
+            );
+          })}
+        </div>
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              data-tour="fullplayer-more-options"
+              onClick={handleMoreOptions}
+              className="flex items-center justify-center size-9 rounded-full bg-black/40 hover:bg-black/65 text-white/90 hover:text-white backdrop-blur-md border border-white/10 active:scale-90 transition-all shadow-md cursor-pointer"
+              aria-label="Tuỳ chọn mở rộng"
+            >
+              <MoreHorizontal className="size-5" strokeWidth={2.2} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" className="text-xs font-medium">
+            Tuỳ chọn mở rộng
+          </TooltipContent>
+        </Tooltip>
+      </header>
+    );
+  },
+);
+MoodFloatingBar.displayName = "MoodFloatingBar";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SWIPEABLE VIEWS — PERF-4: currentTime only passed to active view
@@ -1175,27 +1300,27 @@ const SwipeableViews = memo(
             className="absolute inset-0"
           >
             <ErrorBoundary name="lời bài hát" size="sm" resetKeys={[track._id]}>
-            <Suspense
-              fallback={
-                <div className="w-full h-full flex items-center justify-center text-foreground">
-                  <WaveformBars color={accentColor} active={true} />
-                </div>
-              }
-            >
-              <LyricsViewLazy
-                paddingForMe={36}
-                isPlaying={isPlaying}
-                lyricType={track.lyricType}
-                plainLyrics={plainLyrics}
-                syncedLines={lyrics ?? []}
-                karaokeLines={lyrics ?? []}
-                currentTime={currentTime}
-                onSeek={onSeek}
-                accentColor={accentColor}
-                loading={loadingLyrics}
-                focusRadius={focusMode ? 1 : 0}
-              />
-            </Suspense>
+              <Suspense
+                fallback={
+                  <div className="w-full h-full flex items-center justify-center text-foreground">
+                    <WaveformBars color={accentColor} active={true} />
+                  </div>
+                }
+              >
+                <LyricsViewLazy
+                  paddingForMe={36}
+                  isPlaying={isPlaying}
+                  lyricType={track.lyricType}
+                  plainLyrics={plainLyrics}
+                  syncedLines={lyrics ?? []}
+                  karaokeLines={lyrics ?? []}
+                  currentTime={currentTime}
+                  onSeek={onSeek}
+                  accentColor={accentColor}
+                  loading={loadingLyrics}
+                  focusRadius={focusMode ? 1 : 0}
+                />
+              </Suspense>
             </ErrorBoundary>
           </motion.div>
         )}
@@ -1320,7 +1445,9 @@ const TrackInfoRow = memo(
         />
       </div>
       {phase >= 1 ? (
-        <TrackLikeButton id={track._id} />
+        <div data-tour="fullplayer-like">
+          <TrackLikeButton id={track._id} />
+        </div>
       ) : (
         <div
           className={size === "sm" ? "size-5" : "size-6"}
@@ -1519,7 +1646,7 @@ const FullPlayerComponent = ({
         style={{ opacity: bgOpacity }}
       >
         {/* ── LEFT PANEL ── */}
-        <div className="flex flex-col flex-1 min-h-0 lg:flex-initial lg:w-[50%] xl:w-[55%]">
+        <div className="flex flex-col flex-1 min-h-0 lg:flex-initial lg:w-[50%] xl:w-[55%] relative">
           {/* Fix: ViewHeader chỉ render 1 instance duy nhất */}
           {currentView !== "mood" && !showQueue && (
             <ViewHeader
@@ -1534,6 +1661,21 @@ const FullPlayerComponent = ({
               setView={setCurrentView}
               setSwipeDir={setSwipeDir}
               onCollapse={onCollapse}
+            />
+          )}
+
+          {/* Floating Glassmorphic Mood Bar with Tooltips khi ở tab Mood */}
+          {currentView === "mood" && !showQueue && (
+            <MoodFloatingBar
+              currentView={currentView}
+              setView={setCurrentView}
+              setSwipeDir={setSwipeDir}
+              onCollapse={onCollapse}
+              handleMoreOptions={(e: React.MouseEvent) => {
+                e.stopPropagation();
+                e.preventDefault();
+                handleMoreOptions(track);
+              }}
             />
           )}
 
@@ -1566,13 +1708,15 @@ const FullPlayerComponent = ({
                 />
                 {/* Divider */}
                 <div className="divider-glow" aria-hidden="true" />
-                <IsolatedProgress
-                  getCurrentTime={getCurrentTime}
-                  duration={duration}
-                  onSeek={onSeek}
-                  hasLabels
-                  isPlaying={isPlaying}
-                />
+                <div data-tour="fullplayer-progress">
+                  <IsolatedProgress
+                    getCurrentTime={getCurrentTime}
+                    duration={duration}
+                    onSeek={onSeek}
+                    hasLabels
+                    isPlaying={isPlaying}
+                  />
+                </div>
                 <ControlsRow
                   size="lg"
                   phase={phase}

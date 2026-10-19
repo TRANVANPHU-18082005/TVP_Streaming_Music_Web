@@ -1,31 +1,43 @@
+import { useSelector } from "react-redux";
 import { CLIENT_PATHS } from "@/config/paths";
-import { usePlayerPadding } from "@/hooks/usePlayerPadding";
+import { selectPlayer } from "@/features/player/slice/playerSlice";
 import { Footer } from "@/layouts/client/components/Footer";
 import { Header } from "@/layouts/client/components/Header";
+import { MobileBottomNav } from "@/layouts/client/components/MobileBottomNav";
 import { cn } from "@/lib/utils";
 import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
 import { Outlet, useLocation } from "react-router-dom";
 
 const ClientLayout = () => {
-  // Hook tính toán khoảng cách an toàn cho Player bar
-  const playerPaddingClass = usePlayerPadding(120);
+  const { currentTrackId } = useSelector(selectPlayer);
   const location = useLocation();
   const isForMePage = location.pathname === `/${CLIENT_PATHS.FOR_ME}`;
   const isShortsPage = location.pathname.startsWith(`/${CLIENT_PATHS.SHORTS}`);
-  const isMashupsPage = location.pathname.startsWith(`/${CLIENT_PATHS.MASHUPS_FEED}`);
+  const isMashupsPage =
+    location.pathname.startsWith(`/${CLIENT_PATHS.MASHUPS_FEED}`) ||
+    location.pathname.startsWith(`/${CLIENT_PATHS.MASHUPS_CREATE}`) ||
+    location.pathname === "/mashups" ||
+    location.pathname === "/mashup";
   const isRoomSession = /^\/rooms\/[^/]+$/.test(location.pathname);
   const isHiddenHeaderPage = isForMePage || isShortsPage || isMashupsPage || isRoomSession;
+
+  // Responsive bottom padding: chừa chỗ an toàn cho MobileBottomNav (64px) và MiniPlayer (floating capsule)
+  const responsivePadding = isHiddenHeaderPage
+    ? "pb-0"
+    : currentTrackId
+    ? "pb-36 md:pb-28"
+    : "pb-20 md:pb-0";
 
   return (
     <div
       className={cn(
         "relative flex min-h-screen flex-col bg-background font-sans antialiased text-foreground",
-        // Thêm transition mượt mà khi đổi theme
         "transition-colors duration-300",
-        playerPaddingClass
+        "transition-[padding-bottom] duration-300 ease-in-out",
+        responsivePadding,
       )}
     >
-      {/* Ẩn Global Header trên For Me page — ForMeHeader riêng được render trong ForMePage */}
+      {/* Global Header */}
       {!isHiddenHeaderPage && <Header />}
 
       {/* Main Content Area */}
@@ -35,9 +47,10 @@ const ClientLayout = () => {
 
       {!isHiddenHeaderPage && <Footer />}
 
-      <NetworkStatusBanner />
+      {/* Mobile Bottom Navigation Bar — chuyên biệt cho giao diện di động */}
+      {!isHiddenHeaderPage && <MobileBottomNav />}
 
-      {/* Player thường được render ở root hoặc portal, nhưng layout cần chừa chỗ */}
+      <NetworkStatusBanner />
     </div>
   );
 };

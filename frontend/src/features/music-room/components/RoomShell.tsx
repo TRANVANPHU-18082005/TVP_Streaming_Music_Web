@@ -46,6 +46,7 @@ import { searchApi } from "@/features/search";
 import { useDebounce } from "@/hooks/useDebounce";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
+import { CompassTourButton } from "@/features/onboarding";
 
 type Sheet = "queue" | "add" | "chat" | "people" | "settings" | null;
 
@@ -574,7 +575,7 @@ export const RoomShell = ({
       <div className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-b from-background/80 via-background/60 to-background/90" />
 
       <header className="relative z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/40 px-4 glass-heavy">
-        <div className="min-w-0">
+        <div className="min-w-0" data-tour="room-header-info">
           <div className="flex items-center gap-2">
             <h1 className="truncate text-sm font-semibold">{roomName}</h1>
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-500">
@@ -587,14 +588,24 @@ export const RoomShell = ({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <CompassTourButton variant="header" className="hover:bg-muted" />
           <button type="button" className="rounded-full p-2 hover:bg-muted" onClick={() => toggleSheet("people")} aria-label="Thành viên">
             <Users className="size-4" />
           </button>
           <button type="button" className="rounded-full p-2 hover:bg-muted" onClick={() => setShareOpen(true)} aria-label="Chia sẻ">
             <Share2 className="size-4" />
           </button>
+          <button
+            type="button"
+            data-tour="room-karaoke-btn"
+            className={cn("rounded-full p-2 hover:bg-muted transition-colors", karaokeMode && "bg-primary/20 text-primary")}
+            onClick={() => onToggleKaraokeMode(!karaokeMode)}
+            aria-label="Karaoke phòng"
+          >
+            <Mic className="size-4" />
+          </button>
           {isHost && (
-            <button type="button" className="rounded-full p-2 hover:bg-muted" onClick={() => toggleSheet("settings")} aria-label="Cài đặt">
+            <button type="button" data-tour="room-settings-btn" className="rounded-full p-2 hover:bg-muted" onClick={() => toggleSheet("settings")} aria-label="Cài đặt">
               <Settings className="size-4" />
             </button>
           )}
@@ -649,7 +660,7 @@ export const RoomShell = ({
               </div>
             ) : (
               <div className="flex flex-1 items-center justify-center p-4">
-                <div className="w-full max-w-md">
+                <div className="w-full max-w-md" data-tour="room-player">
                   <RoomPlayer onPlayNext={onPlayNext} onTogglePause={onTogglePause} />
                 </div>
               </div>
@@ -661,7 +672,7 @@ export const RoomShell = ({
         </section>
 
         {showAside && <aside className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
-          <section className="glass-frosted flex min-h-0 flex-1 flex-col rounded-3xl border border-border/40 p-3">
+          <section data-tour="room-queue-panel" className="glass-frosted flex min-h-0 flex-1 flex-col rounded-3xl border border-border/40 p-3">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold">Hàng chờ</h2>
               {isHost && trackRequests.length > 0 && (
@@ -672,7 +683,7 @@ export const RoomShell = ({
             </div>
             <div className="min-h-0 flex-1 flex flex-col overflow-hidden">{queueBody}</div>
           </section>
-          <section className="glass-frosted flex min-h-0 flex-1 flex-col rounded-3xl border border-border/40 p-3">
+          <section data-tour="room-chat-panel" className="glass-frosted flex min-h-0 flex-1 flex-col rounded-3xl border border-border/40 p-3">
             <h2 className="mb-2 text-sm font-semibold">Trò chuyện</h2>
             <div className="min-h-0 flex-1 flex flex-col overflow-hidden">{chatBody}</div>
           </section>
@@ -711,6 +722,7 @@ export const RoomShell = ({
             <button
               key={item.id}
               type="button"
+              data-tour={item.id === "queue" ? "room-tab-queue" : item.id === "chat" ? "room-tab-chat" : undefined}
               onClick={() => toggleSheet(item.id)}
               className={cn(
                 "flex flex-col items-center gap-1 py-2 text-[11px]",

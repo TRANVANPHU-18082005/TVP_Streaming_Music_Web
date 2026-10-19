@@ -41,6 +41,7 @@ import {
   Radio,
   Mic2,
 } from "lucide-react";
+import { CompassTourButton } from "@/features/onboarding";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ModeToggle } from "@/components/mode-toggle";
@@ -320,7 +321,13 @@ const MobileDrawer: FC<MobileDrawerProps> = memo(
 
             <div className="h-px bg-border/40 mx-3" aria-hidden="true" />
 
-            <div className="p-3 space-y-1.5">
+            <div className="p-3 space-y-2">
+              {/* Tour trigger in drawer */}
+              <CompassTourButton
+                variant="drawer"
+                onClick={onClose}
+              />
+
               {/* Theme toggle */}
               <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-muted/50">
                 <span className="text-[13px] font-semibold text-foreground/70">Giao diện</span>
@@ -483,18 +490,21 @@ export const ForMeHeader = memo(() => {
                   </Link>
                 </div>
 
-                {/* Right: Search */}
-                <div className="flex items-center gap-2">
+                {/* Right: Search + Compass + Menu */}
+                <div className="flex items-center gap-1.5 md:gap-2">
                   <motion.button
                     whileTap={{ scale: 0.88 }}
                     onClick={() => navigate("/search")}
-                    className="flex items-center justify-center w-9 h-9 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white"
+                    className="flex items-center justify-center w-9 h-9 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white hover:bg-white/20 transition-colors"
                     aria-label="Tìm kiếm"
                   >
                     <Search className="w-4 h-4" />
                   </motion.button>
+                  <CompassTourButton
+                    variant="header"
+                    className="text-white hover:text-white hover:bg-white/20 border-white/20 bg-white/10 backdrop-blur-md"
+                  />
                   <Hamburger open={menuOpen} onToggle={handleToggleMenu} />
-
                 </div>
               </div>
             </motion.header>

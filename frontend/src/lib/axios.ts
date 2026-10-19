@@ -1,7 +1,7 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { env } from "@/config/env";
-import type { Store } from "@reduxjs/toolkit"; // Import Type
-import { LOGOUT_ACTION } from "@/store/store";
+import type { Store } from "@reduxjs/toolkit";
+export const LOGOUT_ACTION = "auth/logout";
 import { handleError } from "@/utils/handleError";
 
 // Định nghĩa Interface

@@ -21,6 +21,8 @@ import { useTrackAnalytics } from "@/features/analytics/hooks/useTrackAnalytics"
 
 import { WaveformBars } from "@/components/MusicVisualizer";
 import { CLIENT_PATHS } from "@/config/paths";
+import { useTour } from "@/features/onboarding";
+import { NightClockOverlay } from "../sleepTimer/NightClockOverlay";
 
 export function MusicPlayer() {
   // 1. Lấy trạng thái từ Store
@@ -31,7 +33,18 @@ export function MusicPlayer() {
   const location = useLocation();
   const isMashupPage = location.pathname.includes("/mashups");
   const isRoomSession = /^\/rooms\/[^/]+$/.test(location.pathname);
-  const isHiddenPlayerPage = location.pathname === `/${CLIENT_PATHS.FOR_ME}` || location.pathname === `/${CLIENT_PATHS.SHORTS}` || isMashupPage || isRoomSession
+  const isHiddenPlayerPage = location.pathname === `/${CLIENT_PATHS.FOR_ME}` || location.pathname === `/${CLIENT_PATHS.SHORTS}` || isMashupPage || isRoomSession;
+
+  // Onboarding Tour: Register imperative expander and collapser so tour steps can open/close FullPlayer
+  const { registerPlayerExpander, registerPlayerCollapser } = useTour();
+  useEffect(() => {
+    const unregisterExpander = registerPlayerExpander(() => setIsExpanded(true));
+    const unregisterCollapser = registerPlayerCollapser(() => setIsExpanded(false));
+    return () => {
+      unregisterExpander();
+      unregisterCollapser();
+    };
+  }, [registerPlayerExpander, registerPlayerCollapser]);
 
   // 2. DATA RESOLVER: Đặt lên đầu để đảm bảo metadata luôn được xử lý nếu cache miss
   // Resolver này sẽ kích hoạt fetch nếu currentTrackId có nhưng metadata chưa có.
@@ -141,6 +154,9 @@ export function MusicPlayer() {
           </Suspense>
         )}
       </AnimatePresence>
+
+      {/* Minimalist Night Clock Overlay (OLED Bedtime Clock) */}
+      <NightClockOverlay />
     </PlayerContext.Provider>
   );
 }

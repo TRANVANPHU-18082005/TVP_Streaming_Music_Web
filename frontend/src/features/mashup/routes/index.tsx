@@ -1,10 +1,18 @@
 import { CLIENT_PATHS } from "@/config/paths";
-import { RouteObject } from "react-router-dom";
+import { Navigate, RouteObject } from "react-router-dom";
 import { MashupFeedPage } from "../pages/MashupFeedPage";
 import { MashupBuilderPage } from "../pages/MashupBuilderPage";
 import { MashupDetailPage } from "../pages/MashupDetailPage";
 
 export const mashupRoutes: RouteObject[] = [
+  {
+    path: "mashups",
+    element: <Navigate to={`/${CLIENT_PATHS.MASHUPS_FEED}`} replace />,
+  },
+  {
+    path: "mashup",
+    element: <Navigate to={`/${CLIENT_PATHS.MASHUPS_FEED}`} replace />,
+  },
   {
     path: CLIENT_PATHS.MASHUPS_FEED,
     element: <MashupFeedPage />,

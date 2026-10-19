@@ -11,6 +11,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { setIsPlaying, selectPlayer } from "@/features/player/slice/playerSlice";
 import { motion, AnimatePresence } from "framer-motion";
 import { CLIENT_PATHS } from "@/config/paths";
+import { useAutoTour, SHORTS_TOUR_ID } from "@/features/onboarding";
 
 const BATCH_SIZE = 10;
 
@@ -33,6 +34,14 @@ export const ShortsPage = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const player = useSelector(selectPlayer);
+
+  // Auto trigger Shorts Tour on first visit
+  useAutoTour({
+    tourId: SHORTS_TOUR_ID,
+    delayMs: 700,
+    requiresRoute: "/shorts",
+  });
+
 
   // ── Pause global player khi vào Shorts ───────────────────────────────────
   useEffect(() => {
@@ -284,6 +293,7 @@ export const ShortsPage = () => {
         {/* Snap Scroll Container */}
         <div
           ref={containerRef}
+          data-tour="shorts-viewport"
           className="w-full h-full overflow-y-scroll snap-y snap-mandatory"
           style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
         >
@@ -385,6 +395,37 @@ export const ShortsPage = () => {
           "
         >
           <ChevronDown className="w-5 h-5" />
+        </button>
+
+        {/* Create Short Button */}
+        <button
+          data-tour="shorts-create-btn"
+          onClick={() => navigate(CLIENT_PATHS.SHORTS_CREATE)}
+          aria-label="Tạo video ngắn"
+          title="Tạo video ngắn"
+          className="
+            w-12 h-12 rounded-full
+            bg-primary/20 hover:bg-primary/40 active:bg-primary/60
+            backdrop-blur-md border border-primary/30
+            flex items-center justify-center
+            text-primary transition-all duration-200
+            hover:scale-110 active:scale-95 mt-2
+          "
+        >
+          <TvMinimalPlay className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* ── Mobile Floating Action: Create Short ────────────────────────── */}
+      <div className="md:hidden fixed right-3 bottom-24 z-30">
+        <button
+          data-tour="shorts-create-btn-mobile"
+          onClick={() => navigate(CLIENT_PATHS.SHORTS_CREATE)}
+          aria-label="Tạo video ngắn"
+          title="Tạo video ngắn"
+          className="size-11 rounded-full bg-primary/90 text-primary-foreground shadow-xl shadow-black/50 border border-white/20 flex items-center justify-center active:scale-90 transition-transform backdrop-blur-md"
+        >
+          <TvMinimalPlay className="size-5" />
         </button>
       </div>
 

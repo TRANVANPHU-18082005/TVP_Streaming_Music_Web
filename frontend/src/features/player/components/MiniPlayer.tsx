@@ -1,6 +1,8 @@
 import { memo, useRef, useState, useCallback, useId, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Maximize2, X, CircleStop } from "lucide-react";
+import { Maximize2, X, CircleStop, Moon } from "lucide-react";
+import { useSleepTimer } from "../sleepTimer/SleepTimerProvider";
+import { useContextSheet } from "@/app/provider/SheetProvider";
 
 import { Button } from "@/components/ui/button";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
@@ -16,6 +18,7 @@ import { PremiumMusicVisualizer } from "@/components/MusicVisualizer";
 
 import { TrackTitleMarquee } from "./TrackTitleMarquee";
 import { MiniPlayerSkeleton } from "./MiniPlayerSkeleton";
+import { TourBeacon, useTour, PLAYER_TOUR_ID } from "@/features/onboarding";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
@@ -482,6 +485,7 @@ const TrackInfo = memo(
 
     return (
       <div
+        data-tour="mini-player-track"
         className="flex items-center gap-2.5 flex-1 md:w-[32%] md:flex-none min-w-0 cursor-pointer group"
        
         role="button"
@@ -546,42 +550,94 @@ interface DesktopRightProps {
 }
 
 const DesktopRight = memo(
-  ({ isPlaying, onExpand, onStop, onPrefetch }: DesktopRightProps) => (
-    <div
-      className="hidden md:flex items-center justify-end md:w-[32%] gap-2"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <PremiumMusicVisualizer active={isPlaying} />
+  ({ isPlaying, onExpand, onStop, onPrefetch }: DesktopRightProps) => {
+    const { hasSeenTour } = useTour();
+    const hasSeenPlayerTour = hasSeenTour(PLAYER_TOUR_ID);
+    const sleep = useSleepTimer();
+    const { openSleepTimerSheet } = useContextSheet();
 
-      <VolumeControl className="w-24" />
-
-      <div className="h-5 w-px mx-0.5 bg-border" aria-hidden="true" />
-
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8 rounded-full text-muted-foreground hover:bg-muted/70 transition-all duration-150"
-        onClick={onExpand}
-        onMouseEnter={() => onPrefetch?.()}
-        onFocus={() => onPrefetch?.()}
-        title="Mở rộng player"
-        aria-label="Mở rộng player"
+    return (
+      <div
+        className="hidden md:flex items-center justify-end md:w-[32%] gap-2"
+        onClick={(e) => e.stopPropagation()}
       >
-        <Maximize2 className="size-4" />
-      </Button>
+        {/* Bedtime Sleep Timer Button */}
+        {sleep.active ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openSleepTimerSheet();
+            }}
+            title={`Hẹn giờ ngủ — còn ${Math.ceil(sleep.remainingMs / 60000)} phút`}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary/15 border border-primary/30 text-primary hover:bg-primary/25 text-xs font-semibold transition-all hover:scale-105 active:scale-95 animate-in fade-in"
+          >
+            <Moon className="size-3 text-primary animate-pulse" />
+            <span className="font-mono text-[11px] font-bold">
+              {Math.ceil(sleep.remainingMs / 60000)}m
+            </span>
+          </button>
+        ) : (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openSleepTimerSheet();
+            }}
+            className="h-8 w-8 rounded-full text-muted-foreground/70 hover:text-foreground hover:bg-muted/70 transition-all duration-150"
+            title="Hẹn giờ ngủ"
+            aria-label="Hẹn giờ ngủ"
+          >
+            <Moon className="size-4" />
+          </Button>
+        )}
 
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8 rounded-full text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10 transition-all duration-150"
-        onClick={onStop}
-        title="Dừng phát"
-        aria-label="Dừng phát nhạc"
-      >
-        <CircleStop className="size-4" />
-      </Button>
-    </div>
-  ),
+        <PremiumMusicVisualizer active={isPlaying} />
+
+        <div data-tour="mini-player-volume">
+          <VolumeControl className="w-24" />
+        </div>
+
+        <div className="h-5 w-px mx-0.5 bg-border" aria-hidden="true" />
+
+        <div className="relative">
+          <Button
+            variant="ghost"
+            size="icon"
+            data-tour="mini-player-expand"
+            className="h-8 w-8 rounded-full text-muted-foreground hover:bg-muted/70 transition-all duration-150"
+            onClick={onExpand}
+            onMouseEnter={() => onPrefetch?.()}
+            onFocus={() => onPrefetch?.()}
+            title="Mở rộng player"
+            aria-label="Mở rộng player"
+          >
+            <Maximize2 className="size-4" />
+          </Button>
+          {!hasSeenPlayerTour && (
+            <span className="absolute -top-1 -right-1 pointer-events-none">
+              <TourBeacon />
+            </span>
+          )}
+        </div>
+
+        <Button
+          variant="ghost"
+          size="icon"
+          data-tour="mini-player-stop"
+          className="h-8 w-8 rounded-full text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10 transition-all duration-150"
+          onClick={onStop}
+          title="Dừng phát"
+          aria-label="Dừng phát nhạc"
+        >
+          <CircleStop className="size-4" />
+        </Button>
+      </div>
+    );
+  },
 );
 DesktopRight.displayName = "DesktopRight";
 
@@ -607,6 +663,7 @@ const DesktopCenter = memo(
 
     return (
     <div
+      data-tour="mini-player-controls"
       className="hidden md:flex flex-col items-center justify-center flex-1 gap-1.5"
       onClick={(e) => e.stopPropagation()}
     >
@@ -655,6 +712,8 @@ export const MiniPlayer = memo(
   }: MiniPlayerProps) => {
     const dispatch = useAppDispatch();
     const labelId = useId();
+    const sleep = useSleepTimer();
+    const { openSleepTimerSheet } = useContextSheet();
 
     // Prefetch lazy FullPlayer chunks on first hover/focus to improve perceived latency
     const prefetchedRef = useRef(false);
@@ -686,7 +745,7 @@ export const MiniPlayer = memo(
     }
     return (
       <div
-        className="fixed bottom-0 left-0 right-0 z-50 flex justify-center pointer-events-none md:pointer-events-auto"
+        className="fixed bottom-16 md:bottom-0 left-0 right-0 z-50 flex justify-center pointer-events-none md:pointer-events-auto"
         role="region"
         aria-labelledby={labelId}
         aria-label="Music player"
@@ -757,19 +816,51 @@ export const MiniPlayer = memo(
 
             {/* CENTER (mobile) — transport controls */}
             <div
+              data-tour="mini-player-controls-mobile"
               className="flex md:hidden items-center shrink-0"
               onClick={(e) => e.stopPropagation()}
             >
               <PlayerControls variant="mini" getCurrentTime={getCurrentTime} />
             </div>
 
-            {/* RIGHT (mobile) — like + stop */}
+            {/* RIGHT (mobile) — bedtime badge + stop */}
             <div
-              className="md:hidden flex items-center gap-1 shrink-0"
+              className="md:hidden flex items-center gap-1.5 shrink-0"
               onClick={(e) => e.stopPropagation()}
             >
+              {sleep.active ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openSleepTimerSheet();
+                  }}
+                  title={`Hẹn giờ ngủ — còn ${Math.ceil(sleep.remainingMs / 60000)} phút`}
+                  className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/15 border border-primary/30 text-primary text-[10.5px] font-bold transition-colors hover:bg-primary/25"
+                >
+                  <Moon className="size-3 text-primary animate-pulse" />
+                  <span>{Math.ceil(sleep.remainingMs / 60000)}m</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openSleepTimerSheet();
+                  }}
+                  title="Hẹn giờ ngủ"
+                  className="shrink-0 p-1.5 rounded-full text-muted-foreground/70 hover:text-foreground hover:bg-muted/70 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-ring"
+                  aria-label="Hẹn giờ ngủ"
+                >
+                  <Moon className="size-3.5" />
+                </button>
+              )}
+
               <motion.button
                 type="button"
+                data-tour="mini-player-stop"
                 whileTap={{ scale: 0.88 }}
                 transition={{ type: "spring", stiffness: 500, damping: 24 }}
                 className={cn(

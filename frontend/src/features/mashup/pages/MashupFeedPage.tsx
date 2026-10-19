@@ -8,6 +8,8 @@ import { ForMeHeader } from "@/features/for-me/components/ForMeHeader";
 import { useDispatch, useSelector } from "react-redux";
 import { setIsPlaying, selectPlayer } from "@/features/player/slice/playerSlice";
 import { PremiumMusicVisualizer } from "@/components/MusicVisualizer";
+import { CLIENT_PATHS } from "@/config/paths";
+import { useAutoTour, MASHUP_TOUR_ID } from "@/features/onboarding";
 
 const BATCH_SIZE = 10;
 
@@ -18,6 +20,14 @@ export const MashupFeedPage = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const player = useSelector(selectPlayer);
+
+  // Auto trigger Mashup Tour on first visit
+  useAutoTour({
+    tourId: MASHUP_TOUR_ID,
+    delayMs: 700,
+    requiresRoute: "/mashups",
+  });
+
 
   // ── Pause global player khi vào Mashup ───────────────────────────────────
   useEffect(() => {
@@ -141,16 +151,25 @@ export const MashupFeedPage = () => {
 
   if (allMashups.length === 0) {
     return (
-      <div className="w-full h-screen bg-black flex flex-col items-center justify-center gap-4">
+      <div className="w-full h-screen bg-black flex flex-col items-center justify-center gap-4 px-4 text-center">
         <ForMeHeader />
         <Music2 className="w-16 h-16 text-white/20" />
         <p className="text-white/60">Chưa có Mashup nào được tạo.</p>
-        <button
-          onClick={() => navigate("/")}
-          className="px-4 py-2 bg-white/10 rounded-full text-sm hover:bg-white/20 transition-colors mt-4"
-        >
-          Trở về trang chủ
-        </button>
+        <div className="flex items-center gap-3 mt-4">
+          <button
+            onClick={() => navigate(CLIENT_PATHS.MASHUPS_CREATE)}
+            className="px-5 py-2.5 bg-primary text-primary-foreground font-semibold rounded-full text-sm hover:bg-primary/90 transition-all flex items-center gap-2 shadow-lg"
+          >
+            <Layers className="w-4 h-4" />
+            Tạo Mashup ngay
+          </button>
+          <button
+            onClick={() => navigate("/")}
+            className="px-4 py-2.5 bg-white/10 rounded-full text-sm text-white/80 hover:bg-white/20 transition-colors"
+          >
+            Trở về trang chủ
+          </button>
+        </div>
       </div>
     );
   }
@@ -161,9 +180,9 @@ export const MashupFeedPage = () => {
     <div className="relative w-full h-screen bg-black overflow-hidden flex items-center justify-center">
 
       {/* ForMeHeader nằm tuyệt đối trên cùng — visible cả mobile lẫn desktop */}
-      <ForMeHeader />
-
-
+      <div data-tour="mashup-feed-header" className="absolute inset-x-0 top-0 h-14 z-40 pointer-events-none">
+        <ForMeHeader />
+      </div>
 
       {/* ── Desktop ambient backdrop ────────────────────────────────────── */}
       <div
@@ -180,11 +199,10 @@ export const MashupFeedPage = () => {
         md:shadow-[0_0_80px_rgba(0,0,0,0.8),0_0_0_1px_rgba(255,255,255,0.06)]
       ">
 
-
-
         {/* Snap Scroll Container */}
         <div
           ref={containerRef}
+          data-tour="mashup-track-card"
           className="w-full h-full overflow-y-scroll snap-y snap-mandatory"
           style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
         >
@@ -236,7 +254,7 @@ export const MashupFeedPage = () => {
         </button>
 
         {/* Indicator dots */}
-        <div className="flex flex-col items-center gap-1.5 py-1">
+        <div data-tour="mashup-filter-tabs" className="flex flex-col items-center gap-1.5 py-1">
           {allMashups.slice(Math.max(0, activeIndex - 2), activeIndex + 3).map((_, i) => {
             const realIndex = Math.max(0, activeIndex - 2) + i;
             return (
@@ -266,6 +284,37 @@ export const MashupFeedPage = () => {
           "
         >
           <ChevronDown className="w-5 h-5" />
+        </button>
+
+        {/* Create Mashup Button */}
+        <button
+          data-tour="mashup-create-btn"
+          onClick={() => navigate(CLIENT_PATHS.MASHUPS_CREATE)}
+          aria-label="Tạo Mashup"
+          title="Tạo Mashup"
+          className="
+            w-12 h-12 rounded-full
+            bg-primary/20 hover:bg-primary/40 active:bg-primary/60
+            backdrop-blur-md border border-primary/30
+            flex items-center justify-center
+            text-primary transition-all duration-200
+            hover:scale-110 active:scale-95 mt-2
+          "
+        >
+          <Layers className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* ── Mobile Floating Action: Create Mashup ────────────────────────── */}
+      <div className="md:hidden fixed right-3 bottom-24 z-30">
+        <button
+          data-tour="mashup-create-btn-mobile"
+          onClick={() => navigate(CLIENT_PATHS.MASHUPS_CREATE)}
+          aria-label="Tạo Mashup"
+          title="Tạo Mashup"
+          className="size-11 rounded-full bg-primary/90 text-primary-foreground shadow-xl shadow-black/50 border border-white/20 flex items-center justify-center active:scale-90 transition-transform backdrop-blur-md"
+        >
+          <Layers className="size-5" />
         </button>
       </div>
 

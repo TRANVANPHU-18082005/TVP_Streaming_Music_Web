@@ -288,7 +288,7 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
 
             {/* Track cover + info */}
             <div className="flex-1 flex flex-col gap-1 mb-1 min-w-0">
-              <div className="flex items-center gap-2 max-w-full w-fit bg-white/10 hover:bg-white/20 backdrop-blur-md px-3 py-1.5 cursor-pointer rounded-full transition-colors border border-white/5 hover:border-white/15 shadow-sm overflow-hidden">
+              <div data-tour="shorts-disc" className="flex items-center gap-2 max-w-full w-fit bg-white/10 hover:bg-white/20 backdrop-blur-md px-3 py-1.5 cursor-pointer rounded-full transition-colors border border-white/5 hover:border-white/15 shadow-sm overflow-hidden">
                 <div className={`relative w-6 h-6 rounded-full overflow-hidden shrink-0 ${isPlaying ? 'animate-spin' : ''}`}
                   style={{ animationDuration: '3s' }}>
                   <ImageWithFallback
@@ -385,7 +385,7 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
         </div>
       </div>
 
-      <div className="absolute right-3 bottom-[35vh] z-30 flex flex-col items-center gap-3">
+      <div data-tour="shorts-actions" className="absolute right-3 bottom-[35vh] z-30 flex flex-col items-center gap-3">
         <button type="button" onClick={likeShort} className="flex flex-col items-center text-white">
           <Heart className={`w-7 h-7 ${liked ? "fill-rose-500 text-rose-500" : ""}`} />
           <span className="text-[11px]">{likeCount}</span>

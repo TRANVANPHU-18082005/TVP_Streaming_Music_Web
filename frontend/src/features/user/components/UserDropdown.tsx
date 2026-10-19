@@ -9,12 +9,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getInitialsTextAvartar } from "@/utils/genTextAvartar";
-import { ChartColumn, LogOut, User as UserIcon } from "lucide-react";
+import { ChartColumn, Compass, LogOut, User as UserIcon } from "lucide-react";
 
 // Nếu bạn không muốn dùng framer-motion có thể bỏ qua,
 // nhưng để UX "sướng" hơn thì giữ lại animation nhấn nhẹ này.
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
+import { useTour } from "@/features/onboarding";
 import { IUser } from "../types";
 
 interface UserDropdownProps {
@@ -23,6 +24,7 @@ interface UserDropdownProps {
 
 export const UserDropdown = ({ user }: UserDropdownProps) => {
   const navigate = useNavigate();
+  const { openTourCenter } = useTour();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -65,7 +67,10 @@ export const UserDropdown = ({ user }: UserDropdownProps) => {
           <DropdownMenuItem onClick={() => navigate("/profile?tab=overview")}>
             <UserIcon className="mr-2 size-4" />
             <span>Hồ sơ cá nhân</span>
-            <DropdownMenuShortcut>⇧⌘P</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={openTourCenter}>
+            <Compass className="mr-2 size-4 text-primary" />
+            <span>Khám phá tính năng</span>
           </DropdownMenuItem>
         </DropdownMenuGroup>
 

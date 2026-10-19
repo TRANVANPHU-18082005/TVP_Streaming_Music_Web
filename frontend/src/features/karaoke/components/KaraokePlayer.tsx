@@ -529,7 +529,9 @@ export const KaraokePlayer = ({ initialQuery }: { initialQuery?: string }) => {
       </ol>
 
       {phase !== "recording" && phase !== "countdown" && (
-        <KaraokeYoutubeSearch onSelectVideo={handleSelectVideo} initialQuery={initialQuery} />
+        <div data-tour="karaoke-search-beat" className="w-full">
+          <KaraokeYoutubeSearch onSelectVideo={handleSelectVideo} initialQuery={initialQuery} />
+        </div>
       )}
 
       <div className="relative w-full aspect-video overflow-hidden rounded-3xl md:rounded-[2rem] border border-white/20 dark:border-white/10 bg-black/90 shadow-2xl ring-4 ring-background/50">
@@ -575,7 +577,7 @@ export const KaraokePlayer = ({ initialQuery }: { initialQuery?: string }) => {
           )}
 
           {phase === "ready" && (
-            <div className="grid gap-6 md:grid-cols-2 relative z-10">
+            <div data-tour="karaoke-mix-sliders" className="grid gap-6 md:grid-cols-2 relative z-10">
               <div className="bg-background/50 rounded-2xl p-4 shadow-sm border border-border/50">
                 <KaraokeVolumeSlider label="Nhạc nền" value={backingVolume} onChange={setBackingVolume} />
               </div>
@@ -636,7 +638,7 @@ export const KaraokePlayer = ({ initialQuery }: { initialQuery?: string }) => {
                   <KaraokeVolumeSlider label="Giọng bản thu" value={voiceVolume} onChange={setVoiceVolume} />
                 </div>
               </div>
-              <div className="bg-background/50 rounded-2xl p-4 shadow-sm border border-border/50">
+              <div data-tour="karaoke-offset-slider" className="bg-background/50 rounded-2xl p-4 shadow-sm border border-border/50">
                 <KaraokeOffsetSlider value={syncOffsetMs} onChange={setSyncOffsetMs} />
                 <p className="text-xs text-muted-foreground mt-2 font-medium">
                   Nghe lại từ {formatClock(startAtSec)}. Kéo lệch nhịp nếu giọng chưa khớp beat. Ngưỡng tự kéo lại là 250 ms.
@@ -645,7 +647,7 @@ export const KaraokePlayer = ({ initialQuery }: { initialQuery?: string }) => {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-3 relative z-10 pt-2">
+          <div data-tour="karaoke-record-btn" className="flex flex-wrap items-center gap-3 relative z-10 pt-2">
             {phase === "ready" && (
               <Button onClick={() => void handleStart()} className="gap-2.5 bg-primary hover:bg-primary/90 text-primary-foreground rounded-full px-8 py-6 shadow-lg shadow-primary/30 text-base font-bold transition-transform hover:scale-105 border-none" disabled={!playerReady}>
                 <Mic className="h-5 w-5" /> Bắt đầu thu

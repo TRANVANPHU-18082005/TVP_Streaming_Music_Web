@@ -28,7 +28,17 @@ import {
   TvMinimalPlay,
   Layers,
   Radio,
+  Compass,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
 import {
   motion,
   AnimatePresence,
@@ -48,6 +58,12 @@ import { UserProfile } from "@/features/user";
 import AiHubButton from "@/features/ai/components/AiHubButton";
 import { useSearchSuggestions } from "@/features/search/hooks/useSearch";
 import SuggestionDropdown from "@/features/search/components/SuggestionDropdown";
+import {
+  useTour,
+  PLAYER_TOUR_ID,
+  WELCOME_TOUR_ID,
+  CompassTourButton,
+} from "@/features/onboarding";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CONSTANTS
@@ -67,9 +83,10 @@ interface NavItemDef {
   shortLabel: string;
   icon: LucideIcon;
   path: string;
+  description?: string;
 }
 
-const NAV_ITEMS: readonly NavItemDef[] = [
+const PRIMARY_NAV_ITEMS: readonly NavItemDef[] = [
   {
     label: "Trang chủ",
     shortLabel: "Home",
@@ -90,7 +107,7 @@ const NAV_ITEMS: readonly NavItemDef[] = [
   },
   {
     label: "Shorts",
-    shortLabel: "S",
+    shortLabel: "Shorts",
     icon: TvMinimalPlay,
     path: `${CLIENT_PATHS.CLIENT}${CLIENT_PATHS.SHORTS}`,
   },
@@ -112,36 +129,49 @@ const NAV_ITEMS: readonly NavItemDef[] = [
     icon: Mic2,
     path: `${CLIENT_PATHS.CLIENT}${CLIENT_PATHS.KARAOKE_STUDIO}`,
   },
+] as const;
+
+const CATALOG_NAV_ITEMS: readonly NavItemDef[] = [
   {
     label: "Nghệ sĩ",
     shortLabel: "NS",
     icon: Users,
     path: `${CLIENT_PATHS.CLIENT}${CLIENT_PATHS.ARTISTS}`,
+    description: "Khám phá các thần tượng âm nhạc",
   },
   {
-    label: "Đĩa nhạc",
+    label: "Đĩa nhạc (Album)",
     shortLabel: "Đĩa",
     icon: Disc3,
     path: `${CLIENT_PATHS.CLIENT}${CLIENT_PATHS.ALBUMS}`,
+    description: "Tuyển tập album đặc sắc",
   },
   {
     label: "Playlist",
     shortLabel: "PL",
     icon: ListMusic,
     path: `${CLIENT_PATHS.CLIENT}${CLIENT_PATHS.PLAYLISTS}`,
+    description: "Danh sách bài hát chọn lọc",
   },
   {
     label: "Thể loại",
     shortLabel: "TL",
     icon: KeyboardMusic,
     path: `${CLIENT_PATHS.CLIENT}${CLIENT_PATHS.GENRES}`,
+    description: "Giai điệu theo chủ đề & tâm trạng",
   },
   {
     label: "Cài đặt",
     shortLabel: "ST",
     icon: Settings,
     path: `${CLIENT_PATHS.CLIENT}${CLIENT_PATHS.SETTINGS}`,
+    description: "Tùy chỉnh hệ thống & âm thanh",
   },
+] as const;
+
+const NAV_ITEMS: readonly NavItemDef[] = [
+  ...PRIMARY_NAV_ITEMS,
+  ...CATALOG_NAV_ITEMS,
 ] as const;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -259,121 +289,300 @@ Logo.displayName = "Logo";
 // positioned absolute and fills the link's bounds.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const NavItem = memo<{ item: NavItemDef; active: boolean; tier: NavTier }>(
-  ({ item, active, tier }) => {
-    const Icon = item.icon;
-    const isIconOnly = tier === "icon";
+const getTourAttr = (path: string) => {
+  if (path.includes(CLIENT_PATHS.FOR_ME)) return "nav-for-me";
+  if (path.includes(CLIENT_PATHS.SHORTS)) return "nav-shorts";
+  if (path.includes(CLIENT_PATHS.MASHUPS_FEED)) return "nav-mashup";
+  if (path.includes(CLIENT_PATHS.ROOMS)) return "nav-rooms";
+  if (path.includes(CLIENT_PATHS.KARAOKE_STUDIO)) return "nav-karaoke";
+  if (path.includes(CLIENT_PATHS.CHART_TOP)) return "nav-chart";
+  if (path.includes(CLIENT_PATHS.ARTISTS)) return "nav-artists";
+  if (path.includes(CLIENT_PATHS.ALBUMS)) return "nav-albums";
+  if (path.includes(CLIENT_PATHS.PLAYLISTS)) return "nav-playlists";
+  if (path.includes(CLIENT_PATHS.GENRES)) return "nav-genres";
+  if (path.includes(CLIENT_PATHS.SETTINGS)) return "nav-settings";
+  return undefined;
+};
 
-    return (
-      <Link
-        to={item.path}
-        aria-current={active ? "page" : undefined}
-        aria-label={item.label}
-        title={isIconOnly ? item.label : undefined}
-        className={cn(
-          "relative flex items-center justify-center gap-1.5 rounded-full",
-          "transition-colors duration-200",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-          active
-            ? "text-primary-foreground"
-            : "text-muted-foreground hover:text-foreground",
-          isIconOnly ? "size-8" : "px-3.5 py-1.5",
-        )}
-      >
-        {/* Active pill background */}
-        {active && (
-          <motion.div
-            layoutId="nav-pill"
-            className="absolute inset-0 rounded-full bg-primary shadow-sm shadow-primary/30 z-0"
-            transition={SP_NAV}
-          />
-        )}
+const NavItem = memo<{
+  item: NavItemDef;
+  active: boolean;
+  tier: NavTier;
+  onLinkClick?: (e: React.MouseEvent) => void;
+}>(({ item, active, tier, onLinkClick }) => {
+  const Icon = item.icon;
+  const isIconOnly = tier === "icon";
 
-        <span className="relative z-10 flex items-center gap-1.5 overflow-hidden">
-          {/* Icon — always present, size adapts */}
-          <Icon
-            className={cn(
-              "shrink-0 transition-[width,height] duration-200",
-              isIconOnly ? "size-[15px]" : "size-3.5",
-            )}
-            aria-hidden="true"
-          />
+  return (
+    <Link
+      to={item.path}
+      data-tour={getTourAttr(item.path)}
+      aria-current={active ? "page" : undefined}
+      aria-label={item.label}
+      title={isIconOnly ? item.label : undefined}
+      onClick={onLinkClick}
+      onDragStart={(e) => e.preventDefault()}
+      className={cn(
+        "relative flex items-center justify-center gap-1.5 rounded-full select-none shrink-0",
+        "transition-colors duration-200",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+        active
+          ? "text-primary-foreground font-bold"
+          : "text-muted-foreground hover:text-foreground",
+        isIconOnly ? "size-8" : "px-3.5 py-1.5",
+      )}
+    >
+      {/* Active pill background */}
+      {active && (
+        <motion.div
+          layoutId="nav-pill"
+          className="absolute inset-0 rounded-full bg-primary shadow-sm shadow-primary/30 z-0"
+          transition={SP_NAV}
+        />
+      )}
 
-          {/* Label — animated in/out on tier switch */}
-          <AnimatePresence initial={false}>
-            {!isIconOnly && (
-              <motion.span
-                key="label"
-                initial={{ opacity: 0, maxWidth: 0 }}
-                animate={{ opacity: 1, maxWidth: 160 }}
-                exit={{ opacity: 0, maxWidth: 0 }}
-                transition={SP_LABEL}
-                className="text-[13px] font-semibold whitespace-nowrap overflow-hidden block"
-              >
-                {item.label}
-              </motion.span>
-            )}
-          </AnimatePresence>
+      <span className="relative z-10 flex items-center gap-1.5 overflow-hidden pointer-events-none">
+        {/* Icon — always present, size adapts */}
+        <Icon
+          className={cn(
+            "shrink-0 transition-[width,height] duration-200",
+            isIconOnly ? "size-[15px]" : "size-3.5",
+          )}
+          aria-hidden="true"
+        />
+
+        {/* Label */}
+        <span className="text-[13px] font-semibold whitespace-nowrap overflow-hidden block select-none">
+          {item.label}
         </span>
-      </Link>
-    );
-  },
-);
+      </span>
+    </Link>
+  );
+});
 NavItem.displayName = "NavItem";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DESKTOP NAV — ResizeObserver-driven tier
+// DESKTOP NAV — Flexible, Horizontally Draggable & Scrollable Navigation
 //
-// Measures its own contentRect width and switches tier:
-//   ≥ NAV_FULL_THRESHOLD (520px) → "full"
-//   <  NAV_FULL_THRESHOLD        → "icon"
-//
-// Why not Tailwind breakpoints: viewport width ≠ nav available width.
-// The nav's available space changes as other header elements resize
-// (UserDropdown appears, search bar grows, etc.). ResizeObserver fires
-// on the nav element's own layout, so the tier is always accurate.
-//
-// flex-shrink on the nav means it yields to the Logo first.
+// Features:
+//   - flex-1 min-w-0: Adapts smoothly to available width between Logo and SearchBar.
+//   - Never overflows or squishes the SearchBar, AI Hub, or Auth controls.
+//   - Mouse click-and-drag horizontal panning ("kéo ngang").
+//   - Smooth scroll buttons (ChevronLeft / ChevronRight) with edge gradient masks.
+//   - Mouse wheel and trackpad swipe horizontal scroll translation.
+//   - Auto-scrolls the active route pill into center view.
+//   - Accidental clicks while dragging are safely prevented.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const DesktopNav = memo<{
   items: readonly NavItemDef[];
+  catalogItems: readonly NavItemDef[];
   isActive: (p: string) => boolean;
-}>(({ items, isActive }) => {
-  const navRef = useRef<HTMLElement>(null);
-  const [tier, setTier] = useState<NavTier>("full");
+}>(({ items, catalogItems, isActive }) => {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+  const [isDraggingState, setIsDraggingState] = useState(false);
+  const location = useLocation();
 
-  useEffect(() => {
-    const el = navRef.current;
+  const isDownRef = useRef(false);
+  const startXRef = useRef(0);
+  const scrollLeftRef = useRef(0);
+  const hasDraggedRef = useRef(false);
+
+  const checkScroll = useCallback(() => {
+    const el = scrollRef.current;
     if (!el) return;
-    const observer = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width ?? 0;
-      setTier(w >= NAV_FULL_THRESHOLD ? "full" : "icon");
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
+    const hasScroll = el.scrollWidth > el.clientWidth;
+    setCanScrollLeft(hasScroll && el.scrollLeft > 4);
+    setCanScrollRight(
+      hasScroll && el.scrollLeft < el.scrollWidth - el.clientWidth - 4,
+    );
   }, []);
 
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+
+    checkScroll();
+
+    const ro = new ResizeObserver(() => checkScroll());
+    ro.observe(el);
+
+    const onScroll = () => checkScroll();
+    el.addEventListener("scroll", onScroll, { passive: true });
+
+    // Enable horizontal scroll with mouse wheel
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY !== 0 && el.scrollWidth > el.clientWidth) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY;
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("wheel", onWheel);
+    };
+  }, [checkScroll]);
+
+  // Auto-scroll active item into view on route change
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const timer = setTimeout(() => {
+      const activeEl = el.querySelector<HTMLElement>('[aria-current="page"]');
+      if (activeEl) {
+        activeEl.scrollIntoView({
+          behavior: "smooth",
+          inline: "center",
+          block: "nearest",
+        });
+      }
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [location.pathname]);
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    isDownRef.current = true;
+    hasDraggedRef.current = false;
+    startXRef.current = e.pageX - el.offsetLeft;
+    scrollLeftRef.current = el.scrollLeft;
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isDownRef.current || !scrollRef.current) return;
+    const x = e.pageX - scrollRef.current.offsetLeft;
+    const walk = x - startXRef.current;
+    if (Math.abs(walk) > 4) {
+      if (!hasDraggedRef.current) {
+        hasDraggedRef.current = true;
+        setIsDraggingState(true);
+      }
+      scrollRef.current.scrollLeft = scrollLeftRef.current - walk;
+    }
+  };
+
+  const handleMouseUpOrLeave = () => {
+    if (isDownRef.current) {
+      isDownRef.current = false;
+      setIsDraggingState(false);
+      setTimeout(() => {
+        hasDraggedRef.current = false;
+      }, 80);
+    }
+  };
+
+  const handleLinkClick = useCallback((e: React.MouseEvent) => {
+    if (hasDraggedRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, []);
+
+  const handleScrollLeft = () => {
+    scrollRef.current?.scrollBy({ left: -220, behavior: "smooth" });
+  };
+
+  const handleScrollRight = () => {
+    scrollRef.current?.scrollBy({ left: 220, behavior: "smooth" });
+  };
+
   return (
-    <nav
-      ref={navRef}
-      aria-label="Main navigation"
+    <div
       className={cn(
-        "hidden md:flex items-center gap-0.5 p-1 rounded-full overflow-y-auto",
-        "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
-        "bg-muted/50 border border-border/40",
-        "flex-shrink min-w-0"
+        "relative flex items-center w-full min-w-0 max-w-full",
+        "bg-muted/50 border border-border/40 rounded-full p-1",
       )}
     >
-      {items.map((item) => (
-        <NavItem
-          key={item.path}
-          item={item}
-          active={isActive(item.path)}
-          tier={tier}
+      {/* Left Chevron Button */}
+      {canScrollLeft && (
+        <button
+          type="button"
+          onClick={handleScrollLeft}
+          aria-label="Cuộn sang trái"
+          className="absolute left-1 z-30 flex size-6 items-center justify-center rounded-full bg-background/95 dark:bg-zinc-900/95 text-foreground shadow-md border border-border/60 hover:scale-110 active:scale-95 transition-transform"
+        >
+          <ChevronLeft className="size-3.5" aria-hidden="true" />
+        </button>
+      )}
+
+      {/* Left edge fade mask */}
+      {canScrollLeft && (
+        <div
+          className="absolute left-0 top-0 bottom-0 w-8 bg-gradient-to-r from-muted/95 to-transparent pointer-events-none z-20 rounded-l-full"
+          aria-hidden="true"
         />
-      ))}
-    </nav>
+      )}
+
+      {/* Draggable & Scrollable Items Track */}
+      <nav
+        ref={scrollRef}
+        aria-label="Main navigation"
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUpOrLeave}
+        onMouseLeave={handleMouseUpOrLeave}
+        className={cn(
+          "flex items-center gap-1 overflow-x-auto no-scrollbar scroll-smooth",
+          "w-full px-1 py-0.5 select-none",
+          isDraggingState ? "cursor-grabbing" : "cursor-grab",
+        )}
+      >
+        {/* Primary Interactive Items */}
+        {items.map((item) => (
+          <NavItem
+            key={item.path}
+            item={item}
+            active={isActive(item.path)}
+            tier="full"
+            onLinkClick={handleLinkClick}
+          />
+        ))}
+
+        {/* Divider separating primary features from catalog/library */}
+        <div
+          className="w-px h-4 bg-border/60 shrink-0 mx-1"
+          aria-hidden="true"
+        />
+
+        {/* Catalog Items */}
+        {catalogItems.map((item) => (
+          <NavItem
+            key={item.path}
+            item={item}
+            active={isActive(item.path)}
+            tier="full"
+            onLinkClick={handleLinkClick}
+          />
+        ))}
+      </nav>
+
+      {/* Right edge fade mask */}
+      {canScrollRight && (
+        <div
+          className="absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-muted/95 to-transparent pointer-events-none z-20 rounded-r-full"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Right Chevron Button */}
+      {canScrollRight && (
+        <button
+          type="button"
+          onClick={handleScrollRight}
+          aria-label="Cuộn sang phải"
+          className="absolute right-1 z-30 flex size-6 items-center justify-center rounded-full bg-background/95 dark:bg-zinc-900/95 text-foreground shadow-md border border-border/60 hover:scale-110 active:scale-95 transition-transform"
+        >
+          <ChevronRight className="size-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </div>
   );
 });
 DesktopNav.displayName = "DesktopNav";
@@ -459,6 +668,7 @@ const DesktopSearchBar = memo<{
       }}
       role="search"
       aria-label="Search music"
+      data-tour="nav-search"
       className="relative hidden lg:flex items-center group w-[220px] xl:w-[280px]"
     >
       <Search
@@ -546,6 +756,7 @@ const Hamburger = memo<{ open: boolean; onToggle: () => void }>(
   ({ open, onToggle }) => (
     <motion.button
       type="button"
+      data-tour="nav-mobile-menu"
       aria-label={open ? "Đóng menu" : "Mở menu"}
       aria-expanded={open}
       aria-controls="mobile-drawer"
@@ -717,6 +928,7 @@ const DrawerNavLink = memo<{
 }>(({ item, active, onClose }) => (
   <Link
     to={item.path}
+    data-tour={getTourAttr(item.path)}
     onClick={onClose}
     aria-current={active ? "page" : undefined}
     className={cn(
@@ -753,19 +965,18 @@ DrawerNavLink.displayName = "DrawerNavLink";
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface MobileDrawerProps {
-  items: readonly NavItemDef[];
+  primaryItems: readonly NavItemDef[];
+  catalogItems: readonly NavItemDef[];
   isActive: (path: string) => boolean;
   user: UserProfile | null;
   onClose: () => void;
   onNavigate: (path: string) => void;
+  onOpenTour?: () => void;
 }
 
 const MobileDrawer: FC<MobileDrawerProps> = memo(
-  ({ items, isActive, user, onClose, onNavigate }) => {
+  ({ primaryItems, catalogItems, isActive, user, onClose, onNavigate, onOpenTour }) => {
     useEscapeKey(onClose, true);
-
-    // FIX 4: no [...items] spread — items is stable module-scope const
-    const allItems = useMemo(() => items, [items]);
 
     return (
       <>
@@ -805,18 +1016,43 @@ const MobileDrawer: FC<MobileDrawerProps> = memo(
               maxHeight: `calc(100dvh - ${HEADER_HEIGHT + DRAWER_TOP_GAP * 2}px)`,
             }}
           >
-            {/* Nav links */}
+            {/* 1. Tính năng nổi bật */}
             <div className="p-3">
-              <p className="text-[10px] font-black text-muted-foreground/50 uppercase tracking-[0.15em] px-3 py-2">
-                Điều hướng
+              <p className="text-[10px] font-black text-muted-foreground/50 uppercase tracking-[0.15em] px-3 py-1.5">
+                Tính năng nổi bật
               </p>
               <div className="grid grid-cols-2 gap-1.5">
-                {allItems.map((item, i) => (
+                {primaryItems.map((item, i) => (
                   <motion.div
                     key={item.path}
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: i * 0.03, ...SP_DRAWER }}
+                    transition={{ delay: i * 0.02, ...SP_DRAWER }}
+                  >
+                    <DrawerNavLink
+                      item={item}
+                      active={isActive(item.path)}
+                      onClose={onClose}
+                    />
+                  </motion.div>
+                ))}
+              </div>
+            </div>
+
+            <div className="h-px bg-border/40 mx-3" aria-hidden="true" />
+
+            {/* 2. Thư viện & Bộ sưu tập */}
+            <div className="p-3">
+              <p className="text-[10px] font-black text-muted-foreground/50 uppercase tracking-[0.15em] px-3 py-1.5">
+                Khám phá & Bộ sưu tập
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {catalogItems.map((item, i) => (
+                  <motion.div
+                    key={item.path}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: (primaryItems.length + i) * 0.02, ...SP_DRAWER }}
                   >
                     <DrawerNavLink
                       item={item}
@@ -830,7 +1066,7 @@ const MobileDrawer: FC<MobileDrawerProps> = memo(
                   <motion.div
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: allItems.length * 0.03, ...SP_DRAWER }}
+                    transition={{ delay: (primaryItems.length + catalogItems.length) * 0.02, ...SP_DRAWER }}
                   >
                     <Link
                       to="/admin"
@@ -857,7 +1093,16 @@ const MobileDrawer: FC<MobileDrawerProps> = memo(
 
             <div className="h-px bg-border/40 mx-3" aria-hidden="true" />
 
-            <div className="p-3 space-y-1.5">
+            <div className="p-3 space-y-2">
+              {/* Tour trigger in drawer */}
+              <CompassTourButton
+                variant="drawer"
+                onClick={() => {
+                  onClose();
+                  onOpenTour?.();
+                }}
+              />
+
               {/* Theme toggle */}
               <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-muted/50">
                 <span className="text-[13px] font-semibold text-foreground/70">
@@ -941,6 +1186,7 @@ export function Header() {
   const { user } = useAppSelector((s) => s.auth);
   const navigate = useNavigate();
   const location = useLocation();
+  const { openTourCenter, hasSeenTour, hasActivePlayer } = useTour();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -955,6 +1201,18 @@ export function Header() {
     setMenuOpen(false);
     setSearchOpen(false);
   }, [location.pathname]);
+
+  // Listen to mobile bottom nav event to open drawer
+  useEffect(() => {
+    const handleOpen = () => setMenuOpen(true);
+    const handleToggle = () => setMenuOpen((prev) => !prev);
+    window.addEventListener("tvp-open-mobile-menu", handleOpen);
+    window.addEventListener("tvp-toggle-mobile-menu", handleToggle);
+    return () => {
+      window.removeEventListener("tvp-open-mobile-menu", handleOpen);
+      window.removeEventListener("tvp-toggle-mobile-menu", handleToggle);
+    };
+  }, []);
 
   // Body scroll lock
   useEffect(() => {
@@ -1015,36 +1273,46 @@ export function Header() {
         {/* Baseline bg visible at page top */}
         <div className="absolute inset-0 bg-background/55 pointer-events-none" />
 
-        <div className="relative container mx-auto flex h-full items-center gap-3 px-4 sm:px-6">
+        <div className="relative container mx-auto flex h-full items-center gap-2 sm:gap-4 px-3 sm:px-6">
           {/*
-           * LEFT — Logo + DesktopNav
-           * flex-1 min-w-0: column fills available space, allows nav to shrink
-           * overflow-hidden: prevents label animation from overflowing during tier switch
-           * Nav has flex-shrink internally → yields to Logo first
+           * 1. LEFT — Logo (fixed, shrink-0)
            */}
-          <div className="flex items-center gap-3 md:gap-4 flex-1 min-w-0 overflow-hidden">
+          <div className="shrink-0 flex items-center">
             <Logo />
-            <DesktopNav items={NAV_ITEMS} isActive={isActive} />
           </div>
 
           {/*
-           * RIGHT — Search + Auth + Hamburger
-           * shrink-0: this column never compresses
+           * 2. CENTER — DesktopNav (Flexible, horizontally scrollable / draggable)
            */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            {/* Full search bar — lg+ only (FIX 3) */}
+          <div className="hidden md:flex flex-1 min-w-0 items-center overflow-hidden">
+            <DesktopNav
+              items={PRIMARY_NAV_ITEMS}
+              catalogItems={CATALOG_NAV_ITEMS}
+              isActive={isActive}
+            />
+          </div>
+
+          {/* Spacer on mobile when DesktopNav is hidden */}
+          <div className="flex-1 md:hidden" />
+
+          {/*
+           * 3. RIGHT — Desktop Search + Tools + Auth + Mobile Controls (fixed, shrink-0)
+           */}
+          <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+            {/* Full search bar — lg+ only */}
             <DesktopSearchBar
               value={query}
               onChange={setQuery}
               onSubmit={handleSearch}
             />
 
-            {/* Search icon — md only, opens overlay (FIX 3) */}
+            {/* Search icon — md only, opens overlay */}
             <SearchIconButton onClick={handleOpenSearch} />
 
             {/* Mobile search trigger — < md only */}
             <button
               type="button"
+              data-tour="nav-search-mobile"
               onClick={handleOpenSearch}
               aria-label="Mở tìm kiếm"
               className={cn(
@@ -1060,14 +1328,15 @@ export function Header() {
             {/* AI Hub Button */}
             <AiHubButton />
 
-            {/* Separator + ModeToggle — md+ only (FIX 5) */}
+            {/* Quick Tour / Help Discovery Trigger (Responsive Compass) */}
+            <CompassTourButton variant="header" />
+
+            {/* Separator + ModeToggle */}
             <div
               className="hidden md:block w-px h-5 bg-border/60 mx-0.5"
               aria-hidden="true"
             />
-            <div className="hidden md:block">
-              <ModeToggle />
-            </div>
+            <ModeToggle />
 
             {/* Auth — md+ only */}
             {user ? (
@@ -1108,7 +1377,7 @@ export function Header() {
       </motion.header>
 
       {/* ════════════════════════════════════════════════════════════════════
-          SEARCH OVERLAY — serves mobile + md SearchIconButton (FIX 3)
+          SEARCH OVERLAY — serves mobile + md SearchIconButton
       ════════════════════════════════════════════════════════════════════ */}
       <AnimatePresence>
         {searchOpen && (
@@ -1127,11 +1396,13 @@ export function Header() {
       <AnimatePresence>
         {menuOpen && (
           <MobileDrawer
-            items={NAV_ITEMS}
+            primaryItems={PRIMARY_NAV_ITEMS}
+            catalogItems={CATALOG_NAV_ITEMS}
             isActive={isActive}
             user={user}
             onClose={handleCloseMenu}
             onNavigate={navigate}
+            onOpenTour={openTourCenter}
           />
         )}
       </AnimatePresence>

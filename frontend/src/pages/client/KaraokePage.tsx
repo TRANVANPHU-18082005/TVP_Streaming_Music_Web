@@ -6,6 +6,7 @@ import { KaraokeMyRecordings } from "@/features/karaoke/components/KaraokeMyReco
 import { Mic2, Music4, Globe, User2, Sparkles } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { useAutoTour, KARAOKE_TOUR_ID } from "@/features/onboarding";
 
 const TABS = [
   { id: "studio", label: "Phòng thu", icon: Mic2 },
@@ -19,6 +20,14 @@ const KaraokePage = () => {
   const [activeTab, setActiveTab] = useState<TabId>("studio");
   const [searchParams] = useSearchParams();
   const initialQuery = searchParams.get("q") || undefined;
+
+  // Auto trigger Karaoke Studio Tour on first visit
+  useAutoTour({
+    tourId: KARAOKE_TOUR_ID,
+    delayMs: 700,
+    requiresRoute: "/karaoke",
+  });
+
 
   return (
     <div className="flex flex-col min-h-screen bg-background relative overflow-hidden pb-32">
@@ -69,13 +78,14 @@ const KaraokePage = () => {
       {/* Custom Animated Tabs */}
       <div className="section-container relative z-10 pt-4">
         <div className="flex justify-center mb-8 md:mb-12 w-full px-2 sm:px-0">
-          <div className="flex w-full md:w-auto items-center p-1 md:p-1.5 bg-background/50 dark:bg-card/50 backdrop-blur-xl rounded-full border border-border/50 shadow-sm">
+          <div data-tour="karaoke-tabs" className="flex w-full md:w-auto items-center p-1 md:p-1.5 bg-background/50 dark:bg-card/50 backdrop-blur-xl rounded-full border border-border/50 shadow-sm">
             {TABS.map((tab) => {
               const isActive = activeTab === tab.id;
               const Icon = tab.icon;
               return (
                 <button
                   key={tab.id}
+                  data-tour={`karaoke-tab-${tab.id}`}
                   onClick={() => setActiveTab(tab.id)}
                   className={cn(
                     "relative flex-1 md:flex-none flex justify-center items-center gap-1.5 md:gap-2 px-1 md:px-8 py-2.5 md:py-3.5 rounded-full text-[11px] md:text-sm font-bold transition-all outline-none",
@@ -112,7 +122,7 @@ const KaraokePage = () => {
               className="w-full"
             >
               {activeTab === "studio" && (
-                <div className="bg-white/40 dark:bg-card/20 backdrop-blur-3xl rounded-[2.5rem] border border-white/20 dark:border-white/5 shadow-2xl overflow-hidden p-2 md:p-4">
+                <div data-tour="karaoke-studio-card" className="bg-white/40 dark:bg-card/20 backdrop-blur-3xl rounded-[2.5rem] border border-white/20 dark:border-white/5 shadow-2xl overflow-hidden p-2 md:p-4">
                   <KaraokePlayer initialQuery={initialQuery} />
                 </div>
               )}
@@ -122,7 +132,7 @@ const KaraokePage = () => {
                 </div>
               )}
               {activeTab === "community" && (
-                <div className="bg-white/40 dark:bg-card/20 backdrop-blur-3xl rounded-[2.5rem] border border-white/20 dark:border-white/5 shadow-2xl overflow-hidden p-4 md:p-8">
+                <div data-tour="karaoke-community-card" className="bg-white/40 dark:bg-card/20 backdrop-blur-3xl rounded-[2.5rem] border border-white/20 dark:border-white/5 shadow-2xl overflow-hidden p-4 md:p-8">
                   <KaraokeCommunityFeed />
                 </div>
               )}

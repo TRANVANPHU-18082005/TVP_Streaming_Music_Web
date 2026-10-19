@@ -131,6 +131,7 @@ export const FeedItem = ({
         <div className={cn("flex flex-1 items-center pointer-events-auto", relaxMode ? "flex-col justify-start pt-8 md:pt-16 gap-6" : "justify-center")}>
           <motion.button
             type="button"
+            data-tour="for-me-flow-btn"
             aria-label={isPlaying ? "Tạm dừng" : "Phát"}
             animate={isPlaying ? { scale: 1 } : { scale: 0.95 }}
             transition={{ duration: 0.5, ease: "easeOut" }}
@@ -241,6 +242,7 @@ export const FeedItem = ({
                     <TooltipTrigger asChild>
                       <button
                         type="button"
+                        data-tour="for-me-more-btn"
                         onClick={(e) => {
                           e.stopPropagation();
                           setIsSheetOpen(true);
