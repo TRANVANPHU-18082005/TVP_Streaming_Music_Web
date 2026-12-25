@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { buildShareUrl, shareOrCopy } from "@/utils/share";
-import { Play, Layers, Clock, Heart, Disc3 } from "lucide-react";
+import { Play, Layers, Clock, Heart } from "lucide-react";
 import { motion } from "framer-motion";
-import { IMashup, TRANSITION_META, formatMashupDuration } from "../types";
+import { IMashup, TRANSITION_META, formatMashupDuration, getMashupCreatorName } from "../types";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import { useLongPress } from "@/hooks/useLongPress";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, DrawerFooter, DrawerClose } from "@/components/ui/drawer";
@@ -18,24 +18,7 @@ interface MashupCardProps {
 }
 
 const CARD_BASE =
-  "group relative flex h-72 w-full cursor-pointer flex-col overflow-hidden rounded-[2rem] border border-border/40 bg-background/40 backdrop-blur-md transition-all duration-500 hover:-translate-y-2 hover:shadow-[0_8px_30px_rgb(0,0,0,0.12)] hover:border-border/80 dark:hover:shadow-[0_8px_30px_rgba(255,255,255,0.05)]";
-
-/** Mini energy curve SVG */
-const EnergyCurve = ({ shorts }: { shorts?: any[] }) => {
-  if (!shorts || shorts.length < 2) return null;
-  const energies = shorts.map((_, i) => Math.max(0.12, Math.abs(Math.sin(i * 1.7) * 0.5 + 0.35)));
-  const pts = energies.map((e, i) => {
-    const x = (i / (energies.length - 1)) * 100;
-    const y = 24 - e * 24;
-    return `${x},${y}`;
-  });
-  return (
-    <svg viewBox="0 0 100 24" preserveAspectRatio="none" className="h-4 w-full opacity-70">
-      <path d={`M 0,24 L ${pts.join(" L ")} L 100,24 Z`} fill="#f59e0b18" />
-      <path d={`M ${pts.join(" L ")}`} stroke="#f59e0b" strokeWidth="2" fill="none" strokeLinecap="round" />
-    </svg>
-  );
-};
+  "group relative flex h-72 w-full cursor-pointer flex-col overflow-hidden rounded-3xl border border-border/70 bg-card/90 backdrop-blur-md shadow-raised transition-all duration-500 hover:-translate-y-1.5 hover:shadow-floating hover:border-primary/35";
 
 /** Mini waveform bars (static decorative) */
 const WaveformBars = ({ active, count = 16 }: { active: boolean; count?: number }) => (
@@ -45,7 +28,7 @@ const WaveformBars = ({ active, count = 16 }: { active: boolean; count?: number 
       return (
         <motion.div
           key={i}
-          className={`flex-1 rounded-t-sm ${active ? "bg-primary" : "bg-white/30"}`}
+          className={`flex-1 rounded-t-sm ${active ? "bg-primary" : "bg-media-fg/35"}`}
           style={{ height: `${h}%` }}
           animate={active ? { height: [`${h}%`, `${Math.max(15, h - 20)}%`, `${h}%`] } : {}}
           transition={{ repeat: active ? Infinity : 0, duration: 0.5 + i * 0.06, ease: "easeInOut" }}
@@ -94,22 +77,22 @@ export const MashupCard = ({ mashup, variant = "default" }: MashupCardProps) => 
       >
         <div className="relative size-11 shrink-0 overflow-hidden rounded-lg">
           <ImageWithFallback src={coverUrl} className="size-full object-cover" />
-          <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
-            <Play className="size-4 fill-white text-white" />
+          <div className="absolute inset-0 flex items-center justify-center bg-media-bg/50 opacity-0 transition-opacity group-hover:opacity-100">
+            <Play className="size-4 fill-media-fg text-media-fg" />
           </div>
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold transition-colors group-hover:text-primary">{mashup.title}</p>
           <div className="mt-0.5 flex items-center gap-2">
             <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground">
-              <Layers className="size-2.5" /> {mashup.shorts?.length || 0} tracks
+              <Layers className="size-2.5" /> {mashup.shorts?.length || 0} bài hát
             </span>
             <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground">
               <Clock className="size-2.5" /> {formatMashupDuration(mashup.totalDuration || 0)}
             </span>
           </div>
         </div>
-        <Heart className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-red-400" />
+        <Heart className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-destructive" />
       </div>
     );
   }
@@ -127,7 +110,7 @@ export const MashupCard = ({ mashup, variant = "default" }: MashupCardProps) => 
         }}
       >
         <ImageWithFallback src={coverUrl} className="absolute inset-0 size-full object-cover transition-transform duration-700 group-hover:scale-110" />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/10 opacity-90 transition-opacity duration-300 group-hover:opacity-100" />
+        <div className="absolute inset-0 bg-gradient-to-t from-media-bg/92 via-media-bg/45 to-media-bg/10 opacity-90 transition-opacity duration-300 group-hover:opacity-100" />
         <div className="absolute inset-0 bg-primary/10 opacity-0 mix-blend-overlay transition-opacity duration-500 group-hover:opacity-100" />
 
         {/* Waveform strip */}
@@ -137,16 +120,16 @@ export const MashupCard = ({ mashup, variant = "default" }: MashupCardProps) => 
 
         <div className="relative z-10 p-6">
           <div className="mb-3 flex items-center gap-2">
-            <span className="flex items-center gap-1 rounded-md bg-white/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-white backdrop-blur-sm">
-              <Layers className="size-3" /> Mashup Hot
+            <span className="flex items-center gap-1 rounded-md bg-media-surface/75 border border-media-border/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-media-fg backdrop-blur-sm">
+              <Layers className="size-3 text-primary" /> Mashup Hot
             </span>
-            <span className="rounded-md bg-black/40 px-2 py-0.5 font-mono text-[10px] text-white/80 backdrop-blur-sm">{formatMashupDuration(mashup.totalDuration || 0)}</span>
+            <span className="rounded-md bg-media-bg/55 px-2 py-0.5 font-mono text-[10px] text-media-fg/85 backdrop-blur-sm">{formatMashupDuration(mashup.totalDuration || 0)}</span>
           </div>
-          <h3 className="mb-1.5 text-2xl font-black leading-tight text-white drop-shadow-md">{mashup.title}</h3>
-          <p className="flex items-center gap-1.5 text-sm font-medium text-white/70">
-            <span>{mashup.shorts?.length || 0} tracks</span>
-            <span className="size-1 rounded-full bg-white/30" />
-            <span>{mashup.createdBy?.name || "Unknown"}</span>
+          <h3 className="mb-1.5 font-display text-2xl font-bold leading-tight text-media-fg drop-shadow-md">{mashup.title}</h3>
+          <p className="flex items-center gap-1.5 text-sm font-medium text-media-fg-muted">
+            <span>{mashup.shorts?.length || 0} bài hát</span>
+            <span className="size-1 rounded-full bg-media-fg/40" />
+            <span>{getMashupCreatorName(mashup.createdBy)}</span>
           </p>
         </div>
 
@@ -157,13 +140,14 @@ export const MashupCard = ({ mashup, variant = "default" }: MashupCardProps) => 
           animate={isHovered ? { opacity: 1, scale: 1, x: 0 } : { opacity: 0, scale: 0.5, x: 20 }}
           transition={{ duration: 0.4 }}
         >
-          <div className="relative size-24 rounded-full border border-white/10 bg-neutral-900 shadow-2xl">
+          <div className="relative size-24 rounded-full border border-media-border/15 bg-media-surface shadow-floating">
             <motion.div 
               className="absolute inset-0 rounded-full" 
               animate={isHovered ? { rotate: 360 } : { rotate: 0 }}
               transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
               style={{
-                background: "radial-gradient(circle at 50%, transparent 20%, rgba(255,255,255,0.05) 21% 22%, transparent 23%, rgba(255,255,255,0.05) 30% 31%, transparent 32%, rgba(255,255,255,0.02) 40% 41%, transparent 42%)",
+                background:
+                  "radial-gradient(circle at 50%, transparent 20%, hsl(var(--media-fg) / 0.06) 21% 22%, transparent 23%, hsl(var(--media-fg) / 0.06) 30% 31%, transparent 32%, hsl(var(--media-fg) / 0.03) 40% 41%, transparent 42%)",
               }} 
             />
             <div className="absolute inset-0 flex items-center justify-center">
@@ -177,8 +161,8 @@ export const MashupCard = ({ mashup, variant = "default" }: MashupCardProps) => 
             </div>
             {/* Play overlay icon */}
             <div className="absolute inset-0 flex items-center justify-center">
-                <div className="flex size-7 items-center justify-center rounded-full bg-black/60 backdrop-blur-sm">
-                   <Play className="ml-0.5 size-3 fill-white text-white" />
+                <div className="flex size-7 items-center justify-center rounded-full bg-media-bg/65 backdrop-blur-sm">
+                   <Play className="ml-0.5 size-3 fill-media-fg text-media-fg" />
                 </div>
             </div>
           </div>
@@ -200,22 +184,22 @@ export const MashupCard = ({ mashup, variant = "default" }: MashupCardProps) => 
         }}
         className={cn(
           "group cursor-pointer flex flex-col gap-3 relative",
-          "album-card !overflow-visible p-2 rounded-2xl transition-all duration-300",
-          "hover:bg-muted/10",
+          "album-card !overflow-visible p-2 rounded-2xl border border-transparent transition-all duration-300",
+          "hover:bg-surface-1/80 hover:border-border/60",
         )}
       >
         {/* Cover area */}
         <div
           className={cn(
-            "relative aspect-square overflow-hidden rounded-[18px] transition-all duration-500",
-            "bg-muted border border-border/10 shadow-raised group-hover:shadow-elevated ring-1 ring-border/50",
+            "relative aspect-square overflow-hidden rounded-2xl transition-all duration-500",
+            "bg-muted border border-border/50 shadow-raised group-hover:shadow-elevated ring-1 ring-border/50",
           )}
         >
           <ImageWithFallback
             src={coverUrl}
             className="size-full object-cover transition-transform duration-1000 ease-out group-hover:scale-105"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-60 transition-opacity group-hover:opacity-80" />
+          <div className="absolute inset-0 bg-gradient-to-t from-media-bg/75 via-media-bg/15 to-transparent opacity-60 transition-opacity group-hover:opacity-80" />
 
           {/* Waveform overlay mini for Mashup feel */}
           <div className="absolute inset-x-4 bottom-14 opacity-60">
@@ -223,15 +207,15 @@ export const MashupCard = ({ mashup, variant = "default" }: MashupCardProps) => 
           </div>
 
           {/* Duration badge */}
-          <div className="absolute left-2 top-2 flex items-center gap-1 rounded-md bg-black/60 px-1.5 py-0.5 backdrop-blur-md">
-            <Clock className="size-2.5 text-white/70" />
-            <span className="font-mono text-[10px] font-medium text-white">{formatMashupDuration(mashup.totalDuration || 0)}</span>
+          <div className="absolute left-2 top-2 flex items-center gap-1 rounded-md bg-media-bg/65 px-1.5 py-0.5 backdrop-blur-md">
+            <Clock className="size-2.5 text-media-fg-muted" />
+            <span className="font-mono text-[10px] font-medium text-media-fg tabular-nums">{formatMashupDuration(mashup.totalDuration || 0)}</span>
           </div>
 
           {/* Tracks badge */}
-          <div className="absolute right-2 top-2 flex items-center gap-1 rounded-md bg-primary/90 px-1.5 py-0.5 shadow-sm backdrop-blur-md">
-            <Layers className="size-2.5 text-white" />
-            <span className="text-[10px] font-bold text-white">{mashup.shorts?.length || 0}</span>
+          <div className="absolute right-2 top-2 flex items-center gap-1 rounded-md bg-primary/90 px-1.5 py-0.5 shadow-sm backdrop-blur-md text-primary-foreground">
+            <Layers className="size-2.5" />
+            <span className="text-[10px] font-bold">{mashup.shorts?.length || 0}</span>
           </div>
 
           {/* PLAY BUTTON (Bottom Right morphing) */}
@@ -246,7 +230,7 @@ export const MashupCard = ({ mashup, variant = "default" }: MashupCardProps) => 
           >
             <button
               type="button"
-              className="control-btn control-btn--primary size-10 sm:size-12 shadow-glow-sm"
+              className="control-btn control-btn--primary size-10 sm:size-12 shadow-brand"
             >
               <Play className="size-5 ml-0.5 fill-current" />
             </button>
@@ -263,9 +247,9 @@ export const MashupCard = ({ mashup, variant = "default" }: MashupCardProps) => 
 
           <div className="flex items-center gap-1.5 justify-between">
             <p className="text-[11.5px] text-muted-foreground flex items-center gap-1.5 min-w-0">
-              <span className="truncate max-w-[120px]">{mashup.createdBy?.name || "Unknown"}</span>
+              <span className="truncate max-w-[120px]">{getMashupCreatorName(mashup.createdBy)}</span>
               <span className="size-0.5 rounded-full bg-border shrink-0" />
-              <span className="flex items-center gap-0.5 text-muted-foreground transition-colors group-hover:text-red-400">
+              <span className="flex items-center gap-0.5 text-muted-foreground transition-colors group-hover:text-destructive">
                 <Heart className="size-3 text-current" /> {(mashup.likeCount || 0).toLocaleString()}
               </span>
             </p>
@@ -276,8 +260,10 @@ export const MashupCard = ({ mashup, variant = "default" }: MashupCardProps) => 
                 return m ? (
                   <span
                     key={t}
-                    className="flex size-4 items-center justify-center rounded-[4px] border text-[8px]"
-                    style={{ backgroundColor: `${m.color}15`, borderColor: `${m.color}40`, color: m.color }}
+                    className={cn(
+                      "flex size-4 items-center justify-center rounded-[4px] border text-[8px]",
+                      m.badgeClass,
+                    )}
                     title={m.label}
                   >
                     {m.icon}
@@ -298,7 +284,7 @@ export const MashupCard = ({ mashup, variant = "default" }: MashupCardProps) => 
                 <ImageWithFallback src={coverUrl} className="size-10 rounded-md border border-border/50 shadow-sm" />
                 <div className="flex min-w-0 flex-col">
                   <span className="line-clamp-1 text-sm font-semibold text-foreground">{mashup.title}</span>
-                  <span className="truncate text-xs text-muted-foreground">{mashup.createdBy?.name || "Unknown"}</span>
+                  <span className="truncate text-xs text-muted-foreground">{getMashupCreatorName(mashup.createdBy)}</span>
                 </div>
               </DrawerDescription>
             </DrawerHeader>

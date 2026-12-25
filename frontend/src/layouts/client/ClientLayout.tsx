@@ -12,10 +12,13 @@ const ClientLayout = () => {
   const { currentTrackId } = useSelector(selectPlayer);
   const location = useLocation();
   const isForMePage = location.pathname === `/${CLIENT_PATHS.FOR_ME}`;
-  const isShortsPage = location.pathname.startsWith(`/${CLIENT_PATHS.SHORTS}`);
+  const isShortsCreatePage = location.pathname === `/${CLIENT_PATHS.SHORTS_CREATE}`;
+  const isShortsPage =
+    !isShortsCreatePage &&
+    (location.pathname === `/${CLIENT_PATHS.SHORTS}` ||
+      /^\/shorts\/[^/]+$/.test(location.pathname));
   const isMashupsPage =
     location.pathname.startsWith(`/${CLIENT_PATHS.MASHUPS_FEED}`) ||
-    location.pathname.startsWith(`/${CLIENT_PATHS.MASHUPS_CREATE}`) ||
     location.pathname === "/mashups" ||
     location.pathname === "/mashup";
   const isRoomSession = /^\/rooms\/[^/]+$/.test(location.pathname);

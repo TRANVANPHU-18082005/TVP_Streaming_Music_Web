@@ -6,11 +6,16 @@ import {
   Edit,
   Trash2,
   Globe,
+  Lock,
+  Link as LinkIcon,
   User,
   FolderKanban,
   Play,
   ListMusic,
-  ArrowUpLeftSquare,
+  RotateCcw,
+  ExternalLink,
+  Clock,
+  Sparkles,
 } from "lucide-react";
 
 // UI Components
@@ -24,103 +29,173 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EditPlaylistTracksModal } from "@/features/playlist/components/EditPlaylistTracksModal";
-import { ImageWithFallback } from "@/components/figma/ImageWithFallback"; // Dùng chung component ảnh xịn
+import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import { IPlaylist } from "../types";
 import { cn } from "@/lib/utils";
-import ConfirmationModal from "@/components/ui/ConfirmationModal";
+import { formatTime } from "@/utils/format";
 
 interface PlaylistCardProps {
   playlist: IPlaylist;
   isMutating: boolean;
   onEdit: () => void;
   onDelete: () => void;
+  onRestore?: () => void;
 }
+
+const VISIBILITY_META = {
+  public: {
+    label: "Công khai",
+    icon: Globe,
+    className: "text-success border-success/30 bg-overlay/75",
+  },
+  private: {
+    label: "Riêng tư",
+    icon: Lock,
+    className: "text-destructive border-destructive/30 bg-overlay/75",
+  },
+  unlisted: {
+    label: "Bảo mật link",
+    icon: LinkIcon,
+    className: "text-info border-info/30 bg-overlay/75",
+  },
+} as const;
+
+const TYPE_LABELS: Record<string, string> = {
+  playlist: "Playlist",
+  album: "Album",
+  radio: "Radio",
+  mix: "Mix",
+};
 
 const PlaylistCard: React.FC<PlaylistCardProps> = ({
   playlist,
   isMutating,
   onEdit,
   onDelete,
+  onRestore,
 }) => {
   const navigate = useNavigate();
   const [editTrackPlaylist, setEditTrackPlaylist] = useState(false);
-  const [deletePlaylist, setDeletePlaylist] = useState(false);
+
   const handleNavigate = () => {
     navigate(`/playlists/${playlist._id}`);
   };
 
-  // Helper ngăn sự kiện click lan ra ngoài thẻ cha
   const handleAction = (e: React.MouseEvent, action: () => void) => {
     e.stopPropagation();
     action();
   };
 
+  const visibilityInfo =
+    VISIBILITY_META[playlist.visibility] ?? VISIBILITY_META.public;
+  const VisibilityIcon = visibilityInfo.icon;
+
   return (
     <>
       <motion.div
-        whileHover={{ y: -4 }}
-        transition={{ type: "spring", stiffness: 260, damping: 22 }}
+        whileHover={{ y: -3 }}
+        transition={{ type: "spring", stiffness: 280, damping: 24 }}
         onClick={handleNavigate}
-        className="group cursor-pointer bg-card rounded-xl border border-border shadow-sm hover:shadow-md hover:border-primary/40 transition-all duration-300 flex flex-col overflow-hidden"
+        className={cn(
+          "group cursor-pointer rounded-2xl border bg-card shadow-raised transition-all duration-300 flex flex-col overflow-hidden",
+          playlist.isDeleted
+            ? "border-destructive/40 opacity-85 hover:opacity-100"
+            : "border-border/60 hover:border-primary/40 hover:shadow-floating",
+        )}
       >
         {/* ================= ARTWORK ================= */}
-        <div className="relative aspect-square overflow-hidden bg-muted">
+        <div className="relative aspect-square overflow-hidden bg-media-bg">
           <ImageWithFallback
             src={playlist.coverImage}
             alt={playlist.title}
-            className="size-full object-cover transition-transform duration-700 group-hover:scale-105"
+            className={cn(
+              "size-full object-cover transition-transform duration-700 group-hover:scale-105",
+              playlist.isDeleted && "grayscale-[0.5]",
+            )}
           />
 
-          {/* Gradient Overlay for Text/Badges */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/40 opacity-60 group-hover:opacity-80 transition-opacity" />
+          {/* Gradient Scrim */}
+          <div className="absolute inset-0 bg-gradient-to-t from-media-bg/90 via-media-bg/25 to-media-bg/40 opacity-65 group-hover:opacity-80 transition-opacity" />
+
+          {/* Deleted Ribbon */}
+          {playlist.isDeleted && (
+            <div className="absolute top-3 -right-8 z-20 rotate-45 bg-destructive text-destructive-foreground px-9 py-0.5 text-[10px] font-bold uppercase tracking-widest shadow-raised">
+              Đã xóa
+            </div>
+          )}
 
           {/* Top Badges */}
-          <div className="absolute top-2.5 left-2.5 right-2.5 flex justify-between items-start z-10">
+          <div className="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-2 z-10">
             {playlist.isSystem ? (
-              <Badge className="text-[10px] uppercase tracking-widest bg-indigo-500/90 hover:bg-indigo-500 text-white backdrop-blur-md border-none flex items-center gap-1 shadow-md">
-                <Globe className="size-3" /> System
+              <Badge className="text-[10px] font-bold uppercase tracking-wider bg-primary/90 hover:bg-primary text-primary-foreground backdrop-blur-md border border-primary/40 flex items-center gap-1 shadow-raised">
+                <Sparkles className="size-3" /> Hệ thống
               </Badge>
             ) : (
-              <Badge className="text-[10px] uppercase tracking-widest bg-black/60 hover:bg-black/80 text-white backdrop-blur-md border-none flex items-center gap-1">
-                <User className="size-3" /> User
+              <Badge className="text-[10px] font-bold uppercase tracking-wider bg-overlay/75 hover:bg-overlay/90 text-media-fg backdrop-blur-md border border-media-border flex items-center gap-1">
+                <User className="size-3" /> Người dùng
+              </Badge>
+            )}
+
+            {!playlist.isDeleted && (
+              <Badge
+                variant="outline"
+                className={cn(
+                  "text-[10px] font-semibold backdrop-blur-md flex items-center gap-1 px-2 py-0.5",
+                  visibilityInfo.className,
+                )}
+              >
+                <VisibilityIcon className="size-2.5" />
+                <span className="hidden sm:inline">{visibilityInfo.label}</span>
               </Badge>
             )}
           </div>
 
           {/* Center Play Button Overlay */}
-          <div className="absolute inset-0 flex items-center justify-center">
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <Button
+              type="button"
               size="icon"
-              className="
-                size-12 sm:size-14 rounded-full
-                bg-primary text-primary-foreground
-                shadow-[0_24px_80px_rgba(0,0,0,0.6)]
-                opacity-0 scale-90
-                transition-all duration-300
-                group-hover:opacity-100 group-hover:scale-100
-              "
+              aria-label={`Mở ${playlist.title}`}
+              onClick={(e) => handleAction(e, handleNavigate)}
+              className="pointer-events-auto size-12 sm:size-13 rounded-full bg-primary text-primary-foreground shadow-brand opacity-0 scale-90 transition-all duration-300 group-hover:opacity-100 group-hover:scale-100 hover:bg-primary/90"
             >
-              <Play className="size-5 sm:size-6 ml-0.5 fill-current" />
+              <Play className="size-5 ml-0.5 fill-current" />
             </Button>
+          </div>
+
+          {/* Bottom Type & Track Count */}
+          <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 z-10 text-media-fg">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-overlay/75 backdrop-blur-md border border-media-border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+              <span
+                className="size-2 rounded-full border border-media-border shrink-0"
+                style={{ backgroundColor: playlist.themeColor || undefined }}
+              />
+              {TYPE_LABELS[playlist.type] ?? playlist.type}
+            </span>
+
+            <span className="inline-flex items-center gap-1 rounded-full bg-overlay/75 backdrop-blur-md border border-media-border px-2 py-0.5 text-[10px] font-mono font-bold tabular-nums">
+              <ListMusic className="size-3 text-primary" />
+              {playlist.totalTracks || 0}
+            </span>
           </div>
         </div>
 
         {/* ================= INFO AREA ================= */}
-        <div className="p-4 flex flex-col gap-2 flex-1">
+        <div className="p-3.5 sm:p-4 flex flex-col gap-2.5 flex-1">
           <div className="flex justify-between items-start gap-2">
             <div className="min-w-0 flex-1">
               <h3
-                className="font-bold text-[15px] leading-tight truncate text-foreground group-hover:text-primary transition-colors"
+                className="font-display font-bold text-[15px] leading-tight truncate text-foreground group-hover:text-primary transition-colors"
                 title={playlist.title}
               >
                 {playlist.title}
               </h3>
               <p
-                className="text-sm text-muted-foreground truncate mt-0.5"
+                className="text-xs text-muted-foreground truncate mt-1"
                 title={playlist.description}
               >
                 {playlist.description || (
-                  <span className="italic opacity-60">No description</span>
+                  <span className="italic opacity-65">Chưa có mô tả</span>
                 )}
               </p>
             </div>
@@ -129,68 +204,108 @@ const PlaylistCard: React.FC<PlaylistCardProps> = ({
             <DropdownMenu>
               <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
                 <Button
+                  type="button"
                   variant="ghost"
                   size="icon"
-                  className="size-8 -mr-2 text-muted-foreground hover:text-foreground shrink-0"
+                  aria-label="Mở menu tùy chọn"
+                  className="size-8 -mr-1.5 text-muted-foreground hover:text-foreground shrink-0 rounded-lg"
                 >
                   <MoreVertical className="size-4" />
-                  <span className="sr-only">Open menu</span>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48 rounded-xl">
+              <DropdownMenuContent
+                align="end"
+                className="w-52 rounded-xl border-border/60 bg-popover shadow-floating"
+              >
+                <DropdownMenuItem
+                  onClick={(e) => handleAction(e, handleNavigate)}
+                  className="font-medium cursor-pointer"
+                >
+                  <ExternalLink className="mr-2 size-4 text-muted-foreground" />
+                  Xem chi tiết
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={(e) =>
                     handleAction(e, () => setEditTrackPlaylist(true))
                   }
                   className="font-medium cursor-pointer"
                 >
-                  <FolderKanban className="mr-2 size-4 text-blue-500" /> Manage
-                  Tracks
+                  <FolderKanban className="mr-2 size-4 text-info" />
+                  Quản lý bài hát
                 </DropdownMenuItem>
-
                 <DropdownMenuItem
                   onClick={(e) => handleAction(e, onEdit)}
                   className="font-medium cursor-pointer"
                 >
-                  <Edit className="mr-2 size-4 text-primary" /> Edit Details
+                  <Edit className="mr-2 size-4 text-primary" />
+                  Chỉnh sửa thông tin
                 </DropdownMenuItem>
 
                 <DropdownMenuSeparator />
 
-                <DropdownMenuItem
-                  onClick={(e) =>
-                    handleAction(e, () => setDeletePlaylist(true))
-                  }
-                  className={cn(
-                    "font-medium  focus:text-destructive cursor-pointer focus:bg-destructive/10",
-                    playlist.isDeleted ? "text-green-500" : "text-red-500",
-                  )}
-                  disabled={isMutating}
-                >
-                  {playlist.isDeleted ? " Khôi phục" : "Xóa"}
-                  {playlist.isDeleted ? (
-                    <ArrowUpLeftSquare className="mr-2 size-4" />
-                  ) : (
+                {playlist.isDeleted ? (
+                  <DropdownMenuItem
+                    onClick={(e) =>
+                      handleAction(e, () => (onRestore ? onRestore() : onDelete()))
+                    }
+                    className="font-medium cursor-pointer text-success focus:text-success focus:bg-success/10"
+                    disabled={isMutating}
+                  >
+                    <RotateCcw className="mr-2 size-4" />
+                    Khôi phục playlist
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem
+                    onClick={(e) => handleAction(e, onDelete)}
+                    className="font-medium cursor-pointer text-destructive focus:text-destructive focus:bg-destructive/10"
+                    disabled={isMutating}
+                  >
                     <Trash2 className="mr-2 size-4" />
-                  )}
-                </DropdownMenuItem>
+                    Xóa playlist
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
 
-          {/* Metadata Footer */}
-          <div className="flex items-center justify-between mt-auto pt-3 border-t border-border/50 text-[11px] font-semibold uppercase tracking-wider">
-            <div className="flex items-center gap-1.5 text-muted-foreground truncate max-w-[60%]">
-              <User className="size-3.5 opacity-70" />
-              <span className="truncate">
-                {playlist.user?.fullName || "Unknown"}
+          {/* Owner & Duration Meta */}
+          <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <div className="flex items-center gap-1.5 truncate min-w-0">
+              <User className="size-3 shrink-0 opacity-70" />
+              <span className="truncate font-medium">
+                {playlist.user?.fullName || "Không rõ"}
               </span>
             </div>
+            {playlist.totalDuration > 0 && (
+              <div className="flex items-center gap-1 shrink-0 font-mono tabular-nums text-[10px]">
+                <Clock className="size-3 opacity-70" />
+                {formatTime(playlist.totalDuration)}
+              </div>
+            )}
+          </div>
 
-            <div className="flex items-center gap-1.5 text-foreground/80 bg-secondary/50 px-2 py-0.5 rounded-md">
-              <ListMusic className="size-3.5 opacity-70 text-primary" />
-              <span>{playlist.totalTracks || 0}</span>
-            </div>
+          {/* 1-Click Quick Actions */}
+          <div className="mt-auto pt-2.5 border-t border-border/50 grid grid-cols-2 gap-1.5">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={(e) => handleAction(e, () => setEditTrackPlaylist(true))}
+              className="h-8 rounded-lg text-[11px] font-bold bg-surface-2 hover:bg-info/15 hover:text-info border border-transparent hover:border-info/25 transition-colors"
+            >
+              <FolderKanban className="size-3.5 mr-1" />
+              Bài hát
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={(e) => handleAction(e, onEdit)}
+              className="h-8 rounded-lg text-[11px] font-bold bg-surface-2 hover:bg-primary/15 hover:text-primary border border-transparent hover:border-primary/25 transition-colors"
+            >
+              <Edit className="size-3.5 mr-1" />
+              Sửa
+            </Button>
           </div>
         </div>
       </motion.div>
@@ -200,31 +315,6 @@ const PlaylistCard: React.FC<PlaylistCardProps> = ({
         isOpen={editTrackPlaylist}
         onClose={() => setEditTrackPlaylist(false)}
         playlistId={playlist._id}
-      />
-      {/* Delete Confirmation */}
-      <ConfirmationModal
-        isOpen={!!deletePlaylist}
-        onCancel={() => setDeletePlaylist(false)}
-        onConfirm={onDelete}
-        title={playlist.isDeleted ? "Khôi phục playlist" : "Xóa playlist?"}
-        variant={playlist.isDeleted ? "info" : "destructive"}
-        isLoading={isMutating}
-        countdownSeconds={3}
-        description={
-          <div className="space-y-4">
-            <p className="text-sm text-foreground/80">
-              Bạn có chắc chắn muốn {playlist.isDeleted ? "Khôi phục" : "xóa"}{" "}
-              {
-                <strong className="text-foreground text-base">
-                  {playlist.title}
-                </strong>
-              }
-              ?
-            </p>
-          </div>
-        }
-        confirmLabel={playlist.isDeleted ? "Khôi phục" : "Xóa"}
-        isDestructive
       />
     </>
   );

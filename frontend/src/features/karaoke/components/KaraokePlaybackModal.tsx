@@ -1,32 +1,86 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Mic2, Pause, Play, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Loader2, Mic2, Pause, Play, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
+import { acquireScrollLock } from "@/utils/scrollLock";
+import { cn } from "@/lib/utils";
 import type { IKaraokeRecording } from "../types";
-import { loadYoutubeIframeApi, mixFromRecording, syncVoiceElement, type YoutubePlayerHandle } from "../utils/mixSync";
-import { acquirePlayback, bindPlaybackOwner, releasePlayback } from "@/features/player/utils/playbackSession";
+import {
+  formatClock,
+  LIVE_SYNC_DRIFT_SEC,
+  loadYoutubeIframeApi,
+  mixFromRecording,
+  syncVoiceElement,
+  type KaraokeMixSettings,
+  type YoutubePlayerHandle,
+} from "../utils/mixSync";
+import { KaraokeOffsetSlider, KaraokeVolumeSlider } from "./KaraokeMixControls";
+import {
+  acquirePlayback,
+  bindPlaybackOwner,
+  releasePlayback,
+} from "@/features/player/utils/playbackSession";
 
 interface KaraokePlaybackModalProps {
   recording: IKaraokeRecording | null;
   onClose: () => void;
   onEnded?: () => void;
+  footerSlot?: ReactNode;
 }
 
-export const KaraokePlaybackModal = ({ recording, onClose, onEnded }: KaraokePlaybackModalProps) => {
+export const KaraokePlaybackModal = ({
+  recording,
+  onClose,
+  onEnded,
+  footerSlot,
+}: KaraokePlaybackModalProps) => {
   const ytPlayerRef = useRef<YoutubePlayerHandle | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const onEndedRef = useRef(onEnded);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isReady, setIsReady] = useState(false);
+  const [currentTimeSec, setCurrentTimeSec] = useState(0);
+  const [showMixer, setShowMixer] = useState(false);
 
   onEndedRef.current = onEnded;
-  const mix = useMemo(
+
+  const baseMix = useMemo(
     () => (recording ? mixFromRecording(recording) : null),
     [recording],
   );
-  const mixRef = useRef(mix);
-  mixRef.current = mix;
+  const [liveMix, setLiveMix] = useState<KaraokeMixSettings | null>(baseMix);
+  const mixRef = useRef<KaraokeMixSettings | null>(baseMix);
+
+  useEffect(() => {
+    setLiveMix(baseMix);
+    mixRef.current = baseMix;
+    setCurrentTimeSec(0);
+    setShowMixer(false);
+  }, [baseMix]);
+
+  useEffect(() => {
+    mixRef.current = liveMix;
+  }, [liveMix]);
+
+  const fallbackDuration = recording?.audioDuration ?? 0;
+  const durationRef = useRef(fallbackDuration);
+  durationRef.current = fallbackDuration;
+
+  useEffect(() => {
+    if (!recording) return;
+    const release = acquireScrollLock("KaraokePlaybackModal");
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      release();
+    };
+  }, [recording, onClose]);
 
   useEffect(() => {
     if (!recording) return;
@@ -43,8 +97,26 @@ export const KaraokePlaybackModal = ({ recording, onClose, onEnded }: KaraokePla
     };
   }, [recording]);
 
+  const syncNow = useCallback((force: boolean) => {
+    const audio = audioRef.current;
+    const player = ytPlayerRef.current;
+    const currentMix = mixRef.current;
+    if (!audio || !player || !currentMix) return;
+    const ytTime = player.getCurrentTime();
+    setCurrentTimeSec(Math.max(0, ytTime - currentMix.startAtSec));
+    audio.volume = currentMix.voiceVolume / 100;
+    const action = syncVoiceElement(audio, ytTime, currentMix, {
+      force,
+      maxDriftSec: LIVE_SYNC_DRIFT_SEC,
+      fallbackDurationSec: durationRef.current,
+    });
+    if (action === "play" && audio.paused && player.getPlayerState() === window.YT?.PlayerState?.PLAYING) {
+      void audio.play().catch(() => undefined);
+    }
+  }, []);
+
   useEffect(() => {
-    if (!recording || !mix) return;
+    if (!recording || !baseMix) return;
     let cancelled = false;
     let player: YoutubePlayerHandle | undefined;
 
@@ -84,15 +156,20 @@ export const KaraokePlaybackModal = ({ recording, onClose, onEnded }: KaraokePla
 
             if (event.data === window.YT.PlayerState.PLAYING) {
               audio.volume = currentMix.voiceVolume / 100;
-              const action = syncVoiceElement(audio, currentPlayer.getCurrentTime(), currentMix);
+              const ytTime = currentPlayer.getCurrentTime();
+              setCurrentTimeSec(Math.max(0, ytTime - currentMix.startAtSec));
+              const action = syncVoiceElement(audio, ytTime, currentMix, {
+                force: true,
+                fallbackDurationSec: durationRef.current,
+              });
               if (action === "play") void audio.play().catch(() => undefined);
               setIsPlaying(true);
               return;
             }
 
             if (
-              event.data === window.YT.PlayerState.PAUSED
-              || event.data === window.YT.PlayerState.BUFFERING
+              event.data === window.YT.PlayerState.PAUSED ||
+              event.data === window.YT.PlayerState.BUFFERING
             ) {
               audio.pause();
               setIsPlaying(false);
@@ -126,21 +203,35 @@ export const KaraokePlaybackModal = ({ recording, onClose, onEnded }: KaraokePla
         /* Modal đóng trước khi player gắn xong. */
       }
     };
-  }, [recording, mix]);
+  }, [recording, baseMix]);
 
   useEffect(() => {
-    if (!isPlaying || !mix) return;
+    if (!isPlaying) return;
     const timer = window.setInterval(() => {
-      const audio = audioRef.current;
       const player = ytPlayerRef.current;
-      const currentMix = mixRef.current;
-      if (!audio || !currentMix || !player) return;
-      if (player.getPlayerState() !== window.YT?.PlayerState?.PLAYING) return;
-      const action = syncVoiceElement(audio, player.getCurrentTime(), currentMix);
-      if (action === "play" && audio.paused) void audio.play().catch(() => undefined);
-    }, 400);
+      if (!player || player.getPlayerState() !== window.YT?.PlayerState?.PLAYING) return;
+      syncNow(false);
+    }, 150);
     return () => window.clearInterval(timer);
-  }, [isPlaying, mix]);
+  }, [isPlaying, syncNow]);
+
+  useEffect(() => {
+    if (!liveMix) return;
+    const player = ytPlayerRef.current;
+    if (player && isReady) {
+      player.setVolume(liveMix.backingVolume);
+      if (liveMix.backingVolume > 0) player.unMute();
+    }
+    const audio = audioRef.current;
+    if (audio) audio.volume = liveMix.voiceVolume / 100;
+    if (isPlaying) syncNow(true);
+  }, [liveMix, isReady, isPlaying, syncNow]);
+
+  const handleAudioReady = () => {
+    if (ytPlayerRef.current?.getPlayerState() === window.YT?.PlayerState?.PLAYING) {
+      syncNow(true);
+    }
+  };
 
   const togglePlay = () => {
     const player = ytPlayerRef.current;
@@ -149,85 +240,239 @@ export const KaraokePlaybackModal = ({ recording, onClose, onEnded }: KaraokePla
     else player.playVideo();
   };
 
-  if (!recording || !mix) return null;
+  const handleSeek = (posSec: number) => {
+    const player = ytPlayerRef.current;
+    const currentMix = mixRef.current;
+    if (!player || !currentMix) return;
+    const clamped = Math.max(0, Math.min(fallbackDuration || posSec, posSec));
+    setCurrentTimeSec(clamped);
+    player.seekTo(currentMix.startAtSec + clamped, true);
+    const audio = audioRef.current;
+    if (audio) {
+      audio.volume = currentMix.voiceVolume / 100;
+      const action = syncVoiceElement(audio, currentMix.startAtSec + clamped, currentMix, {
+        force: true,
+        fallbackDurationSec: fallbackDuration,
+      });
+      if (action === "play" && isPlaying) void audio.play().catch(() => undefined);
+    }
+  };
 
-  return (
+  const handleRestart = () => {
+    handleSeek(0);
+    ytPlayerRef.current?.playVideo();
+  };
+
+  if (!recording || !liveMix) return null;
+
+  const displayName = recording.user?.fullName || recording.user?.username || "Ẩn danh";
+  const initials = (recording.user?.username || recording.user?.fullName || "?")
+    .slice(0, 2)
+    .toUpperCase();
+  const effectiveDuration = Math.max(fallbackDuration, currentTimeSec, 1);
+
+  const modalContent = (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 md:p-12">
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6">
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="absolute inset-0 bg-black/80 backdrop-blur-sm"
+          className="absolute inset-0 bg-overlay/80 backdrop-blur-sm"
           onClick={onClose}
+          aria-hidden="true"
         />
 
         <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 20 }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={recording.title}
+          initial={{ opacity: 0, scale: 0.96, y: 16 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative z-10 flex w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-border/50 bg-background shadow-2xl"
+          exit={{ opacity: 0, scale: 0.96, y: 16 }}
+          className="relative z-10 flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-border/75 bg-card text-card-foreground shadow-floating"
         >
-          <div className="flex items-start justify-between gap-3 border-b bg-muted/30 p-3 md:gap-4 md:p-6">
-            <div className="flex items-center gap-3 md:gap-4">
-              <Avatar className="h-10 w-10 border-2 border-primary md:h-14 md:w-14">
+          {/* Header */}
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-surface-1/80 px-4 py-3 sm:px-6 sm:py-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <Avatar className="size-10 shrink-0 border-2 border-primary/50 sm:size-12">
                 <AvatarImage src={recording.user?.avatar} />
-                <AvatarFallback>{recording.user?.username?.slice(0, 2)}</AvatarFallback>
+                <AvatarFallback className="bg-primary/15 text-primary font-bold">
+                  {initials}
+                </AvatarFallback>
               </Avatar>
-              <div className="flex flex-col justify-center">
-                <h2 className="line-clamp-1 text-base font-bold md:text-xl">{recording.title}</h2>
-                <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground md:text-sm">
-                  <Mic2 className="h-3 w-3 md:h-3.5 md:w-3.5" />
-                  <span className="hidden sm:inline">Biểu diễn bởi</span>
-                  <strong className="text-foreground">{recording.user?.fullName}</strong>
+              <div className="min-w-0">
+                <h2 className="truncate font-display text-base font-bold text-foreground sm:text-lg">
+                  {recording.title}
+                </h2>
+                <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+                  <Mic2 className="size-3 shrink-0 text-primary" />
+                  <span className="font-semibold text-foreground">{displayName}</span>
+                  <span className="hidden sm:inline">· Beat: {recording.youtubeTitle}</span>
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground md:p-2"
+              aria-label="Đóng trình phát"
+              className="shrink-0 rounded-full p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <X className="h-5 w-5 md:h-6 md:w-6" />
+              <X className="size-5" />
             </button>
           </div>
 
-          <div className="group relative aspect-video w-full shrink-0 bg-black">
-            {!isReady && (
-              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center text-muted-foreground">
-                <Loader2 className="mb-2 h-10 w-10 animate-spin text-primary" />
-                <p>Đang chuẩn bị sân khấu...</p>
+          {/* Scrollable Body */}
+          <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
+            {/* Video Stage */}
+            <div className="relative aspect-video w-full bg-media-bg">
+              {!isReady && (
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center text-media-fg-muted">
+                  <Loader2 className="mb-2 size-9 animate-spin text-primary" />
+                  <p className="text-sm font-medium text-media-fg">
+                    Đang chuẩn bị sân khấu...
+                  </p>
+                </div>
+              )}
+              <div
+                id="playback-youtube-player"
+                className="pointer-events-none absolute inset-0 size-full"
+              />
+            </div>
+
+            {/* Always-visible Transport & Scrubber */}
+            <div className="flex flex-col gap-3 border-b border-border/60 bg-surface-1/75 px-4 py-3 sm:px-6">
+              <div className="flex items-center gap-3">
+                <Button
+                  type="button"
+                  size="icon"
+                  disabled={!isReady}
+                  onClick={togglePlay}
+                  aria-label={isPlaying ? "Tạm dừng" : "Phát"}
+                  className="size-10 shrink-0 rounded-full shadow-brand"
+                >
+                  {isPlaying ? (
+                    <Pause className="size-4 fill-current" />
+                  ) : (
+                    <Play className="ml-0.5 size-4 fill-current" />
+                  )}
+                </Button>
+
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  disabled={!isReady}
+                  onClick={handleRestart}
+                  aria-label="Phát lại từ đầu"
+                  className="size-8 shrink-0 rounded-full"
+                >
+                  <RotateCcw className="size-4" />
+                </Button>
+
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <span className="w-10 text-right font-mono tabular-nums text-[11px] text-muted-foreground">
+                    {formatClock(currentTimeSec)}
+                  </span>
+                  <Slider
+                    value={[Math.min(currentTimeSec, effectiveDuration)]}
+                    min={0}
+                    max={effectiveDuration}
+                    step={0.1}
+                    disabled={!isReady}
+                    onValueChange={([pos]) => handleSeek(pos ?? 0)}
+                    aria-label="Tua bản thu karaoke"
+                    className="flex-1"
+                  />
+                  <span className="w-10 font-mono tabular-nums text-[11px] text-muted-foreground">
+                    {formatClock(fallbackDuration)}
+                  </span>
+                </div>
+
+                <Button
+                  type="button"
+                  variant={showMixer ? "secondary" : "ghost"}
+                  size="sm"
+                  onClick={() => setShowMixer((prev) => !prev)}
+                  className="shrink-0 gap-1.5 rounded-full text-xs"
+                >
+                  <SlidersHorizontal className="size-3.5" />
+                  <span className="hidden sm:inline">Trộn âm</span>
+                </Button>
+              </div>
+
+              {showMixer && (
+                <div className="grid gap-4 rounded-2xl border border-border/65 bg-card/90 p-4 sm:grid-cols-2">
+                  <KaraokeVolumeSlider
+                    label="Nhạc nền"
+                    value={liveMix.backingVolume}
+                    onChange={(backingVolume) =>
+                      setLiveMix((prev) => (prev ? { ...prev, backingVolume } : prev))
+                    }
+                  />
+                  <KaraokeVolumeSlider
+                    label="Giọng bản thu"
+                    value={liveMix.voiceVolume}
+                    onChange={(voiceVolume) =>
+                      setLiveMix((prev) => (prev ? { ...prev, voiceVolume } : prev))
+                    }
+                  />
+                  <div className="sm:col-span-2">
+                    <KaraokeOffsetSlider
+                      value={liveMix.syncOffsetMs}
+                      onChange={(syncOffsetMs) =>
+                        setLiveMix((prev) => (prev ? { ...prev, syncOffsetMs } : prev))
+                      }
+                    />
+                  </div>
+                  <div className="flex items-center justify-between sm:col-span-2">
+                    <p className="text-[11px] text-muted-foreground">
+                      Thử chỉnh nhanh để nghe khớp nhịp (chỉ áp dụng tạm khi phát).
+                    </p>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setLiveMix(baseMix)}
+                      className="rounded-full text-xs"
+                    >
+                      Đặt lại gốc
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {recording.description && (
+              <div className="px-4 py-3 text-xs text-muted-foreground sm:px-6 sm:text-sm">
+                <p className="whitespace-pre-wrap leading-relaxed">
+                  {recording.description}
+                </p>
               </div>
             )}
-            <div id="playback-youtube-player" className="pointer-events-none absolute inset-0 h-full w-full" />
-
-            <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/80 via-transparent to-black/20 p-4 opacity-0 transition-opacity group-hover:opacity-100 md:p-6">
-              <Button
-                size="icon"
-                variant="ghost"
-                onClick={togglePlay}
-                className="h-10 w-10 rounded-full bg-primary/20 text-primary hover:bg-primary hover:text-white md:h-12 md:w-12"
-              >
-                {isPlaying ? <Pause className="h-5 w-5 md:h-6 md:w-6" /> : <Play className="ml-1 h-5 w-5 md:h-6 md:w-6" />}
-              </Button>
-            </div>
           </div>
+
+          {footerSlot && (
+            <div className="shrink-0 border-t border-border/60 bg-surface-1/80 px-4 py-3 sm:px-6">
+              {footerSlot}
+            </div>
+          )}
 
           <audio
             ref={audioRef}
             src={recording.audioUrl}
             className="hidden"
             controlsList="nodownload"
-            preload="metadata"
+            preload="auto"
+            onCanPlay={handleAudioReady}
+            onLoadedMetadata={handleAudioReady}
           />
-
-          {recording.description && (
-            <div className="bg-muted/10 p-3 text-xs md:p-6 md:text-sm">
-              <p className="whitespace-pre-wrap">{recording.description}</p>
-            </div>
-          )}
         </motion.div>
       </div>
     </AnimatePresence>
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 };

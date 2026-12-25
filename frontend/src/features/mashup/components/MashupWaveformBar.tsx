@@ -23,7 +23,7 @@ export const MashupWaveformBar = ({
   analyserNode,
   isPlaying,
   bars = 32,
-  color = "#6366f1",
+  color,
   accentColor,
   mirrorMode = false,
   className = "",
@@ -37,6 +37,22 @@ export const MashupWaveformBar = ({
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+
+    const resolveCssColor = (input: string | undefined, varName: string, fallback: string) => {
+      if (input && !input.startsWith("var(") && !input.startsWith("--")) {
+        return input;
+      }
+      const cssVar = input?.startsWith("var(")
+        ? input.slice(4, -1).trim()
+        : input?.startsWith("--")
+          ? input.trim()
+          : varName;
+      const raw = getComputedStyle(document.documentElement).getPropertyValue(cssVar).trim();
+      return raw ? `hsl(${raw})` : fallback;
+    };
+
+    const resolvedColor = resolveCssColor(color, "--primary", "hsl(340 82% 58%)");
+    const resolvedAccent = resolveCssColor(accentColor, "--wave-2", resolvedColor);
 
     const dataArray = new Uint8Array(analyserNode ? analyserNode.frequencyBinCount : bars);
     let animating = true;
@@ -70,20 +86,22 @@ export const MashupWaveformBar = ({
         const ratio = Math.max(0, rawValue / 255);
         const barHeight = Math.max(3, ratio * (mirrorMode ? H / 2 : H));
 
-        // Helper to safely apply alpha to either hex or rgba colors
+        // Helper to safely apply alpha to hex, rgba, rgb, or hsl colors
         const getAlphaColor = (c: string, alphaStr: string, alphaNum: number) => {
           if (c.startsWith("#")) return `${c}${alphaStr}`;
           if (c.startsWith("rgba")) return c.replace(/[\d.]+\)$/g, `${alphaNum})`);
-          if (c.startsWith("rgb")) return c.replace("rgb", "rgba").replace(")", `, ${alphaNum})`);
+          if (c.startsWith("rgb(")) return c.replace("rgb(", "rgba(").replace(")", `, ${alphaNum})`);
+          if (c.startsWith("hsl(") && !c.includes("/")) return c.replace(")", ` / ${alphaNum})`);
           return c;
         };
 
-        const targetAccent = accentColor || color;
+        const targetColor = resolvedColor;
+        const targetAccent = resolvedAccent;
 
         if (mirrorMode) {
           // Top half
           const gradientTop = ctx.createLinearGradient(0, H / 2, 0, H / 2 - barHeight);
-          gradientTop.addColorStop(0, getAlphaColor(color, "cc", 0.8));
+          gradientTop.addColorStop(0, getAlphaColor(targetColor, "cc", 0.8));
           gradientTop.addColorStop(1, getAlphaColor(targetAccent, "44", 0.27));
           ctx.fillStyle = gradientTop;
           
@@ -105,7 +123,7 @@ export const MashupWaveformBar = ({
 
           // Bottom half
           const gradientBot = ctx.createLinearGradient(0, H / 2, 0, H / 2 + barHeight);
-          gradientBot.addColorStop(0, getAlphaColor(color, "cc", 0.8));
+          gradientBot.addColorStop(0, getAlphaColor(targetColor, "cc", 0.8));
           gradientBot.addColorStop(1, getAlphaColor(targetAccent, "44", 0.27));
           ctx.fillStyle = gradientBot;
           
@@ -123,8 +141,8 @@ export const MashupWaveformBar = ({
         } else {
           // Standard bottom-up
           const gradient = ctx.createLinearGradient(0, H, 0, H - barHeight);
-          gradient.addColorStop(0, getAlphaColor(color, "44", 0.27));
-          gradient.addColorStop(0.6, color);
+          gradient.addColorStop(0, getAlphaColor(targetColor, "44", 0.27));
+          gradient.addColorStop(0.6, targetColor);
           gradient.addColorStop(1, getAlphaColor(targetAccent, "cc", 0.8));
 
           ctx.fillStyle = gradient;
@@ -153,7 +171,7 @@ export const MashupWaveformBar = ({
       animating = false;
       cancelAnimationFrame(rafRef.current);
     };
-  }, [analyserNode, isPlaying, bars, color]);
+  }, [analyserNode, isPlaying, bars, color, accentColor, mirrorMode]);
 
   return (
     <canvas

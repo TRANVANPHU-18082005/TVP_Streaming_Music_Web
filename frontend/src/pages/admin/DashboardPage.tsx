@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Clock, RefreshCcw } from "lucide-react";
+import { toast } from "sonner";
 import { QueryErrorResult } from "@/components/ui/QueryState";
 import PageHeader from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -10,11 +11,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { CatalogHealthSection } from "@/features/dashboard/components/CatalogHealthSection";
 import { DashboardSkeleton } from "@/features/dashboard/components/DashboardSkeleton";
 import { GrowthCharts } from "@/features/dashboard/components/GrowthCharts";
 import { OverviewKpis } from "@/features/dashboard/components/OverviewKpis";
 import { SystemStatusStrip } from "@/features/dashboard/components/SystemStatusStrip";
 import { TopRankLists } from "@/features/dashboard/components/TopRankLists";
+import { dashboardApi } from "@/features/dashboard/api/dashboardApi";
 import { useDashboardAnalytics } from "@/features/dashboard/hooks/useDashboard";
 import { dashboardRangeLabel } from "@/features/dashboard/rangeLabel";
 import type { DashboardRange } from "@/features/dashboard/types";
@@ -22,8 +25,22 @@ import { cn } from "@/lib/utils";
 
 const DashboardPage = () => {
   const [range, setRange] = useState<DashboardRange>("7d");
+  const [isRefreshingCatalog, setIsRefreshingCatalog] = useState(false);
   const { data, isLoading, isError, error, refetch, isRefetching, isStale } =
     useDashboardAnalytics(range);
+
+  const handleRefreshCatalogHealth = async () => {
+    setIsRefreshingCatalog(true);
+    try {
+      await dashboardApi.refreshCatalogHealth();
+      toast.success("Đã làm mới tín hiệu sức khỏe kho nhạc");
+      refetch();
+    } catch {
+      toast.error("Không thể làm mới tín hiệu kho nhạc");
+    } finally {
+      setIsRefreshingCatalog(false);
+    }
+  };
 
   if (isLoading) return <DashboardSkeleton />;
 
@@ -48,7 +65,7 @@ const DashboardPage = () => {
         />
         <div className="flex flex-wrap items-center gap-3">
           {isStale && (
-            <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-400">
+            <div className="flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-1.5 text-xs font-semibold text-warning">
               <Clock className="size-3.5" />
               Đang cập nhật
             </div>
@@ -77,6 +94,13 @@ const DashboardPage = () => {
       </div>
 
       <OverviewKpis overview={data.overview} range={range} />
+      {data.catalogHealth && (
+        <CatalogHealthSection
+          health={data.catalogHealth}
+          isRefreshing={isRefreshingCatalog}
+          onRefresh={() => void handleRefreshCatalogHealth()}
+        />
+      )}
       <GrowthCharts
         userGrowth={data.charts.userGrowth}
         trackGrowth={data.charts.trackGrowth}

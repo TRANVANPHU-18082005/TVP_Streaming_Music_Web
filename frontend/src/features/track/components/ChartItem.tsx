@@ -1,9 +1,6 @@
 import React, { memo, useState, useCallback } from "react";
-import { AnimatePresence, motion, prefersReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
-  Play,
-  Pause,
-  Loader2,
   TrendingUp,
   TrendingDown,
   Minus,
@@ -42,48 +39,46 @@ interface RankCfg {
 
 const RANK_CFG: Record<1 | 2 | 3, RankCfg> = {
   1: {
-    numSize: "text-[26px] font-black",
-    numColor: "text-primary",
-    numGlow: "[filter:drop-shadow(0_0_10px_hsl(var(--primary)/0.6))]",
+    numSize: "text-2xl font-black font-display",
+    numColor: "text-wave-1",
+    numGlow: "[filter:drop-shadow(0_0_10px_hsl(var(--wave-1)/0.45))]",
     rowIdle:
-      "bg-primary/[0.035] hover:bg-primary/[0.065] dark:bg-primary/[0.055] dark:hover:bg-primary/[0.09]",
-    rowActive: "bg-primary/[0.09] dark:bg-primary/[0.13]",
-    accent: "border-l-[3px] border-primary",
+      "bg-wave-1/[0.045] hover:bg-wave-1/[0.085] dark:bg-wave-1/[0.06] dark:hover:bg-wave-1/[0.10]",
+    rowActive: "bg-wave-1/[0.11] dark:bg-wave-1/[0.15]",
+    accent: "border-l-[3px] border-wave-1",
     shimmer:
-      "from-primary/[0.06] via-primary/[0.02] to-transparent dark:from-primary/[0.09]",
+      "from-wave-1/[0.07] via-wave-1/[0.02] to-transparent dark:from-wave-1/[0.10]",
   },
   2: {
-    numSize: "text-[22px] font-black",
-    numColor: "text-[hsl(var(--wave-3))]",
+    numSize: "text-xl font-black font-display",
+    numColor: "text-wave-5",
     numGlow: "",
     rowIdle:
-      "bg-[hsl(var(--wave-3)/0.03)] hover:bg-[hsl(var(--wave-3)/0.06)] dark:bg-[hsl(var(--wave-3)/0.045)] dark:hover:bg-[hsl(var(--wave-3)/0.08)]",
-    rowActive:
-      "bg-[hsl(var(--wave-3)/0.075)] dark:bg-[hsl(var(--wave-3)/0.11)]",
-    accent: "border-l-[3px] border-[hsl(var(--wave-3)/0.6)]",
+      "bg-wave-5/[0.035] hover:bg-wave-5/[0.07] dark:bg-wave-5/[0.05] dark:hover:bg-wave-5/[0.085]",
+    rowActive: "bg-wave-5/[0.09] dark:bg-wave-5/[0.13]",
+    accent: "border-l-[3px] border-wave-5/75",
     shimmer:
-      "from-[hsl(var(--wave-3)/0.05)] via-[hsl(var(--wave-3)/0.015)] to-transparent dark:from-[hsl(var(--wave-3)/0.08)]",
+      "from-wave-5/[0.055] via-wave-5/[0.015] to-transparent dark:from-wave-5/[0.085]",
   },
   3: {
-    numSize: "text-[22px] font-black",
-    numColor: "text-[hsl(var(--wave-4))]",
+    numSize: "text-xl font-black font-display",
+    numColor: "text-wave-4",
     numGlow: "",
     rowIdle:
-      "bg-[hsl(var(--wave-4)/0.03)] hover:bg-[hsl(var(--wave-4)/0.06)] dark:bg-[hsl(var(--wave-4)/0.045)] dark:hover:bg-[hsl(var(--wave-4)/0.08)]",
-    rowActive:
-      "bg-[hsl(var(--wave-4)/0.075)] dark:bg-[hsl(var(--wave-4)/0.11)]",
-    accent: "border-l-[3px] border-[hsl(var(--wave-4)/0.6)]",
+      "bg-wave-4/[0.035] hover:bg-wave-4/[0.07] dark:bg-wave-4/[0.05] dark:hover:bg-wave-4/[0.085]",
+    rowActive: "bg-wave-4/[0.09] dark:bg-wave-4/[0.13]",
+    accent: "border-l-[3px] border-wave-4/75",
     shimmer:
-      "from-[hsl(var(--wave-4)/0.05)] via-[hsl(var(--wave-4)/0.015)] to-transparent dark:from-[hsl(var(--wave-4)/0.08)]",
+      "from-wave-4/[0.055] via-wave-4/[0.015] to-transparent dark:from-wave-4/[0.085]",
   },
 };
 
 const DEFAULT_CFG: RankCfg = {
-  numSize: "text-[17px] font-bold",
-  numColor: "text-foreground/25 dark:text-foreground/20",
+  numSize: "text-base font-bold font-mono",
+  numColor: "text-muted-foreground/75",
   numGlow: "",
-  rowIdle: "hover:bg-foreground/[0.035] dark:hover:bg-white/[0.04]",
-  rowActive: "bg-primary/[0.06] dark:bg-primary/[0.09]",
+  rowIdle: "hover:bg-accent/55",
+  rowActive: "bg-primary/[0.08]",
   accent: "",
   shimmer: "",
 };
@@ -122,13 +117,13 @@ const RankBadge = memo(({ trend = "same", rankDelta = 0 }: RankBadgeProps) => {
         transition={{ ...BADGE_SPRING, delay: 0.08 }}
         aria-label="Bài hát mới vào bảng xếp hạng"
         className={cn(
-          "inline-flex items-center gap-0.5 text-[7px]  font-semibold tracking-wide",
-          "leading-none rounded-full select-none p-0.5",
-          "text-amber-400 bg-amber-400/10 ring-1 ring-amber-400/20",
+          "inline-flex items-center gap-0.5 text-[9px] font-semibold tracking-wide",
+          "leading-none rounded-full select-none px-1.5 py-0.5",
+          "text-warning bg-warning/10 ring-1 ring-warning/25",
         )}
       >
-        <Sparkles className="w-2 h-2 " aria-hidden="true" />
-        New
+        <Sparkles className="w-2 h-2" aria-hidden="true" />
+        Mới
       </motion.span>
     );
   }
@@ -137,7 +132,7 @@ const RankBadge = memo(({ trend = "same", rankDelta = 0 }: RankBadgeProps) => {
     return (
       <span
         aria-label="Hạng không thay đổi"
-        className="inline-flex items-center justify-center w-4 h-4 rounded-full text-foreground/18"
+        className="inline-flex items-center justify-center w-4 h-4 rounded-full text-muted-foreground/45"
       >
         <Minus size={9} strokeWidth={2} aria-hidden="true" />
       </span>
@@ -156,11 +151,11 @@ const RankBadge = memo(({ trend = "same", rankDelta = 0 }: RankBadgeProps) => {
       transition={{ ...BADGE_SPRING, delay: 0.1 }}
       aria-label={`Hạng ${isUp ? "tăng" : "giảm"} ${Math.abs(rankDelta)}`}
       className={cn(
-        "inline-flex items-center gap-[2px] text-[9px] font-bold font-mono leading-none",
+        "inline-flex items-center gap-[2px] text-[10px] font-bold font-mono leading-none",
         "select-none px-1.5 py-[2px] rounded-full",
         isUp
-          ? "text-emerald-400 bg-emerald-400/10"
-          : "text-rose-400   bg-rose-400/10",
+          ? "text-success bg-success/10"
+          : "text-destructive bg-destructive/10",
       )}
     >
       {isUp ? (
@@ -175,66 +170,6 @@ const RankBadge = memo(({ trend = "same", rankDelta = 0 }: RankBadgeProps) => {
 RankBadge.displayName = "RankBadge";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// COVER OVERLAY
-// ─────────────────────────────────────────────────────────────────────────────
-
-const ICON_SPRING = {
-  initial: { scale: 0.58, opacity: 0 },
-  animate: { scale: 1, opacity: 1 },
-  exit: { scale: 0.58, opacity: 0 },
-  transition: { type: "spring" as const, stiffness: 480, damping: 30 },
-} as const;
-
-const CoverOverlay = memo(
-  ({
-    isLoading,
-    isActivePlaying,
-  }: {
-    isLoading: boolean;
-    isActivePlaying: boolean;
-  }) => {
-    const alwaysShow = isLoading || isActivePlaying;
-    return (
-      <div
-        aria-hidden="true"
-        className={cn(
-          "absolute inset-0 flex items-center justify-center rounded-[inherit]",
-          "bg-black/55 backdrop-blur-[1.5px]",
-          "transition-opacity duration-150",
-          alwaysShow ? "opacity-100" : "opacity-0 group-hover:opacity-100",
-        )}
-      >
-        <AnimatePresence mode="wait" initial={false}>
-          {isLoading ? (
-            <motion.span key="load" {...ICON_SPRING}>
-              <Loader2
-                className="size-5 text-white animate-spin"
-                aria-hidden="true"
-              />
-            </motion.span>
-          ) : isActivePlaying ? (
-            <motion.span key="pause" {...ICON_SPRING}>
-              <Pause
-                className="size-5 text-white fill-white"
-                aria-hidden="true"
-              />
-            </motion.span>
-          ) : (
-            <motion.span key="play" {...ICON_SPRING}>
-              <Play
-                className="size-5 text-white fill-white ml-0.5"
-                aria-hidden="true"
-              />
-            </motion.span>
-          )}
-        </AnimatePresence>
-      </div>
-    );
-  },
-);
-CoverOverlay.displayName = "CoverOverlay";
-
-// ─────────────────────────────────────────────────────────────────────────────
 // PLAY COUNT — shows 24h score (unique listeners) instead of all-time playCount
 // Falls back to playCount if score is absent (e.g. fallback tracks score = 0)
 // Label updated to "24h" to set correct user expectation.
@@ -244,14 +179,14 @@ const PlayCount = memo(
   ({ score, playCount }: { score: number; playCount: number }) => {
     // Prefer score (24h realtime) when non-zero; fallback to all-time playCount
     const display = score > 0 ? score : playCount;
-    const label = score > 0 ? "24h" : "plays";
+    const label = score > 0 ? "24h" : "lượt";
 
     return (
       <div className="hidden sm:flex flex-col items-end gap-[2px]">
-        <span className="text-[12px] font-mono font-semibold tabular-nums leading-none text-foreground/45">
+        <span className="text-xs font-mono font-semibold tabular-nums leading-none text-foreground/80">
           {fmtCount(display)}
         </span>
-        <span className="text-[8.5px] uppercase tracking-wider font-semibold text-muted-foreground/28 leading-none">
+        <span className="text-[9px] uppercase tracking-wider font-semibold text-muted-foreground/70 leading-none">
           {label}
         </span>
       </div>
@@ -368,10 +303,12 @@ export const ChartItem = memo(({ track, rank }: ChartItemProps) => {
       aria-pressed={isActivePlaying}
       onKeyDown={handleKeyDown}
       className={cn(
-        "group relative flex items-center rounded-xl cursor-pointer select-none gap-1.5 md:gap-3",
-        "overflow-hidden transition-colors duration-150 outline-none",
+        "group relative flex items-center rounded-xl cursor-pointer select-none gap-2 md:gap-3",
+        "border border-transparent hover:border-border/50",
+        "overflow-hidden transition-colors duration-150 motion-reduce:transition-none outline-none",
         "focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring)/0.5)] focus-visible:ring-offset-1 focus-visible:ring-offset-background",
         rowBg,
+        isCurrentTrack && "border-primary/25",
         isTop3 && cfg.accent,
       )}
     >
@@ -414,6 +351,7 @@ export const ChartItem = memo(({ track, rank }: ChartItemProps) => {
         isLoading={isGlobalLoading}
         isCurrentPlaying={isActivePlaying}
         onClick={handlePlayPause}
+        className="size-11 sm:size-12 rounded-lg"
       />
 
       <div className="min-w-0 flex-1 overflow-hidden">
@@ -436,7 +374,7 @@ export const ChartItem = memo(({ track, rank }: ChartItemProps) => {
                 "text-sm font-medium leading-snug mb-0.5",
                 "text-foreground/90",
                 "group-hover:text-foreground",
-                prefersReducedMotion ? "" : "transition-colors duration-100",
+                "transition-colors duration-100 motion-reduce:transition-none",
               )}
             >
               {track.title}
@@ -448,9 +386,9 @@ export const ChartItem = memo(({ track, rank }: ChartItemProps) => {
                 featuringArtists={track.featuringArtists}
                 className={cn(
                   "block truncate",
-                  "text-xs text-muted-foreground/55",
-                  "hover:text-foreground/70 hover:underline underline-offset-2",
-                  prefersReducedMotion ? "" : "transition-colors duration-100",
+                  "text-xs text-muted-foreground",
+                  "hover:text-foreground hover:underline underline-offset-2",
+                  "transition-colors duration-100 motion-reduce:transition-none",
                 )}
               />
             </div>
@@ -466,8 +404,8 @@ export const ChartItem = memo(({ track, rank }: ChartItemProps) => {
           aria-label={`Đi đến album: ${track.album.title}`}
           className={cn(
             "relative z-10 hidden lg:block w-[172px] xl:w-[208px] shrink-0 px-4",
-            "text-[12.5px] truncate text-left",
-            "text-muted-foreground/38",
+            "text-xs truncate text-left",
+            "text-muted-foreground/80",
             "hover:text-foreground hover:underline underline-offset-2",
             "transition-colors duration-150",
             "focus-visible:outline-none focus-visible:underline",
@@ -478,43 +416,31 @@ export const ChartItem = memo(({ track, rank }: ChartItemProps) => {
       ) : (
         <div
           aria-hidden="true"
-          className="hidden lg:block w-[150] xl:w-50 shrink-0"
+          className="hidden lg:block w-[172px] xl:w-[208px] shrink-0"
         />
       )}
 
       {/* ── META + ACTIONS ── */}
-      <div className="relative z-10 flex items-center pr-2 shrink-0 gap-1 overflow-hidden min-w-12.5 md:min-w-30">
-        {/* Meta — fades on hover */}
-        <div
-          aria-hidden="true"
-          className={cn(
-            "flex items-center gap-3",
-            "transition-[opacity,transform] duration-200 ease-out",
-            "group-hover:opacity-0 group-hover:translate-x-1 group-hover:pointer-events-none",
-          )}
-        >
-          {/* 24h score if available, else total playCount */}
-          <PlayCount
-            score={track.score ?? 0}
-            playCount={track.playCount ?? 0}
-          />
-          <span className="text-[12px] font-mono tabular-nums w-9 text-right text-muted-foreground/38 leading-none">
-            {formatDuration(track.duration)}
-          </span>
-        </div>
+      <div className="relative z-10 flex items-center justify-end pr-1 shrink-0 gap-3 min-w-[52px] md:min-w-[120px]">
+        {/* 24h score if available, else total playCount */}
+        <PlayCount
+          score={track.score ?? 0}
+          playCount={track.playCount ?? 0}
+        />
+        <span className="text-xs font-mono tabular-nums w-10 text-right text-muted-foreground/80 leading-none">
+          {formatDuration(track.duration)}
+        </span>
       </div>
-      {/* Actions — slides in on hover */}
+      {/* Actions */}
       <button
         tabIndex={-1}
         aria-label={`Tùy chọn cho ${track.title}`}
         data-no-row-click=""
         className={cn(
-          "flex pr-3 items-center justify-center w-8 h-8 rounded-full",
-          "text-muted-foreground/40 hover:text-foreground/70",
-          "hover:bg-muted/50",
-          prefersReducedMotion
-            ? ""
-            : "transition-[opacity,colors] duration-150",
+          "relative z-10 flex items-center justify-center size-8 mr-2 shrink-0 rounded-full",
+          "text-muted-foreground hover:text-foreground",
+          "hover:bg-muted/70",
+          "transition-all duration-150 motion-reduce:transition-none",
           "opacity-100 md:opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
         )}
         onClick={handleMore}

@@ -272,14 +272,44 @@ export const useRoomSocket = (roomCode: string | undefined) => {
     socket.on("room:cohosts_updated", onCoHosts);
     socket.on("room:settings_updated", onSettings);
     
-    socket.on("room:karaoke_mode_toggled", ({ karaokeMode }) => dispatch(setKaraokeMode(karaokeMode)));
-    socket.on("room:karaoke_add_queue", (queueItem) => dispatch(appendKaraokeQueue(queueItem)));
-    socket.on("room:karaoke_next", ({ currentKaraokeVideoId, currentSinger }) => dispatch(setNextKaraokeSinger({ videoId: currentKaraokeVideoId, singer: currentSinger })));
-    socket.on("room:karaoke_ended", () => dispatch(setKaraokeEnded()));
-    socket.on("room:karaoke_share", ({ recording }) => {
-      // Could show a notification
-      toast.info(`${recording?.user?.fullName || 'Ai đó'} vừa chia sẻ một bản thu âm Karaoke!`);
-    });
+    const onKaraokeToggled = ({ enabled }: { enabled: boolean }) => {
+      dispatch(setKaraokeMode(Boolean(enabled)));
+    };
+    const onKaraokeQueueAdded = ({
+      queueItem,
+      karaokeQueue,
+    }: {
+      queueItem?: any;
+      karaokeQueue?: any[];
+    }) => {
+      if (queueItem || Array.isArray(karaokeQueue)) {
+        dispatch(appendKaraokeQueue({ queueItem, karaokeQueue }));
+      }
+    };
+    const onKaraokeNext = ({
+      videoId,
+      singer,
+      karaokeQueue,
+    }: {
+      videoId: string;
+      singer: any;
+      karaokeQueue?: any[];
+    }) => {
+      dispatch(setNextKaraokeSinger({ videoId, singer, karaokeQueue }));
+    };
+    const onKaraokeEnded = () => {
+      dispatch(setKaraokeEnded());
+    };
+    const onKaraokeShared = (payload: { user?: { fullName?: string; username?: string } }) => {
+      const displayName = payload?.user?.fullName || payload?.user?.username || "Ai đó";
+      toast.info(`${displayName} vừa chia sẻ một bản thu âm Karaoke!`);
+    };
+
+    socket.on("room:karaoke_toggled", onKaraokeToggled);
+    socket.on("room:karaoke_queue_added", onKaraokeQueueAdded);
+    socket.on("room:karaoke_next", onKaraokeNext);
+    socket.on("room:karaoke_ended", onKaraokeEnded);
+    socket.on("room:karaoke_shared", onKaraokeShared);
 
     return () => {
       socket.off("room:state", onRoomState);
@@ -302,11 +332,11 @@ export const useRoomSocket = (roomCode: string | undefined) => {
       socket.off("room:cohosts_updated", onCoHosts);
       socket.off("room:settings_updated", onSettings);
       
-      socket.off("room:karaoke_mode_toggled");
-      socket.off("room:karaoke_add_queue");
-      socket.off("room:karaoke_next");
-      socket.off("room:karaoke_ended");
-      socket.off("room:karaoke_share");
+      socket.off("room:karaoke_toggled", onKaraokeToggled);
+      socket.off("room:karaoke_queue_added", onKaraokeQueueAdded);
+      socket.off("room:karaoke_next", onKaraokeNext);
+      socket.off("room:karaoke_ended", onKaraokeEnded);
+      socket.off("room:karaoke_shared", onKaraokeShared);
     };
   }, [socket, dispatch, navigate, roomCode, currentUserId]);
 
@@ -358,9 +388,9 @@ export const useRoomSocket = (roomCode: string | undefined) => {
   }, [socket, roomCode]);
 
   const nextKaraokeSinger = useCallback(() => {
-    if (!socket || !roomCode || !isHost) return;
+    if (!socket || !roomCode || !canControl) return;
     socket.emit("room:karaoke_next", { roomCode });
-  }, [socket, roomCode, isHost]);
+  }, [socket, roomCode, canControl]);
 
   const shareKaraokeRecording = useCallback((recordingId: string, audioUrl: string, title: string) => {
     if (!socket || !roomCode) return;

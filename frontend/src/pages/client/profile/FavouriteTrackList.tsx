@@ -73,11 +73,12 @@ const FavouriteTrackList = memo(() => {
     <TrackList
       {...trackListProps}
       moodColor="var(--primary)"
-      maxHeight={500}
-      skeletonCount={APP_CONFIG.PAGINATION_LIMIT} // nhiều hơn để fill viewport lúc đầu
-      staggerAnimation={true}
+      maxHeight={520}
+      skeletonCount={APP_CONFIG.PAGINATION_LIMIT}
+      staggerAnimation
     />
   );
 });
+FavouriteTrackList.displayName = "FavouriteTrackList";
 
 export default FavouriteTrackList;

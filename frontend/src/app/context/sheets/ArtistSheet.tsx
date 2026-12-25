@@ -37,7 +37,7 @@ import { ITrack } from "@/features/track";
 import { appendQueueIds, selectPlayer } from "@/features/player";
 import { useInteraction } from "@/features/interaction";
 const ArtistPreviewRow = memo(({ artist }: { artist: IArtist }) => (
-  <div className="flex items-center gap-3 px-5 py-3 border-b border-border">
+  <div className="flex items-center gap-3.5 px-5 py-3.5 border-b border-border/60 bg-surface-1/40">
     {artist.avatar ? (
       <ImageWithFallback
         src={artist.avatar}
@@ -46,27 +46,27 @@ const ArtistPreviewRow = memo(({ artist }: { artist: IArtist }) => (
         loading="lazy"
       />
     ) : (
-      <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center shrink-0 ring-1 ring-border">
+      <div className="w-14 h-14 rounded-full bg-surface-2 flex items-center justify-center shrink-0 ring-1 ring-border">
         <Mic2 className="w-6 h-6 text-muted-foreground" aria-hidden />
       </div>
     )}
     <div className="flex-1 min-w-0">
       <div className="flex items-center gap-2">
-        <p className="text-sm font-semibold text-foreground truncate">
+        <p className="font-display text-sm font-bold text-foreground truncate">
           {artist.name}
         </p>
-        <span className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md text-muted-foreground bg-muted">
+        <span className="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded-md text-muted-foreground bg-surface-2/80 border border-border/60 shrink-0">
           Nghệ sĩ
         </span>
       </div>
-      <div className="flex items-center gap-3 mt-1">
+      <div className="flex items-center gap-3 mt-1 flex-wrap">
         {artist.totalFollowers !== undefined && (
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-[10px] font-mono tabular-nums text-muted-foreground">
             {formatCount(artist.totalFollowers)} người theo dõi
           </span>
         )}
         {artist.monthlyListeners !== undefined && (
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-[10px] font-mono tabular-nums text-muted-foreground">
             {formatCount(artist.monthlyListeners)} nghe/tháng
           </span>
         )}
@@ -257,7 +257,7 @@ export const ArtistSheet = memo(
             >
               <HandleBar />
               <ArtistPreviewRow artist={artist} />
-              <div className="py-2">
+              <div className="px-2.5 py-2 space-y-0.5 max-h-[60dvh] overflow-y-auto custom-scrollbar">
                 {actions.map((action) => (
                   <ActionButton key={action.label} {...action} />
                 ))}

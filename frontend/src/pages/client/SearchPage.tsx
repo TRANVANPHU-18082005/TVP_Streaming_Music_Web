@@ -88,13 +88,13 @@ export default function SearchPage() {
   } = useSearchPage();
 
   return (
-    <div className="relative min-h-screen dark:bg-[#0a0a0a] bg-gray-50/50 pb-36">
+    <div className="relative min-h-screen bg-background pb-36">
       {/* ── STICKY HEADER ─────────────────────────────────────────────── */}
       <div
         className={cn(
           "sticky top-[56px] lg:top-[64px] z-50",
-          "dark:bg-[#0a0a0a]/90 bg-gray-50/90 backdrop-blur-2xl",
-          "border-b dark:border-white/[0.06] border-black/[0.07]",
+          "bg-background/90 backdrop-blur-2xl",
+          "border-b border-border/60",
         )}
       >
         <div className="container mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-3 sm:pb-4">
@@ -104,8 +104,8 @@ export default function SearchPage() {
               className={cn(
                 "absolute left-4 top-1/2 -translate-y-1/2 size-4 sm:size-5 z-10 transition-colors duration-200 pointer-events-none",
                 localInput
-                  ? "dark:text-white/60 text-gray-600"
-                  : "dark:text-white/25 text-gray-400 group-focus-within:dark:text-white/60 group-focus-within:text-gray-600",
+                  ? "text-foreground/70"
+                  : "text-muted-foreground/60 group-focus-within:text-primary",
               )}
             />
             <Input
@@ -118,11 +118,11 @@ export default function SearchPage() {
               autoFocus
               className={cn(
                 "pl-10 sm:pl-11 pr-10 h-11 sm:h-12 text-sm sm:text-base font-medium w-full",
-                "rounded-xl dark:bg-white/[0.06] bg-white dark:text-white text-gray-900",
-                "dark:border-white/[0.08] border-black/[0.08] border",
-                "dark:placeholder:text-white/25 placeholder:text-gray-400",
-                "dark:focus-visible:ring-white/12 focus-visible:ring-black/8 focus-visible:ring-2",
-                "dark:focus-visible:border-white/20 focus-visible:border-black/20",
+                "rounded-xl bg-card text-foreground",
+                "border-border border",
+                "placeholder:text-muted-foreground/70",
+                "focus-visible:ring-ring/30 focus-visible:ring-2",
+                "focus-visible:border-ring",
                 "transition-all",
               )}
             />
@@ -136,7 +136,7 @@ export default function SearchPage() {
                   exit={{ scale: 0.6, opacity: 0 }}
                   transition={SPRING_FAST}
                   onClick={clearSearch}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 z-10 flex items-center justify-center size-6 rounded-full dark:bg-white/10 bg-black/8 dark:text-white/60 text-gray-600 hover:dark:bg-white/18 hover:bg-black/14 transition-colors"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 z-10 flex items-center justify-center size-6 rounded-full bg-muted text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
                 >
                   <X className="size-3.5" />
                 </motion.button>
@@ -186,7 +186,7 @@ export default function SearchPage() {
                 className="overflow-hidden"
               >
                 <div
-                  className="flex gap-1.5 mt-3 pb-3 overflow-x-auto"
+                  className="flex gap-1.5 mt-3 pb-3 overflow-x-auto no-scrollbar"
                   style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
                 >
                   {SEARCH_TABS.map((tab) => {
@@ -200,14 +200,14 @@ export default function SearchPage() {
                         className={cn(
                           "relative shrink-0 px-4 py-1.5 rounded-full text-[13px] font-bold transition-colors duration-200 whitespace-nowrap",
                           isActive
-                            ? "dark:text-white text-gray-900"
-                            : "dark:text-white/45 text-gray-500 hover:dark:text-white/70 hover:text-gray-700",
+                            ? "text-primary"
+                            : "text-muted-foreground hover:text-foreground",
                         )}
                       >
                         {isActive && (
                           <motion.div
                             layoutId="tab-pill"
-                            className="absolute inset-0 rounded-full dark:bg-white/12 bg-black/8"
+                            className="absolute inset-0 rounded-full bg-primary/12 border border-primary/20"
                             transition={SPRING_FAST}
                           />
                         )}

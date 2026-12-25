@@ -56,7 +56,7 @@ const TrackRow = ({
           loading="lazy"
         />
         {/* Overlay shimmer on hover */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
+        <div className="absolute inset-0 bg-gradient-to-t from-media-bg/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
       </div>
 
       {/* Track info + heat bar */}
@@ -119,13 +119,13 @@ const NowListeningRow = ({ item }: { item: AnalyticsRankedTrack }) => (
     </div>
 
     {/* Live listener count */}
-    <div className="flex items-center gap-1.5 shrink-0 px-2 py-1 rounded-lg bg-success/10 border border-success/20">
+    <div className="flex items-center gap-1.5 shrink-0 px-2 py-1 rounded-lg bg-success/10 border border-success/25">
       {/* Pulse dot */}
       <span className="relative flex size-1.5 shrink-0">
-        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-        <span className="relative inline-flex rounded-full size-1.5 bg-emerald-500" />
+        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75" />
+        <span className="relative inline-flex rounded-full size-1.5 bg-success" />
       </span>
-      <span className="text-[11px] font-black tabular-nums text-emerald-600 dark:text-emerald-400 font-mono">
+      <span className="text-[11px] font-black tabular-nums text-success font-mono">
         {item.score.toLocaleString()}
       </span>
     </div>
@@ -211,6 +211,7 @@ const TabToggle = ({
     {(["trending", "live"] as TabKey[]).map((tab) => (
       <button
         key={tab}
+        type="button"
         onClick={() => onChange(tab)}
         className={cn(
           "flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold",
@@ -228,8 +229,8 @@ const TabToggle = ({
         ) : (
           <>
             <span className="relative flex size-1.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full size-1.5 bg-emerald-500" />
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75" />
+              <span className="relative inline-flex rounded-full size-1.5 bg-success" />
             </span>
             Đang phát
           </>
@@ -325,7 +326,7 @@ const TrendingTracks = ({
             subtitle="Số người đang nghe"
             badge="Trực tiếp"
             iconBg="bg-success/10"
-            iconColor="text-emerald-600 dark:text-emerald-400"
+            iconColor="text-success"
             badgeClass="badge-live"
           />
 

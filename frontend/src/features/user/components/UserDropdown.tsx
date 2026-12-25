@@ -46,7 +46,7 @@ export const UserDropdown = ({ user }: UserDropdownProps) => {
           </Avatar>
 
           {/* Online Indicator (Optional) */}
-          <span className="absolute bottom-0 right-0 size-2.5 rounded-full bg-green-500 ring-2 ring-background" />
+          <span className="absolute bottom-0 right-0 size-2.5 rounded-full bg-success ring-2 ring-background" />
         </motion.button>
       </DropdownMenuTrigger>
 

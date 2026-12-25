@@ -31,10 +31,11 @@ import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useSmartBack } from "@/hooks/useSmartBack";
 import { useScrollY } from "@/hooks/useScrollY";
 import { useTitleStyle } from "@/hooks/useTitleStyle";
+import { useTheme } from "@/hooks/useTheme";
 
 import { ITrack } from "@/features/track/types";
 import { APP_CONFIG, SP_GENTLE, SP_HERO, SP_SNAPPY } from "@/config/constants";
-import { buildPaletteWithColor, getThemePrimary } from "@/utils/color";
+import { buildPaletteWithColor, calibrateAccentForSurface, getThemePrimary } from "@/utils/color";
 import { formatDuration } from "@/utils/track-helper";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import PlayCell from "@/features/track/components/PlayCell";
@@ -463,16 +464,21 @@ LyricsSection.displayName = "LyricsSection";
 // AI INSIGHTS CARD
 // ─────────────────────────────────────────────────────────────────────────────
 const AiInsightsCard = memo(({ metadata, paletteHex }: { metadata: ITrack["aiMetadata"]; paletteHex: string }) => {
+  const { resolvedTheme } = useTheme();
   if (!metadata || (!metadata.meaning && !metadata.emotion && !metadata.musicalStyle)) return null;
 
-  const color = metadata.colorHex || paletteHex;
+  const color = calibrateAccentForSurface(
+    metadata.colorHex || paletteHex,
+    resolvedTheme === "dark" ? "dark" : "light",
+    { fallback: paletteHex || "hsl(var(--primary))" },
+  );
   return (
     <motion.section variants={STAGGER_ITEM} className="mb-12">
       <div
         className="relative overflow-hidden rounded-2xl p-6 sm:p-8 border shadow-sm backdrop-blur-xl"
         style={{
-          backgroundColor: `${color}08`, // very light background
-          borderColor: `${color}20`,
+          backgroundColor: `color-mix(in srgb, ${color} 8%, transparent)`,
+          borderColor: `color-mix(in srgb, ${color} 22%, transparent)`,
         }}
       >
         {/* Glow effect */}
@@ -629,7 +635,7 @@ const TrackDetailPage = () => {
 
   return (
     <main
-      className="relative min-h-screen bg-background text-foreground overflow-x-hidden selection:bg-primary/30 selection:text-primary"
+      className="relative min-h-screen bg-background text-foreground overflow-x-clip selection:bg-primary/30 selection:text-primary"
       aria-label={`Bài hát: ${track.title}`}
     >
       {/* ── Background layers ── */}
@@ -765,12 +771,12 @@ const TrackDetailPage = () => {
         <div
           className={cn(
             "sticky z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 mb-8",
-            "flex flex-wrap items-center justify-between gap-4",
+            "flex flex-nowrap items-center justify-between gap-2 sm:gap-4 min-w-0",
             "transition-[background,box-shadow,border-color] duration-300",
             "top-[var(--navbar-height,64px)]",
             "shadow-brand-dynamic",
             isScrolled
-              ? "bg-background/88 backdrop-blur-2xl border-b border-border/40 shadow-sm"
+              ? "bg-background/88 backdrop-blur-2xl border-b border-border/40 shadow-raised"
               : "bg-transparent border-b border-transparent",
           )}
           style={
@@ -780,10 +786,11 @@ const TrackDetailPage = () => {
           }
         >
           {/* Main Actions */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center flex-nowrap gap-2 sm:gap-2.5 shrink-0">
             <button
+              type="button"
               onClick={handleMainPlayClick}
-              className="size-12 md:size-14 rounded-full flex items-center justify-center shadow-xl active:scale-95 transition-all text-primary-foreground"
+              className="size-12 sm:size-14 shrink-0 rounded-full flex items-center justify-center shadow-brand active:scale-95 transition-all text-primary-foreground"
               style={{
                 background: palette.hex,
                 boxShadow: isThisTrackPlaying
@@ -793,12 +800,12 @@ const TrackDetailPage = () => {
               aria-label={isThisTrackPlaying ? "Tạm dừng" : "Phát nhạc"}
             >
               {isThisTrackPlaying ? (
-                <Pause className="size-6 md:size-7 fill-current" />
+                <Pause className="size-5 sm:size-6 fill-current" />
               ) : (
-                <Play className="size-6 md:size-7 fill-current ml-1" />
+                <Play className="size-5 sm:size-6 fill-current ml-0.5" />
               )}
             </button>
-            <div className="rounded-full flex items-center justify-center border border-border/50 size-10 bg-background/30 backdrop-blur-sm hover:bg-muted/60 transition-all">
+            <div className="h-9 sm:h-11 px-3 rounded-full shrink-0 flex items-center justify-center border border-border/60 bg-card/85 backdrop-blur-sm shadow-raised hover:bg-surface-2 transition-colors">
               <TrackLikeButton
                 id={track._id}
                 showCount
@@ -807,23 +814,25 @@ const TrackDetailPage = () => {
             </div>
 
             <button
+              type="button"
               onClick={handleShare}
-              className="rounded-full flex items-center justify-center border border-border/50 size-10 bg-background/30 backdrop-blur-sm text-foreground/70 hover:text-foreground hover:bg-muted/60 hover:border-border active:scale-90 transition-all"
+              className="size-9 sm:size-11 shrink-0 rounded-full flex items-center justify-center border border-border/60 bg-card/85 backdrop-blur-sm shadow-raised text-foreground/80 hover:text-foreground hover:bg-surface-2 hover:border-border-strong active:scale-90 transition-all"
               aria-label="Chia sẻ"
             >
               {shared ? (
-                <CheckCheck className="size-4 text-emerald-500" />
+                <CheckCheck className="size-4 text-success" />
               ) : (
                 <Share2 className="size-4" />
               )}
             </button>
 
             <button
+              type="button"
               onClick={() => handleMoreOptions(track)}
-              className="rounded-full flex items-center justify-center border border-border/50 size-10 bg-background/30 backdrop-blur-sm text-foreground/70 hover:text-foreground hover:bg-muted/60 hover:border-border active:scale-90 transition-all"
-              aria-label="Khác"
+              className="size-9 sm:size-11 shrink-0 rounded-full flex items-center justify-center border border-border/60 bg-card/85 backdrop-blur-sm shadow-raised text-foreground/80 hover:text-foreground hover:bg-surface-2 hover:border-border-strong active:scale-90 transition-all"
+              aria-label="Tùy chọn khác"
             >
-              <MoreHorizontal className="size-5" />
+              <MoreHorizontal className="size-4 sm:size-5" />
             </button>
           </div>
 
@@ -831,19 +840,22 @@ const TrackDetailPage = () => {
           <AnimatePresence>
             {isScrolled && (
               <motion.div
-                className="flex items-center gap-2.5 pointer-events-none select-none shrink-0"
+                className="flex items-center gap-2 sm:gap-2.5 min-w-0 overflow-hidden pointer-events-none select-none"
                 initial={{ opacity: 0, x: 12 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: 12 }}
                 transition={SP_GENTLE}
+                aria-hidden="true"
               >
                 {isThisTrackPlaying && (
-                  <WaveformBars
-                    color={palette.hex}
-                    active={isThisTrackPlaying}
-                  />
+                  <span className="hidden sm:flex shrink-0">
+                    <WaveformBars
+                      color={palette.hex}
+                      active={isThisTrackPlaying}
+                    />
+                  </span>
                 )}
-                <span className="text-sm font-bold text-foreground/80 truncate max-w-[120px] sm:max-w-[200px] hidden sm:block">
+                <span className="text-sm font-display font-bold text-foreground/85 truncate min-w-0 max-w-[180px] lg:max-w-[260px] hidden md:block">
                   {track.title}
                 </span>
                 <div

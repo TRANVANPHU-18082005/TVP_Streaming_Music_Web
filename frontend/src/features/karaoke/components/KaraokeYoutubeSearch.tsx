@@ -49,7 +49,7 @@ export const KaraokeYoutubeSearch = ({
     <div className={cn("relative w-full max-w-2xl mx-auto", className)} ref={containerRef}>
       <div className="relative">
         <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-          <Youtube className="w-5 h-5 text-red-500" />
+          <Youtube className="w-5 h-5 text-destructive" />
         </div>
         <Input
           type="text"
@@ -72,7 +72,7 @@ export const KaraokeYoutubeSearch = ({
       </div>
 
       {showDropdown && (
-        <div className="absolute z-50 w-full mt-2 bg-background border rounded-xl shadow-lg overflow-hidden animate-in fade-in slide-in-from-top-2">
+        <div className="absolute z-50 w-full mt-2 bg-popover text-popover-foreground border border-border/75 rounded-xl shadow-floating overflow-hidden animate-in fade-in slide-in-from-top-2">
           {isLoading ? (
             <div className="p-8 text-center text-muted-foreground flex flex-col items-center justify-center gap-2">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -98,7 +98,7 @@ export const KaraokeYoutubeSearch = ({
                         className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-300"
                         loading="lazy"
                       />
-                      <div className="absolute bottom-1 right-1 bg-black/80 px-1 py-0.5 rounded text-[9px] md:text-[10px] font-medium text-white flex items-center gap-1">
+                      <div className="absolute bottom-1 right-1 bg-media-bg/80 px-1 py-0.5 rounded text-[9px] md:text-[10px] font-medium font-mono tabular-nums text-media-fg flex items-center gap-1">
                         <Clock className="w-2.5 h-2.5 md:w-3 md:h-3" />
                         {video.duration}
                       </div>

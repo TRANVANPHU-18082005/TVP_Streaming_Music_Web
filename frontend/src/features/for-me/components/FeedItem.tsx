@@ -1,7 +1,17 @@
-import type { MouseEvent, ReactNode } from "react";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Ban, Captions, CheckCheck, Heart, MoreHorizontal, Play, Share2, SkipBack, SkipForward, Coffee, Minimize2, X } from "lucide-react";
+import {
+  MoreHorizontal,
+  Play,
+  SkipBack,
+  SkipForward,
+  Minimize2,
+  X,
+  Sparkles,
+  Compass,
+  History,
+  Users,
+} from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { ForMeProgressBar } from "./ForMeProgressBar";
@@ -11,9 +21,6 @@ import { useImageColor } from "@/hooks/useImageColor";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import { MarqueeText } from "@/features/player/components/MarqueeText";
 import ArtistDisplay from "@/features/artist/components/ArtistDisplay";
-import { useInteraction } from "@/features/interaction/hooks/useInteraction";
-import { selectIsInteracted } from "@/features/interaction/slice/interactionSlice";
-import { useAppSelector } from "@/store/hooks";
 import type { ITrack } from "@/features/track/types";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -51,14 +58,15 @@ export const FeedItem = ({
   onToggleControls,
 }: FeedItemProps) => {
   const navigate = useNavigate();
-  const { color: accentColor } = useImageColor(track.coverImage);
+  const { darkAccent } = useImageColor(track.coverImage);
+  const accentColor = darkAccent || undefined;
   const [isSheetOpen, setIsSheetOpen] = useState(false);
 
   const artistSlug = typeof track.artist === "object" ? track.artist?.slug : undefined;
   const artistAvatar = typeof track.artist === "object" ? track.artist?.avatar : undefined;
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-black flex flex-col">
+    <div className="relative h-full w-full overflow-hidden media-stage flex flex-col">
       {/* BACKGROUND */}
       <div
         className="absolute inset-0 z-0 scale-110 opacity-60"
@@ -69,7 +77,7 @@ export const FeedItem = ({
           filter: "blur(60px) saturate(1.5)",
         }}
       />
-      <div className="absolute inset-0 z-0 bg-gradient-to-b from-black/40 via-black/20 to-black/95" />
+      <div className="absolute inset-0 z-0 bg-gradient-to-b from-media-bg/55 via-media-bg/45 to-media-bg/95" />
 
       {/* FULL SCREEN LYRICS (z-40) */}
       <AnimatePresence>
@@ -79,7 +87,7 @@ export const FeedItem = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 z-40 bg-black/70 backdrop-blur-2xl pointer-events-auto"
+            className="absolute inset-0 z-40 bg-media-bg/75 backdrop-blur-2xl pointer-events-auto"
             onClick={onToggleControls}
           >
             <ForMeLyrics track={track} isActive isPlaying={isPlaying} accentColor={accentColor} />
@@ -94,7 +102,8 @@ export const FeedItem = ({
                     e.stopPropagation();
                     onToggleLyrics();
                   }}
-                  className="absolute right-4 top-[72px] z-50 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur-md transition-colors hover:bg-white/20 shadow-lg md:right-8"
+                  className="absolute right-4 top-[72px] z-50 flex h-10 w-10 items-center justify-center rounded-full media-control shadow-lg md:right-8"
+                  aria-label="Đóng lời bài hát"
                 >
                   <X className="h-5 w-5" />
                 </motion.button>
@@ -114,7 +123,7 @@ export const FeedItem = ({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.8 }}
             onClick={onToggleRelaxMode}
-            className="absolute right-4 md:right-8 top-[72px] z-50 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur-md transition-colors hover:bg-white/20 shadow-lg pointer-events-auto"
+            className="absolute right-4 md:right-8 top-[72px] z-50 flex h-10 w-10 items-center justify-center rounded-full media-control shadow-lg pointer-events-auto"
             aria-label="Thoát thư giãn"
           >
             <Minimize2 className="h-5 w-5" />
@@ -138,27 +147,27 @@ export const FeedItem = ({
             className="group relative cursor-pointer outline-none"
             onClick={onTogglePlay}
           >
-            <div className="absolute inset-0 scale-105 rounded-2xl bg-white/10 opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-40" />
+            <div className="absolute inset-0 scale-105 rounded-2xl bg-media-border/10 opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-40" />
             <motion.div
               layout
               transition={{ type: "spring", bounce: 0.15, duration: 0.6 }}
-              className={cn("relative overflow-hidden shadow-2xl",
+              className={cn("relative overflow-hidden shadow-floating",
                  relaxMode 
-                   ? "h-40 w-40 sm:h-48 sm:w-48 rounded-full ring-1 ring-white/10" 
-                   : "h-[260px] w-[260px] sm:h-[320px] sm:w-[320px] lg:h-[420px] lg:w-[420px] rounded-2xl ring-1 ring-white/20"
+                   ? "h-40 w-40 sm:h-48 sm:w-48 rounded-full ring-1 ring-media-border/15" 
+                   : "h-[260px] w-[260px] sm:h-[320px] sm:w-[320px] lg:h-[420px] lg:w-[420px] rounded-2xl ring-1 ring-media-border/20"
               )}
             >
-              <ImageWithFallback src={track.coverImage} className={cn("h-full w-full object-cover transition-transform duration-1000", relaxMode && isPlaying ? "animate-[spin_10s_linear_infinite]" : "")} />
+              <ImageWithFallback src={track.coverImage} className={cn("h-full w-full object-cover transition-transform duration-1000", relaxMode && isPlaying ? "animate-vinyl-slow" : "")} />
               <AnimatePresence>
                 {!isPlaying && (
                   <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    className="absolute inset-0 flex items-center justify-center bg-black/40 backdrop-blur-[2px]"
+                    className="absolute inset-0 flex items-center justify-center bg-media-bg/45 backdrop-blur-[2px]"
                   >
-                    <div className="flex h-20 w-20 items-center justify-center rounded-full bg-white/20 backdrop-blur-md shadow-lg">
-                      <Play fill="white" className="ml-1.5 h-10 w-10 text-white" />
+                    <div className="flex h-20 w-20 items-center justify-center rounded-full bg-media-border/20 backdrop-blur-md shadow-lg">
+                      <Play className="ml-1.5 h-10 w-10 fill-media-fg text-media-fg" />
                     </div>
                   </motion.div>
                 )}
@@ -173,12 +182,12 @@ export const FeedItem = ({
                 <div className="w-full overflow-hidden">
                   <MarqueeText
                     text={track.title}
-                    className="text-2xl font-bold text-white md:text-3xl w-full text-center"
+                    className="font-display text-2xl font-bold text-media-fg md:text-3xl w-full text-center"
                     speed={30}
                     pauseMs={1600}
                   />
                 </div>
-                <ArtistDisplay mainArtist={track.artist} featuringArtists={track.featuringArtists} className="mt-1 text-base font-medium text-white/70" />
+                <ArtistDisplay mainArtist={track.artist} featuringArtists={track.featuringArtists} className="mt-1 text-base font-medium text-media-fg-muted" />
               </motion.div>
             )}
           </AnimatePresence>
@@ -202,14 +211,39 @@ export const FeedItem = ({
             {/* LEFT: Track Info (z-10, will be covered by lyrics) */}
             <div className="relative z-10 flex min-w-0 flex-1 flex-col items-start overflow-hidden pointer-events-auto">
               {track.reason && (
-                <span className="mb-2 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-white/90 backdrop-blur-md shadow-sm">
+                <span
+                  className={cn(
+                    "mb-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md shadow-xs",
+                    track.reasonCode === "hidden_gem"
+                      ? "border-primary/40 bg-primary/25 text-media-fg"
+                      : track.reasonCode === "catalog_revival"
+                        ? "border-info/40 bg-info/25 text-media-fg"
+                        : track.reasonCode === "rediscover"
+                          ? "border-warning/40 bg-warning/25 text-media-fg"
+                          : track.reasonCode === "co_listen"
+                            ? "border-success/40 bg-success/25 text-media-fg"
+                            : "border-primary/35 bg-primary/20 text-media-fg",
+                  )}
+                >
+                  {track.reasonCode === "hidden_gem" && (
+                    <Sparkles className="size-3 shrink-0" aria-hidden="true" />
+                  )}
+                  {track.reasonCode === "catalog_revival" && (
+                    <Compass className="size-3 shrink-0" aria-hidden="true" />
+                  )}
+                  {track.reasonCode === "rediscover" && (
+                    <History className="size-3 shrink-0" aria-hidden="true" />
+                  )}
+                  {track.reasonCode === "co_listen" && (
+                    <Users className="size-3 shrink-0" aria-hidden="true" />
+                  )}
                   {track.reason}
                 </span>
               )}
               <div className="w-full">
                 <MarqueeText
                   text={track.title}
-                  className="text-2xl font-bold tracking-tight text-white md:text-3xl lg:text-4xl"
+                  className="font-display text-2xl font-bold tracking-tight text-media-fg md:text-3xl lg:text-4xl"
                   speed={38}
                   pauseMs={1600}
                 />
@@ -221,7 +255,7 @@ export const FeedItem = ({
                       e.stopPropagation();
                       navigate(`/artists/${artistSlug}`);
                     }}
-                    className="shrink-0 overflow-hidden rounded-full border border-white/20 shadow-sm transition-transform active:scale-95"
+                    className="shrink-0 overflow-hidden rounded-full border border-media-border/20 shadow-sm transition-transform active:scale-95"
                   >
                     <ImageWithFallback src={artistAvatar} className="h-6 w-6 object-cover" />
                   </button>
@@ -229,7 +263,7 @@ export const FeedItem = ({
                 <ArtistDisplay
                   mainArtist={track.artist}
                   featuringArtists={track.featuringArtists}
-                  className="truncate text-base font-medium text-white/70 hover:text-white md:text-lg"
+                  className="truncate text-base font-medium text-media-fg-muted hover:text-media-fg md:text-lg"
                 />
               </div>
             </div>
@@ -247,12 +281,12 @@ export const FeedItem = ({
                           e.stopPropagation();
                           setIsSheetOpen(true);
                         }}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-black/20 text-white/80 backdrop-blur-sm transition-all duration-200 hover:bg-white/10 hover:text-white active:scale-90 md:h-12 md:w-12 pointer-events-auto"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full media-control active:scale-90 md:h-12 md:w-12 pointer-events-auto"
                       >
                         <MoreHorizontal className="h-5 w-5 md:h-6 md:w-6" strokeWidth={2.5} />
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent side="top" className="bg-black/90 text-white border-white/10 rounded-lg text-xs font-medium">
+                    <TooltipContent side="top" className="bg-media-surface text-media-fg border-media-border/15 rounded-lg text-xs font-medium">
                       <p>Thêm</p>
                     </TooltipContent>
                   </Tooltip>
@@ -263,15 +297,25 @@ export const FeedItem = ({
 
           {/* Progress Bar & Prev/Next (z-30) */}
           {!relaxMode && (
-            <div className="relative z-50 flex items-center gap-4 pointer-events-auto w-full">
-              <button onClick={onPrev} className="text-white/60 transition-colors hover:text-white active:scale-95">
-                <SkipBack className="h-6 w-6 fill-current" />
+            <div className="relative z-50 flex items-center gap-3 pointer-events-auto w-full">
+              <button
+                type="button"
+                onClick={onPrev}
+                aria-label="Bài trước"
+                className="flex size-10 shrink-0 items-center justify-center rounded-full text-media-fg-muted transition-colors hover:bg-media-border/10 hover:text-media-fg active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+              >
+                <SkipBack className="h-5 w-5 fill-current" aria-hidden="true" />
               </button>
               <div className="flex-1">
                 <ForMeProgressBar duration={track.duration || 0} />
               </div>
-              <button onClick={onNext} className="text-white/60 transition-colors hover:text-white active:scale-95">
-                <SkipForward className="h-6 w-6 fill-current" />
+              <button
+                type="button"
+                onClick={onNext}
+                aria-label="Bài tiếp theo"
+                className="flex size-10 shrink-0 items-center justify-center rounded-full text-media-fg-muted transition-colors hover:bg-media-border/10 hover:text-media-fg active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+              >
+                <SkipForward className="h-5 w-5 fill-current" aria-hidden="true" />
               </button>
             </div>
           )}

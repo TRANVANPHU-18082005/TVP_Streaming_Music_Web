@@ -287,7 +287,24 @@ export type TopTrackFilterInput = z.infer<typeof getTopTracksSchema>["query"];
 export const recommendationFeedbackSchema = z.object({
   body: z.object({
     trackId: objectIdSchema,
-    action: z.enum(["skip", "dismiss"]),
+    action: z.enum(["skip", "dismiss", "complete"]),
+  }),
+});
+
+export const getUpNextSchema = z.object({
+  query: z.object({
+    seedTrackId: objectIdSchema,
+    limit: z.coerce.number().int().min(1).max(30).default(10),
+    excludeIds: z.string().optional(),
+  }),
+});
+
+export const getHiddenGemsSchema = z.object({
+  query: z.object({
+    limit: z.coerce.number().int().min(1).max(30).default(12),
+    excludeIds: z.string().optional(),
+    genreIds: z.string().optional(),
+    mood: z.enum(["focus", "sad", "energy"]).optional(),
   }),
 });
 

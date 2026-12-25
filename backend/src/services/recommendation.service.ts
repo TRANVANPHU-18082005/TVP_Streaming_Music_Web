@@ -25,6 +25,21 @@ import {
   lifetimePlayCountSort,
   lifetimePlayCountWithReleaseSort,
 } from "./playCount";
+import {
+  arrangeFourTierFeed,
+  capArtistAndAlbumSpread,
+  computeCoListeningPairs,
+  computeHybridScore,
+  computeQualityScore,
+  computeRevivalPriorityScore,
+  computeRevivalScore,
+  DORMANT_GLOBAL_DAYS,
+  mixFourTierRatios,
+  REDISCOVER_MIN_DAYS,
+  summarizeCatalogHealth,
+  type CatalogHealthMetrics,
+  type RecommendReasonCode,
+} from "./recommendation.scoring";
 
 export { lifetimePlayCountSort, lifetimePlayCountWithReleaseSort };
 
@@ -88,6 +103,22 @@ const FAV_KEY = "chart:favourites";
 /** Cache hydrated track data để tránh query DB lặp lại */
 const HYDRATE_TTL = 30; // giây
 
+/** Catalog Revival Redis keys (tách riêng, không đụng lifetime Track.playCount) */
+const EXPOSURE_DAILY_PREFIX = "catalog:exposure:";
+const EXPOSURE_7D_KEY = "catalog:exposure:7d";
+const EXPOSURE_DAILY_TTL = 8 * 24 * 60 * 60; // 8 ngày
+const EXPOSURE_7D_TTL = 300; // 5 phút
+const QUALITY_COMPLETE_KEY = "catalog:quality:complete";
+const QUALITY_EARLY_SKIP_KEY = "catalog:quality:early_skip";
+const MEDIAN_PLAYCOUNT_KEY = "catalog:median_playcount";
+const MEDIAN_PLAYCOUNT_TTL = 6 * 60 * 60; // 6 giờ
+const ACTIVE_PLAYED_14D_KEY = "catalog:active_played:14d";
+const ACTIVE_PLAYED_14D_TTL = 60 * 60; // 1 giờ
+const COLISTEN_HASH_KEY = "catalog:colisten:v1";
+const CATALOG_HEALTH_KEY = "dashboard:catalog_health";
+const CATALOG_HEALTH_TTL = 10 * 60; // 10 phút
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
 /** Tối đa số bài lấy từ Redis trước khi cần fallback DB */
 const REDIS_POOL_LIMIT = 1000;
 interface RecommendOptions {
@@ -116,7 +147,9 @@ interface TrackDoc {
   lyricType?: string;
   isExplicit?: boolean;
   playCount?: number;
+  likeCount?: number;
   releaseDate?: Date;
+  createdAt?: Date;
   moodVideo?: any;
   aiMetadata?: any;
   score?: number; // computed field, chỉ có sau re-scoring
@@ -124,18 +157,18 @@ interface TrackDoc {
   reasonCode?: RecommendReasonCode;
 }
 
-type RecommendReasonCode =
-  | "artist"
-  | "genre"
-  | "mood"
-  | "familiar"
-  | "new_release"
-  | "trending";
-
 type TasteScores = {
   scoreMap: Map<string, number>;
   likedIds: Set<string>;
+  lastListenedAtMap: Map<string, Date>;
 };
+
+type QualityCounts = {
+  completes: number;
+  earlySkips: number;
+};
+
+type FeedbackAction = "skip" | "dismiss" | "complete";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POPULATE CONFIG (tái sử dụng ở nhiều query)
@@ -158,7 +191,26 @@ function castLean(docs: unknown): TrackDoc[] {
 
 /** Xây cache key theo userId (hoặc "guest") */
 function buildRecommendCacheKey(userId: string, limit: number): string {
-  return `recommend:tracks:${userId}:v2:limit${limit}`;
+  return `recommend:tracks:${userId}:v3:limit${limit}`;
+}
+
+function formatDateKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function getLastSevenDateKeys(): string[] {
+  const now = new Date();
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(now.getTime() - i * MS_PER_DAY);
+    return `${EXPOSURE_DAILY_PREFIX}${formatDateKey(d)}`;
+  });
+}
+
+function trackAgeDays(track: TrackDoc): number {
+  const ref = track.releaseDate ?? track.createdAt;
+  if (!ref) return 0;
+  const ms = Date.now() - new Date(ref).getTime();
+  return Math.max(0, ms / MS_PER_DAY);
 }
 
 function isRecommendationUserId(
@@ -348,19 +400,761 @@ class RecommendationService {
     this.invalidateUserRecommendCache(userId);
   }
 
-  /** Ghi bài bỏ qua hoặc "Không quan tâm". Không tăng playCount. */
-  async recordForMeFeedback(userId: string, trackId: string): Promise<boolean> {
+  /** Ghi phản hồi đề xuất ("skip" | "dismiss" | "complete"). Không bao giờ sửa playCount. */
+  async recordForMeFeedback(
+    userId: string,
+    trackId: string,
+    action: FeedbackAction = "skip",
+  ): Promise<boolean> {
     if (!isRecommendationUserId(userId) || !Types.ObjectId.isValid(trackId)) {
       return false;
     }
-    const key = `recommend:skip:${userId}`;
+    const skipKey = `recommend:skip:${userId}`;
     const saved = await withCacheTimeout(async () => {
-      await cacheRedis.sadd(key, trackId);
-      await cacheRedis.expire(key, FOR_ME_SKIP_TTL);
+      if (action === "complete") {
+        await cacheRedis.srem(skipKey, trackId);
+        await cacheRedis.hincrby(QUALITY_COMPLETE_KEY, trackId, 1);
+      } else {
+        await cacheRedis.sadd(skipKey, trackId);
+        await cacheRedis.expire(skipKey, FOR_ME_SKIP_TTL);
+        await cacheRedis.hincrby(QUALITY_EARLY_SKIP_KEY, trackId, 1);
+      }
       return true;
     });
-    this.invalidateUserRecommendCache(userId);
+    if (action !== "complete") {
+      this.invalidateUserRecommendCache(userId);
+    }
     return saved === true;
+  }
+
+  /**
+   * API công khai: Kho báu / Ngọc ẩn từ thư viện (ưu tiên bài cũ, ít view, ít hiển thị).
+   */
+  async getHiddenGems(
+    userId: string | null | undefined,
+    options: {
+      limit?: number;
+      excludeIds?: string[];
+      genreIds?: string[];
+      mood?: ForMeMood;
+    } = {},
+  ): Promise<TrackDoc[]> {
+    const limit = Math.min(Math.max(options.limit ?? 12, 1), 30);
+    const realUserId = isRecommendationUserId(userId) ? userId : null;
+    const skips = realUserId ? await this.readSkipIds(realUserId) : new Set<string>();
+    const exclude = new Set<string>([
+      ...skips,
+      ...(options.excludeIds ?? []).filter((id) => Types.ObjectId.isValid(id)).slice(0, 80),
+    ]);
+    const tasteConstraint: ForMeTaste | undefined =
+      options.genreIds?.length || options.mood
+        ? { genreIds: options.genreIds?.slice(0, 5), mood: options.mood }
+        : undefined;
+    const tasteProfile = realUserId ? await this.loadTasteScores(realUserId) : undefined;
+
+    const gems = await this.getRevivalTracks({
+      userId: realUserId,
+      limit,
+      excludeIds: exclude,
+      tasteProfile,
+      tasteConstraint,
+    });
+
+    this.recordCatalogExposures(gems.map((t) => t._id.toString()));
+    return gems;
+  }
+
+  /**
+   * API công khai: Hàng đợi Autoplay "Up Next" cá nhân hóa + chèn Hidden Gems cùng vibe.
+   */
+  async getUpNextTracks(
+    userId: string | null | undefined,
+    seedTrackId: string,
+    options: { limit?: number; excludeIds?: string[] } = {},
+  ): Promise<TrackDoc[]> {
+    if (!Types.ObjectId.isValid(seedTrackId)) return [];
+    const limit = Math.min(Math.max(options.limit ?? 10, 1), 30);
+    const realUserId = isRecommendationUserId(userId) ? userId : null;
+
+    const [source, skips, tasteProfile] = await Promise.all([
+      Track.findById(seedTrackId)
+        .select("artist featuringArtists genres aiMetadata tags")
+        .lean(),
+      realUserId ? this.readSkipIds(realUserId) : Promise.resolve(new Set<string>()),
+      realUserId ? this.loadTasteScores(realUserId) : Promise.resolve(undefined),
+    ]);
+
+    if (!source) {
+      return this.mixColdStart(realUserId, limit, seedTrackId, skips);
+    }
+
+    const exclude = new Set<string>([
+      seedTrackId,
+      ...skips,
+      ...(options.excludeIds ?? []).filter((id) => Types.ObjectId.isValid(id)).slice(0, 80),
+    ]);
+    const excludeObjIds = [...exclude]
+      .filter((id) => Types.ObjectId.isValid(id))
+      .map((id) => new Types.ObjectId(id));
+
+    const sourceArtistId = source.artist?.toString();
+    const sourceGenreIds = (source.genres ?? []).map((g: any) => g.toString());
+    const sourceMoods: string[] = source.aiMetadata?.moods ?? [];
+    const sourceEnergy = source.aiMetadata?.energy;
+    const sourceTempo = source.aiMetadata?.tempo;
+
+    const vibeClauses: Record<string, unknown>[] = [];
+    if (source.artist) vibeClauses.push({ artist: source.artist });
+    if (source.genres?.length) vibeClauses.push({ genres: { $in: source.genres } });
+    if (sourceMoods.length) vibeClauses.push({ "aiMetadata.moods": { $in: sourceMoods } });
+
+    const medianPlayCount = await this.getCatalogMedianPlayCount();
+    const longTailCap = Math.max(medianPlayCount, 10);
+    const baseFilter: Record<string, unknown> = {
+      isDeleted: false,
+      isPublic: true,
+      status: "ready",
+      _id: { $nin: excludeObjIds },
+      ...(vibeClauses.length ? { $or: vibeClauses } : {}),
+    };
+
+    const [headBucket, longTailBucket, activePlayed14d] = await Promise.all([
+      Track.find(baseFilter)
+        .select(RECOMMEND_SELECT)
+        .populate(TRACK_POPULATE as any)
+        .sort({ playCount: -1, releaseDate: -1 })
+        .limit(limit * 3)
+        .lean(),
+      Track.find({ ...baseFilter, playCount: { $lte: longTailCap } })
+        .select(RECOMMEND_SELECT)
+        .populate(TRACK_POPULATE as any)
+        .sort({ playCount: 1, releaseDate: 1 })
+        .limit(limit * 3)
+        .lean(),
+      this.getActivePlayedTrackIds14d(),
+    ]);
+
+    const candidates = deduplicateTracks(
+      castLean([...headBucket, ...longTailBucket]),
+    );
+
+    if (candidates.length === 0) {
+      const fallback = await this.getRevivalTracks({
+        userId: realUserId,
+        limit,
+        excludeIds: exclude,
+        tasteProfile,
+      });
+      this.recordCatalogExposures(fallback.map((t) => t._id.toString()));
+      return fallback;
+    }
+
+    const candidateIds = candidates.map((t) => t._id.toString());
+    const [exposureMap, qualityMap, userContext] = await Promise.all([
+      this.readExposureMap(candidateIds),
+      this.readQualityMap(candidateIds),
+      tasteProfile && tasteProfile.scoreMap.size > 0
+        ? this.buildUserTasteWeights(tasteProfile)
+        : Promise.resolve(null),
+    ]);
+
+    const revivalReserve = Math.max(2, Math.round(limit * 0.25));
+    const scoredAll = candidates.map((track) => {
+      const tid = track._id.toString();
+      let vibe = 0;
+
+      if (sourceArtistId && artistKeyOf(track) === sourceArtistId) {
+        vibe += 0.25;
+      }
+      const tGenres = (track.genres ?? []).map((g) =>
+        typeof g === "object" ? (g._id?.toString() ?? "") : String(g),
+      );
+      if (sourceGenreIds.length && tGenres.length) {
+        const overlap = sourceGenreIds.filter((g) => tGenres.includes(g)).length;
+        vibe += (overlap / Math.max(sourceGenreIds.length, tGenres.length)) * 0.3;
+      }
+      const tMoods: string[] = track.aiMetadata?.moods ?? [];
+      if (sourceMoods.length && tMoods.length) {
+        const overlap = sourceMoods.filter((m) => tMoods.includes(m)).length;
+        vibe += (overlap / Math.max(sourceMoods.length, tMoods.length)) * 0.25;
+      }
+      if (typeof sourceEnergy === "number" && typeof track.aiMetadata?.energy === "number") {
+        vibe += (1 - Math.abs(sourceEnergy - track.aiMetadata.energy)) * 0.12;
+      }
+      if (typeof sourceTempo === "number" && sourceTempo > 0 && typeof track.aiMetadata?.tempo === "number") {
+        const diffRatio = Math.min(1, Math.abs(sourceTempo - track.aiMetadata.tempo) / 60);
+        vibe += (1 - diffRatio) * 0.08;
+      }
+
+      const personalTaste = userContext
+        ? this.scoreTrackTaste(track, userContext)
+        : 0;
+      const qCounts = qualityMap.get(tid) ?? { completes: 0, earlySkips: 0 };
+      const quality = computeQualityScore({
+        completes: qCounts.completes,
+        earlySkips: qCounts.earlySkips,
+        likeCount: track.likeCount ?? 0,
+        playCount: track.playCount ?? 0,
+      });
+      const revival = computeRevivalScore({
+        playCount: track.playCount ?? 0,
+        medianPlayCount,
+        exposure7d: exposureMap.get(tid) ?? 0,
+        isDormantGlobally: !activePlayed14d.has(tid),
+        ageDays: trackAgeDays(track),
+        qualityScore: quality,
+      });
+
+      const isUnderdog = (track.playCount ?? 0) <= longTailCap || !activePlayed14d.has(tid);
+      const hybridScore =
+        0.55 * vibe + 0.2 * personalTaste + 0.15 * quality + 0.1 * revival;
+      const revivalScore = computeRevivalPriorityScore({
+        taste: 0.65 * vibe + 0.35 * personalTaste,
+        quality,
+        revival,
+        fatigue: 0,
+      });
+
+      return {
+        track,
+        hybridScore,
+        revivalScore,
+        isUnderdog,
+      };
+    });
+
+    const primaryPool = [...scoredAll]
+      .sort((a, b) => b.hybridScore - a.hybridScore)
+      .slice(0, Math.max(0, limit - revivalReserve))
+      .map((entry) => ({
+        ...entry.track,
+        reasonCode: "genre" as RecommendReasonCode,
+        reason: "Cùng giai điệu với bài đang phát",
+      }));
+
+    const usedIds = new Set(primaryPool.map((t) => t._id.toString()));
+    const gemPool = [...scoredAll]
+      .filter((entry) => entry.isUnderdog && !usedIds.has(entry.track._id.toString()))
+      .sort((a, b) => b.revivalScore - a.revivalScore)
+      .slice(0, revivalReserve)
+      .map((entry) => ({
+        ...entry.track,
+        reasonCode: "hidden_gem" as RecommendReasonCode,
+        reason: "Ít người biết · Hợp gu bài đang phát",
+      }));
+
+    const arranged: TrackDoc[] = arrangeFourTierFeed(
+      {
+        familiar: [],
+        personalized: primaryPool,
+        revival: gemPool,
+        discovery: [],
+      },
+      limit,
+    );
+
+    if (arranged.length < limit) {
+      const fillExclude = new Set<string>([
+        ...exclude,
+        ...arranged.map((t) => t._id.toString()),
+      ]);
+      const extra = await this.getRevivalTracks({
+        userId: realUserId,
+        limit: limit - arranged.length,
+        excludeIds: fillExclude,
+        tasteProfile,
+      });
+      arranged.push(...extra);
+    }
+
+    const finalList = capArtistAndAlbumSpread(deduplicateTracks(arranged), limit);
+    this.recordCatalogExposures(finalList.map((t) => t._id.toString()));
+    return finalList;
+  }
+
+  /**
+   * Job bảo trì ban đêm (gọi từ cron/maintenance.ts lúc 03:00):
+   *  - Tính lại median playCount toàn hệ thống
+   *  - Seed toàn bộ bài `ready` vào exposure hôm nay với score 0 (NX) để 100% kho nhạc có cơ hội xoay vòng
+   *  - Làm mới set bài có người nghe 14 ngày gần nhất
+   *  - Áp dụng decay 0.90 nhẹ cho bộ đếm quality
+   */
+  async refreshCatalogRevivalSignals(): Promise<{
+    seededTracks: number;
+    medianPlayCount: number;
+    active14dCount: number;
+    decayedQualityEntries: number;
+    coListenTracks: number;
+  }> {
+    const medianPlayCount = await this.computeAndCacheMedianPlayCount();
+    const activeIds = await this.rebuildActivePlayed14d();
+
+    const todayKey = `${EXPOSURE_DAILY_PREFIX}${formatDateKey(new Date())}`;
+    let seededTracks = 0;
+
+    try {
+      const cursor = Track.find({
+        isDeleted: false,
+        isPublic: true,
+        status: "ready",
+      })
+        .select("_id")
+        .lean()
+        .cursor();
+
+      let batch: string[] = [];
+      const flush = async () => {
+        if (batch.length === 0) return;
+        const ids = batch;
+        batch = [];
+        await withCacheTimeout(async () => {
+          const pipe = cacheRedis.pipeline();
+          for (const id of ids) {
+            pipe.zadd(todayKey, "NX", 0, id);
+          }
+          pipe.expire(todayKey, EXPOSURE_DAILY_TTL);
+          await pipe.exec();
+        });
+        seededTracks += ids.length;
+      };
+
+      for await (const doc of cursor) {
+        batch.push((doc as { _id: Types.ObjectId })._id.toString());
+        if (batch.length >= 500) {
+          await flush();
+        }
+      }
+      await flush();
+
+      await this.rebuildExposure7dUnion();
+    } catch {
+      // Non-fatal: cron continues safely
+    }
+
+    const decayedQualityEntries = await this.decayQualityHashes();
+    const coListenTracks = await this.rebuildCoListeningIndex();
+    await this.computeCatalogHealthMetrics().catch(() => null);
+
+    return {
+      seededTracks,
+      medianPlayCount,
+      active14dCount: activeIds.size,
+      decayedQualityEntries,
+      coListenTracks,
+    };
+  }
+
+  /**
+   * Xây dựng chỉ mục Item-Item Co-Listening (cosine) từ PlayLog 30 ngày.
+   * Lưu trong Redis hash `catalog:colisten:v1` (mỗi track → JSON mảng [[neighborId, sim], ...]).
+   */
+  async rebuildCoListeningIndex(): Promise<number> {
+    try {
+      const since30d = new Date(Date.now() - 30 * MS_PER_DAY);
+      const userGroups: Array<{ _id: Types.ObjectId; tracks: Types.ObjectId[] }> =
+        await PlayLog.aggregate([
+          { $match: { userId: { $ne: null }, listenedAt: { $gte: since30d } } },
+          { $group: { _id: "$userId", tracks: { $addToSet: "$trackId" } } },
+          { $limit: 5000 },
+        ]);
+
+      const sets = userGroups.map((g) => g.tracks.map((id) => id.toString()));
+      const pairs = computeCoListeningPairs(sets, 15);
+      if (pairs.size === 0) return 0;
+
+      const entries = [...pairs.entries()];
+      for (let i = 0; i < entries.length; i += 200) {
+        const chunk = entries.slice(i, i + 200);
+        await withCacheTimeout(async () => {
+          const pipe = cacheRedis.pipeline();
+          for (const [trackId, neighbors] of chunk) {
+            pipe.hset(COLISTEN_HASH_KEY, trackId, JSON.stringify(neighbors));
+          }
+          await pipe.exec();
+        });
+      }
+      return entries.length;
+    } catch {
+      return 0;
+    }
+  }
+
+  private async readCoListenScores(
+    interactedTrackIds: string[],
+  ): Promise<Map<string, number>> {
+    const boostMap = new Map<string, number>();
+    const seeds = interactedTrackIds.slice(0, 10);
+    if (seeds.length === 0) return boostMap;
+    try {
+      const rawList = await withCacheTimeout(() =>
+        cacheRedis.hmget(COLISTEN_HASH_KEY, ...seeds),
+      );
+      if (!rawList) return boostMap;
+      const interactedSet = new Set(interactedTrackIds);
+      for (const raw of rawList) {
+        if (!raw) continue;
+        const parsed = JSON.parse(raw) as Array<[string, number]>;
+        if (!Array.isArray(parsed)) continue;
+        for (const [neighborId, sim] of parsed) {
+          if (interactedSet.has(neighborId)) continue;
+          const next = (boostMap.get(neighborId) ?? 0) + Number(sim || 0);
+          boostMap.set(neighborId, Math.min(1, next));
+        }
+      }
+    } catch {
+      // Redis fallback → empty map
+    }
+    return boostMap;
+  }
+
+  private async sumHashCounts(hashKey: string): Promise<number> {
+    try {
+      const all = await withCacheTimeout(() => cacheRedis.hgetall(hashKey));
+      if (!all) return 0;
+      let total = 0;
+      for (const val of Object.values(all)) {
+        const n = Number(val);
+        if (Number.isFinite(n) && n > 0) total += n;
+      }
+      return total;
+    } catch {
+      return 0;
+    }
+  }
+
+  async computeCatalogHealthMetrics(): Promise<CatalogHealthMetrics> {
+    const filter = { isDeleted: false, isPublic: true, status: "ready" as const };
+    const since30d = new Date(Date.now() - 30 * MS_PER_DAY);
+
+    const [
+      totalReadyTracks,
+      medianPlayCount,
+      activePlayed14d,
+      playStats30d,
+      exposedTracks7d,
+      totalCompletes,
+      totalEarlySkips,
+    ] = await Promise.all([
+      Track.countDocuments(filter),
+      this.getCatalogMedianPlayCount(),
+      this.getActivePlayedTrackIds14d(),
+      PlayLog.aggregate<{ _id: Types.ObjectId; plays: number }>([
+        { $match: { listenedAt: { $gte: since30d } } },
+        { $group: { _id: "$trackId", plays: { $sum: 1 } } },
+      ]),
+      this.ensureExposure7dReady()
+        .then((ready) =>
+          ready
+            ? withCacheTimeout(() =>
+                cacheRedis.zcount(EXPOSURE_7D_KEY, 1, "+inf"),
+              )
+            : 0,
+        )
+        .then((n) => Number(n ?? 0))
+        .catch(() => 0),
+      this.sumHashCounts(QUALITY_COMPLETE_KEY),
+      this.sumHashCounts(QUALITY_EARLY_SKIP_KEY),
+    ]);
+
+    let totalPlays30d = 0;
+    let longTailPlays30d = 0;
+    const playedIds30d = playStats30d.map((p) => p._id);
+
+    if (playedIds30d.length > 0) {
+      const trackDocs = await Track.find({
+        _id: { $in: playedIds30d },
+        isDeleted: false,
+        isPublic: true,
+        status: "ready",
+      })
+        .select("_id playCount")
+        .lean();
+
+      const playCountById = new Map<string, number>();
+      for (const doc of trackDocs) {
+        playCountById.set(doc._id.toString(), doc.playCount ?? 0);
+      }
+
+      for (const entry of playStats30d) {
+        const id = entry._id.toString();
+        const lifetime = playCountById.get(id);
+        if (lifetime === undefined) continue;
+        totalPlays30d += entry.plays;
+        if (lifetime <= medianPlayCount) {
+          longTailPlays30d += entry.plays;
+        }
+      }
+
+      const activeTracks30d = playCountById.size;
+      const dormantTracks14d = Math.max(0, totalReadyTracks - activePlayed14d.size);
+      const metrics = summarizeCatalogHealth({
+        totalReadyTracks,
+        activeTracks30d,
+        dormantTracks14d,
+        longTailPlays30d,
+        totalPlays30d,
+        exposedTracks7d,
+        totalCompletes,
+        totalEarlySkips,
+        medianPlayCount,
+      });
+
+      await withCacheTimeout(() =>
+        cacheRedis.set(
+          CATALOG_HEALTH_KEY,
+          JSON.stringify(metrics),
+          "EX",
+          CATALOG_HEALTH_TTL,
+        ),
+      ).catch(() => {});
+
+      return metrics;
+    }
+
+    const metrics = summarizeCatalogHealth({
+      totalReadyTracks,
+      activeTracks30d: 0,
+      dormantTracks14d: Math.max(0, totalReadyTracks - activePlayed14d.size),
+      longTailPlays30d: 0,
+      totalPlays30d: 0,
+      exposedTracks7d,
+      totalCompletes,
+      totalEarlySkips,
+      medianPlayCount,
+    });
+
+    await withCacheTimeout(() =>
+      cacheRedis.set(
+        CATALOG_HEALTH_KEY,
+        JSON.stringify(metrics),
+        "EX",
+        CATALOG_HEALTH_TTL,
+      ),
+    ).catch(() => {});
+
+    return metrics;
+  }
+
+  async getCatalogHealthSnapshot(
+    forceRefresh = false,
+  ): Promise<CatalogHealthMetrics | null> {
+    if (!forceRefresh) {
+      try {
+        const cached = await withCacheTimeout(() =>
+          cacheRedis.get(CATALOG_HEALTH_KEY),
+        );
+        if (cached) {
+          return JSON.parse(cached as string) as CatalogHealthMetrics;
+        }
+      } catch {
+        // cache miss
+      }
+    }
+
+    if (mongoose.connection.readyState !== 1) {
+      return null;
+    }
+
+    try {
+      return await this.computeCatalogHealthMetrics();
+    } catch {
+      return null;
+    }
+  }
+
+  // ── Catalog Revival Redis Helpers ──────────────────────────────────────────
+
+  private recordCatalogExposures(trackIds: string[]): void {
+    const unique = [...new Set(trackIds.filter((id) => Types.ObjectId.isValid(id)))];
+    if (unique.length === 0) return;
+    const todayKey = `${EXPOSURE_DAILY_PREFIX}${formatDateKey(new Date())}`;
+    withCacheTimeout(async () => {
+      const pipe = cacheRedis.pipeline();
+      for (const id of unique) {
+        pipe.zincrby(todayKey, 1, id);
+      }
+      pipe.expire(todayKey, EXPOSURE_DAILY_TTL);
+      await pipe.exec();
+    }).catch(() => {});
+  }
+
+  private async rebuildExposure7dUnion(): Promise<void> {
+    await withCacheTimeout(async () => {
+      const keys = getLastSevenDateKeys();
+      const existsFlags = await Promise.all(keys.map((k) => cacheRedis.exists(k)));
+      const present = keys.filter((_, i) => Boolean(existsFlags[i]));
+      if (present.length === 0) return;
+      await (cacheRedis as any).zunionstore(EXPOSURE_7D_KEY, present.length, ...present);
+      await cacheRedis.expire(EXPOSURE_7D_KEY, EXPOSURE_7D_TTL);
+    });
+  }
+
+  private async ensureExposure7dReady(): Promise<boolean> {
+    try {
+      const exists = await withCacheTimeout(() => cacheRedis.exists(EXPOSURE_7D_KEY));
+      if (exists) return true;
+      await this.rebuildExposure7dUnion();
+      const after = await withCacheTimeout(() => cacheRedis.exists(EXPOSURE_7D_KEY));
+      return Boolean(after);
+    } catch {
+      return false;
+    }
+  }
+
+  private async readExposureMap(trackIds: string[]): Promise<Map<string, number>> {
+    const map = new Map<string, number>();
+    if (trackIds.length === 0) return map;
+    try {
+      const ready = await this.ensureExposure7dReady();
+      if (!ready) return map;
+      const scores = await withCacheTimeout(async () => {
+        const pipe = cacheRedis.pipeline();
+        for (const id of trackIds) {
+          pipe.zscore(EXPOSURE_7D_KEY, id);
+        }
+        return pipe.exec();
+      });
+      if (!scores) return map;
+      trackIds.forEach((id, i) => {
+        const entry = scores[i];
+        if (!entry || entry[0]) return;
+        const val = Number(entry[1]);
+        if (Number.isFinite(val)) map.set(id, val);
+      });
+    } catch {
+      // Redis fallback → 0 exposure
+    }
+    return map;
+  }
+
+  private async readLowestExposureIds(limit: number): Promise<string[]> {
+    if (limit <= 0) return [];
+    try {
+      const ready = await this.ensureExposure7dReady();
+      if (!ready) return [];
+      const ids = await withCacheTimeout(() =>
+        cacheRedis.zrange(EXPOSURE_7D_KEY, 0, Math.max(0, limit - 1)),
+      );
+      return Array.isArray(ids) ? ids : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private async readQualityMap(trackIds: string[]): Promise<Map<string, QualityCounts>> {
+    const map = new Map<string, QualityCounts>();
+    if (trackIds.length === 0) return map;
+    try {
+      const [completes, skips] = await Promise.all([
+        withCacheTimeout(() => cacheRedis.hmget(QUALITY_COMPLETE_KEY, ...trackIds)),
+        withCacheTimeout(() => cacheRedis.hmget(QUALITY_EARLY_SKIP_KEY, ...trackIds)),
+      ]);
+      trackIds.forEach((id, i) => {
+        const c = completes ? Number(completes[i] ?? 0) : 0;
+        const s = skips ? Number(skips[i] ?? 0) : 0;
+        map.set(id, {
+          completes: Number.isFinite(c) ? c : 0,
+          earlySkips: Number.isFinite(s) ? s : 0,
+        });
+      });
+    } catch {
+      // Redis fallback → neutral counts
+    }
+    return map;
+  }
+
+  private async computeAndCacheMedianPlayCount(): Promise<number> {
+    try {
+      const filter = { isDeleted: false, isPublic: true, status: "ready" as const };
+      const total = await Track.countDocuments(filter);
+      if (total <= 0) return 0;
+      const midDoc = await Track.find(filter)
+        .sort({ playCount: 1 })
+        .skip(Math.floor(total / 2))
+        .limit(1)
+        .select("playCount")
+        .lean();
+      const median = Number((midDoc[0] as { playCount?: number } | undefined)?.playCount ?? 0);
+      await withCacheTimeout(() =>
+        cacheRedis.set(MEDIAN_PLAYCOUNT_KEY, String(median), "EX", MEDIAN_PLAYCOUNT_TTL),
+      );
+      return median;
+    } catch {
+      return 0;
+    }
+  }
+
+  private async getCatalogMedianPlayCount(): Promise<number> {
+    try {
+      const cached = await withCacheTimeout(() => cacheRedis.get(MEDIAN_PLAYCOUNT_KEY));
+      if (cached !== null && cached !== undefined) {
+        const n = Number(cached);
+        if (Number.isFinite(n) && n >= 0) return n;
+      }
+    } catch {
+      // ignore
+    }
+    return this.computeAndCacheMedianPlayCount();
+  }
+
+  private async rebuildActivePlayed14d(): Promise<Set<string>> {
+    const since = new Date(Date.now() - DORMANT_GLOBAL_DAYS * MS_PER_DAY);
+    const ids = await PlayLog.distinct("trackId", { listenedAt: { $gte: since } });
+    const idStrings = ids
+      .map((id: any) => id?.toString?.() ?? "")
+      .filter((id: string) => Types.ObjectId.isValid(id));
+    await withCacheTimeout(async () => {
+      await cacheRedis.del(ACTIVE_PLAYED_14D_KEY);
+      if (idStrings.length > 0) {
+        await cacheRedis.sadd(ACTIVE_PLAYED_14D_KEY, ...idStrings);
+        await cacheRedis.expire(ACTIVE_PLAYED_14D_KEY, ACTIVE_PLAYED_14D_TTL);
+      }
+    }).catch(() => {});
+    return new Set(idStrings);
+  }
+
+  private async getActivePlayedTrackIds14d(): Promise<Set<string>> {
+    try {
+      const cached = await withCacheTimeout(() => cacheRedis.smembers(ACTIVE_PLAYED_14D_KEY));
+      if (Array.isArray(cached) && cached.length > 0) {
+        return new Set(cached);
+      }
+    } catch {
+      // ignore
+    }
+    try {
+      return await this.rebuildActivePlayed14d();
+    } catch {
+      return new Set<string>();
+    }
+  }
+
+  private async decayQualityHashes(): Promise<number> {
+    let touched = 0;
+    for (const hashKey of [QUALITY_COMPLETE_KEY, QUALITY_EARLY_SKIP_KEY]) {
+      try {
+        const all = await withCacheTimeout(() => cacheRedis.hgetall(hashKey));
+        if (!all) continue;
+        const entries = Object.entries(all);
+        if (entries.length === 0) continue;
+        await withCacheTimeout(async () => {
+          const pipe = cacheRedis.pipeline();
+          for (const [field, rawVal] of entries) {
+            const decayed = Math.floor(Number(rawVal) * 0.9);
+            if (!Number.isFinite(decayed) || decayed < 1) {
+              pipe.hdel(hashKey, field);
+            } else {
+              pipe.hset(hashKey, field, String(decayed));
+            }
+            touched += 1;
+          }
+          await pipe.exec();
+        });
+      } catch {
+        // non-fatal
+      }
+    }
+    return touched;
   }
 
   private async readSkipIds(userId: string): Promise<Set<string>> {
@@ -489,10 +1283,14 @@ class RecommendationService {
       return this.mixColdStart(userId, limit, excludeTrackId, blocked, taste);
     }
 
-    const ratios = mixRatios(taste?.mix);
-    const discoveryCount = Math.ceil(limit * ratios.discovery);
+    const ratios = mixFourTierRatios(taste?.mix);
+    const revivalCount = Math.max(1, Math.round(limit * ratios.revival));
+    const discoveryCount = Math.max(1, Math.round(limit * ratios.discovery));
     const familiarCount = Math.floor(limit * ratios.familiar);
-    const similarCount = Math.max(0, limit - familiarCount - discoveryCount);
+    const personalizedCount = Math.max(
+      0,
+      limit - familiarCount - revivalCount - discoveryCount,
+    );
 
     const familiar = await this.getFamiliarTracks(
       userId,
@@ -501,39 +1299,66 @@ class RecommendationService {
       tasteScores,
       blocked,
     );
-    const similarNeed = similarCount + (familiarCount - familiar.length);
-    const similar = await this.getPersonalizedTracks(
+    const personalizedNeed =
+      personalizedCount + Math.max(0, familiarCount - familiar.length);
+    const personalized = await this.getPersonalizedTracks(
       userId,
-      similarNeed,
+      personalizedNeed,
       excludeTrackId,
       tasteScores,
       blocked,
     );
 
-    const familiarIds = new Set(familiar.map((track) => track._id.toString()));
-    const similarFiltered = similar.filter(
-      (track) =>
-        !familiarIds.has(track._id.toString()) &&
-        !blocked?.has(track._id.toString()),
-    );
-    const existingIds = new Set<string>([
-      ...familiarIds,
-      ...similarFiltered.map((track) => track._id.toString()),
+    const usedIds = new Set<string>([
+      ...familiar.map((track) => track._id.toString()),
+      ...personalized.map((track) => track._id.toString()),
     ]);
-    if (excludeTrackId) existingIds.add(excludeTrackId);
-    blocked?.forEach((id) => existingIds.add(id));
+    if (excludeTrackId) usedIds.add(excludeTrackId);
+    blocked?.forEach((id) => usedIds.add(id));
+
+    const revival = await this.getRevivalTracks({
+      userId,
+      limit: revivalCount,
+      excludeIds: usedIds,
+      tasteProfile: tasteScores,
+      tasteConstraint: taste,
+    });
+    revival.forEach((track) => usedIds.add(track._id.toString()));
 
     const discovery = tagTracks(
-      await this.getDiscoveryTracks(discoveryCount, existingIds),
+      await this.getDiscoveryTracks(discoveryCount, usedIds),
       "new_release",
       "Bài mới dành cho bạn",
     );
 
-    let mixed = this.arrangeForMe(
-      familiar,
-      similarFiltered.slice(0, similarNeed),
-      discovery,
-    ).slice(0, limit);
+    let mixed = arrangeFourTierFeed(
+      {
+        familiar,
+        personalized: personalized.filter(
+          (track) => !blocked?.has(track._id.toString()),
+        ),
+        revival,
+        discovery,
+      },
+      limit,
+    );
+
+    if (mixed.length < limit) {
+      const have = new Set(mixed.map((track) => track._id.toString()));
+      if (excludeTrackId) have.add(excludeTrackId);
+      blocked?.forEach((id) => have.add(id));
+      const extraRevival = await this.getRevivalTracks({
+        userId,
+        limit: limit - mixed.length,
+        excludeIds: have,
+        tasteProfile: tasteScores,
+        tasteConstraint: taste,
+      });
+      mixed = capArtistAndAlbumSpread(
+        deduplicateTracks([...mixed, ...extraRevival]),
+        limit,
+      );
+    }
 
     if (mixed.length < limit) {
       const have = new Set(mixed.map((track) => track._id.toString()));
@@ -546,10 +1371,17 @@ class RecommendationService {
         (track) =>
           !have.has(track._id.toString()) && !blocked?.has(track._id.toString()),
       );
-      mixed = this.capArtistSpread([...mixed, ...extra]).slice(0, limit);
+      mixed = capArtistAndAlbumSpread(
+        deduplicateTracks([...mixed, ...extra]),
+        limit,
+      );
     }
 
-    return mixed.filter((track) => this.matchesTaste(track, taste)).slice(0, limit);
+    const result = mixed
+      .filter((track) => this.matchesTaste(track, taste))
+      .slice(0, limit);
+    this.recordCatalogExposures(result.map((track) => track._id.toString()));
+    return result;
   }
 
   private async mixColdStart(
@@ -559,28 +1391,74 @@ class RecommendationService {
     blocked?: Set<string>,
     taste?: ForMeTaste,
   ): Promise<TrackDoc[]> {
-    const ratios = mixRatios(taste?.mix);
-    const discoveryCount = Math.ceil(limit * ratios.discovery);
+    const ratios = mixFourTierRatios(taste?.mix);
+    const revivalCount = Math.max(1, Math.round(limit * ratios.revival));
+    const discoveryCount = Math.max(1, Math.round(limit * (ratios.discovery + 0.08)));
+    const trendingCount = Math.max(1, limit - revivalCount - discoveryCount);
+
     const trending = tagTracks(
-      await this.getTrendingTracks(limit, userId ?? undefined),
+      await this.getTrendingTracks(Math.max(trendingCount, limit), userId ?? undefined),
       "trending",
       "Đang được nghe nhiều",
-    ).filter(
-      (track) => !blocked?.has(track._id.toString()) && this.matchesTaste(track, taste),
-    );
-    const existingIds = new Set(trending.map((track) => track._id.toString()));
-    if (excludeTrackId) existingIds.add(excludeTrackId);
-    blocked?.forEach((id) => existingIds.add(id));
+    )
+      .filter(
+        (track) =>
+          track._id.toString() !== excludeTrackId &&
+          !blocked?.has(track._id.toString()) &&
+          this.matchesTaste(track, taste),
+      )
+      .slice(0, trendingCount);
+
+    const usedIds = new Set(trending.map((track) => track._id.toString()));
+    if (excludeTrackId) usedIds.add(excludeTrackId);
+    blocked?.forEach((id) => usedIds.add(id));
+
+    const revival = await this.getRevivalTracks({
+      userId,
+      limit: revivalCount,
+      excludeIds: usedIds,
+      tasteConstraint: taste,
+    });
+    revival.forEach((track) => usedIds.add(track._id.toString()));
+
     const discovery = tagTracks(
-      await this.getDiscoveryTracks(discoveryCount, existingIds),
+      await this.getDiscoveryTracks(discoveryCount, usedIds),
       "new_release",
       "Bài mới dành cho bạn",
+    ).filter((track) => this.matchesTaste(track, taste));
+
+    let arranged = arrangeFourTierFeed(
+      {
+        familiar: [],
+        personalized: trending,
+        revival,
+        discovery,
+      },
+      limit,
     );
-    const matchedDiscovery = discovery.filter((track) => this.matchesTaste(track, taste));
-    const mainCount = Math.max(0, limit - matchedDiscovery.length);
-    return this.arrangeForMe(trending.slice(0, mainCount), [], matchedDiscovery)
+
+    if (arranged.length < limit) {
+      const fillExclude = new Set<string>([
+        ...usedIds,
+        ...arranged.map((t) => t._id.toString()),
+      ]);
+      const extra = await this.getRevivalTracks({
+        userId,
+        limit: limit - arranged.length,
+        excludeIds: fillExclude,
+        tasteConstraint: taste,
+      });
+      arranged = capArtistAndAlbumSpread(
+        deduplicateTracks([...arranged, ...extra]),
+        limit,
+      );
+    }
+
+    const result = arranged
       .filter((track) => this.matchesTaste(track, taste))
       .slice(0, limit);
+    this.recordCatalogExposures(result.map((track) => track._id.toString()));
+    return result;
   }
 
   private async findByTaste(
@@ -660,40 +1538,11 @@ class RecommendationService {
   }
 
   // ────────────────────────────────────────────────────────────────────────────
-  // TIER 1 – PERSONALIZED
+  // TIER 1 & 2 – TASTE WEIGHTS, MULTI-BUCKET PERSONALIZED, & REVIVAL ENGINE
   // ────────────────────────────────────────────────────────────────────────────
 
-  /**
-   * Collaborative + Content-based Filtering sử dụng MongoDB Aggregation.
-   *
-   * Pipeline:
-   *   Step A → Tính "User Preference Profile" từ PlayLog + Like.
-   *            Mỗi trackId có score = (playCount × 1) + (likeCount × LIKE_WEIGHT).
-   *   Step B → Lookup Track để lấy genres & artists.
-   *   Step C → Tổng hợp top genres & top artists.
-   *   Step D → Tìm candidate tracks cùng genre/artist.
-   *   Step E → Loại bỏ đã nghe / đã like / đã xóa.
-   *   Step F → Score & Sort candidates, lấy top-N.
-   */
-  private async getPersonalizedTracks(
-    userId: string,
-    limit: number,
-    excludeTrackId?: string,
-    taste?: TasteScores,
-    blocked?: Set<string>,
-  ): Promise<TrackDoc[]> {
-    if (limit <= 0) return [];
-    const { scoreMap } = taste ?? (await this.loadTasteScores(userId));
-
-    if (scoreMap.size === 0) {
-      return tagTracks(
-        await this.getTrendingTracks(limit, userId),
-        "trending",
-        "Đang được nghe nhiều",
-      ).filter((track) => !blocked?.has(track._id.toString()));
-    }
-
-    // ── Step B: Lookup genres & artists từ các track đã tương tác ────────────
+  private async buildUserTasteWeights(taste: TasteScores) {
+    const { scoreMap } = taste;
     const interactedIds = [...scoreMap.keys()]
       .filter((id) => Types.ObjectId.isValid(id))
       .map((id) => new Types.ObjectId(id));
@@ -702,15 +1551,18 @@ class RecommendationService {
       _id: Types.ObjectId;
       genres: Types.ObjectId[];
       artist: Types.ObjectId;
+      featuringArtists?: Types.ObjectId[];
       aiMetadata?: any;
-    }> = await Track.find({ _id: { $in: interactedIds }, isDeleted: false })
-      .select("genres artist aiMetadata")
-      .lean();
+    }> = interactedIds.length
+      ? await Track.find({ _id: { $in: interactedIds }, isDeleted: false })
+          .select("genres artist featuringArtists aiMetadata")
+          .lean()
+      : [];
 
-    // ── Step C: Tổng hợp top genres & top artists & top moods ──────────────
     const genreWeight = new Map<string, number>();
     const artistWeight = new Map<string, number>();
     const moodWeight = new Map<string, number>();
+    const languageWeight = new Map<string, number>();
     let totalEnergy = 0;
     let energyWeightSum = 0;
 
@@ -722,11 +1574,23 @@ class RecommendationService {
         genreWeight.set(gid, (genreWeight.get(gid) ?? 0) + weight);
       }
 
-      const aid = track.artist.toString();
-      artistWeight.set(aid, (artistWeight.get(aid) ?? 0) + weight);
+      if (track.artist) {
+        const aid = track.artist.toString();
+        artistWeight.set(aid, (artistWeight.get(aid) ?? 0) + weight);
+      }
+
+      for (const feat of track.featuringArtists ?? []) {
+        const fid = feat.toString();
+        artistWeight.set(fid, (artistWeight.get(fid) ?? 0) + weight * 0.5);
+      }
 
       for (const mood of track.aiMetadata?.moods ?? []) {
         moodWeight.set(mood, (moodWeight.get(mood) ?? 0) + weight);
+      }
+
+      if (typeof track.aiMetadata?.language === "string" && track.aiMetadata.language) {
+        const lang = track.aiMetadata.language;
+        languageWeight.set(lang, (languageWeight.get(lang) ?? 0) + weight);
       }
 
       if (typeof track.aiMetadata?.energy === "number") {
@@ -736,22 +1600,101 @@ class RecommendationService {
     }
 
     const avgEnergy = energyWeightSum > 0 ? totalEnergy / energyWeightSum : 0.5;
+    return {
+      interactedIds,
+      genreWeight,
+      artistWeight,
+      moodWeight,
+      languageWeight,
+      genreWeightTotal: [...genreWeight.values()].reduce((a, b) => a + b, 0),
+      artistWeightTotal: [...artistWeight.values()].reduce((a, b) => a + b, 0),
+      moodWeightTotal: [...moodWeight.values()].reduce((a, b) => a + b, 0),
+      avgEnergy,
+      hasEnergy: energyWeightSum > 0,
+    };
+  }
 
-    // Lấy top 5 genres, top 3 artists, top 5 moods
-    const topGenreIds = this.topEntries(genreWeight, 5).map(
+  private scoreTrackTaste(
+    track: TrackDoc,
+    weights: Awaited<ReturnType<RecommendationService["buildUserTasteWeights"]>>,
+  ): number {
+    let relevance = 0;
+
+    for (const g of track.genres ?? []) {
+      const gid = typeof g === "object" ? (g._id?.toString() ?? "") : g.toString();
+      const w = weights.genreWeight.get(gid) ?? 0;
+      relevance += weights.genreWeightTotal > 0 ? (w / weights.genreWeightTotal) * 0.55 : 0;
+    }
+
+    const artistW = weights.artistWeight.get(artistKeyOf(track)) ?? 0;
+    relevance +=
+      weights.artistWeightTotal > 0 ? (artistW / weights.artistWeightTotal) * 0.35 : 0;
+
+    for (const mood of track.aiMetadata?.moods ?? []) {
+      const w = weights.moodWeight.get(mood) ?? 0;
+      relevance += weights.moodWeightTotal > 0 ? (w / weights.moodWeightTotal) * 0.3 : 0;
+    }
+
+    if (typeof track.aiMetadata?.energy === "number" && weights.hasEnergy) {
+      relevance += (1 - Math.abs(track.aiMetadata.energy - weights.avgEnergy)) * 0.15;
+    }
+
+    return Math.min(1, Math.max(0, relevance));
+  }
+
+  private computeContextBonus(track: TrackDoc): number {
+    const currentHour = new Date().getHours();
+    const contexts: string[] = track.aiMetadata?.contexts ?? [];
+    if (!contexts.length) return 0.3;
+    if (currentHour >= 22 || currentHour < 5) {
+      return contexts.includes("sleep") || contexts.includes("chill") ? 1.0 : 0.2;
+    }
+    if (currentHour >= 5 && currentHour < 10) {
+      return contexts.includes("morning") || contexts.includes("energetic") ? 1.0 : 0.25;
+    }
+    if (currentHour >= 10 && currentHour < 18) {
+      return contexts.includes("study") || contexts.includes("focus") || contexts.includes("commute")
+        ? 0.9
+        : 0.3;
+    }
+    return contexts.includes("chill") || contexts.includes("date") || contexts.includes("driving")
+      ? 0.9
+      : 0.3;
+  }
+
+  /**
+   * Multi-bucket personalized retrieval (Head 55% + Long-tail 45%)
+   * để bài cũ ít lượt nghe không bị rớt ngay từ bước query MongoDB.
+   */
+  private async getPersonalizedTracks(
+    userId: string,
+    limit: number,
+    excludeTrackId?: string,
+    taste?: TasteScores,
+    blocked?: Set<string>,
+  ): Promise<TrackDoc[]> {
+    if (limit <= 0) return [];
+    const profile = taste ?? (await this.loadTasteScores(userId));
+
+    if (profile.scoreMap.size === 0) {
+      return tagTracks(
+        await this.getTrendingTracks(limit, userId),
+        "trending",
+        "Đang được nghe nhiều",
+      ).filter((track) => !blocked?.has(track._id.toString()));
+    }
+
+    const weights = await this.buildUserTasteWeights(profile);
+    const topGenreIds = this.topEntries(weights.genreWeight, 5).map(
       (id) => new Types.ObjectId(id),
     );
-    const topArtistIds = this.topEntries(artistWeight, 3).map(
+    const topArtistIds = this.topEntries(weights.artistWeight, 4).map(
       (id) => new Types.ObjectId(id),
     );
-    const topMoods = this.topEntries(moodWeight, 5);
+    const topMoods = this.topEntries(weights.moodWeight, 5);
+    const topLanguages = this.topEntries(weights.languageWeight, 2);
 
-    // ── Step D: Tìm candidates ────────────────────────────────────────────────
-    // Loại bỏ:
-    //   - Bài đã tương tác (đã nghe / đã like)
-    //   - Bài đang bị xóa hoặc chưa ready
-    //   - excludeTrackId (nếu có)
-    const excludeIds: Types.ObjectId[] = [...interactedIds];
+    const excludeIds: Types.ObjectId[] = [...weights.interactedIds];
     if (excludeTrackId && Types.ObjectId.isValid(excludeTrackId)) {
       excludeIds.push(new Types.ObjectId(excludeTrackId));
     }
@@ -767,145 +1710,355 @@ class RecommendationService {
       return [];
     }
 
-    // Lấy nhiều hơn limit để còn chỗ cho Discovery Mix
-    const fetchLimit = Math.min(Math.max(limit, 1) * 4, 200);
+    const fetchTotal = Math.min(Math.max(limit, 1) * 5, 180);
+    const headLimit = Math.ceil(fetchTotal * 0.55);
+    const longTailLimit = Math.max(10, fetchTotal - headLimit);
+    const medianPlayCount = await this.getCatalogMedianPlayCount();
+    const longTailCap = Math.max(medianPlayCount, 10);
 
-    const candidates = castLean(
-      await Track.find({
+    const matchClauses: Record<string, unknown>[] = [];
+    if (topGenreIds.length) matchClauses.push({ genres: { $in: topGenreIds } });
+    if (topArtistIds.length) matchClauses.push({ artist: { $in: topArtistIds } });
+    if (topMoods.length) matchClauses.push({ "aiMetadata.moods": { $in: topMoods } });
+
+    const longTailClauses: Record<string, unknown>[] = [];
+    if (topGenreIds.length) longTailClauses.push({ genres: { $in: topGenreIds } });
+    if (topMoods.length) longTailClauses.push({ "aiMetadata.moods": { $in: topMoods } });
+    if (topLanguages.length) longTailClauses.push({ "aiMetadata.language": { $in: topLanguages } });
+
+    const coListenMap = await this.readCoListenScores(
+      [...profile.scoreMap.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10)
+        .map(([id]) => id),
+    );
+    const coListenIds = [...coListenMap.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([id]) => id)
+      .filter((id) => !blocked?.has(id) && id !== excludeTrackId && Types.ObjectId.isValid(id))
+      .slice(0, Math.max(limit * 2, 20))
+      .map((id) => new Types.ObjectId(id));
+
+    const [headTracks, longTailTracks, coListenTracks, activePlayed14d] = await Promise.all([
+      Track.find({
         isDeleted: false,
         isPublic: true,
         status: "ready",
         _id: { $nin: excludeIds },
-        $or: [
-          { genres: { $in: topGenreIds } },
-          { artist: { $in: topArtistIds } },
-          { "aiMetadata.moods": { $in: topMoods } },
-        ],
+        $or: matchClauses,
       })
         .select(RECOMMEND_SELECT)
         .populate(TRACK_POPULATE as any)
         .sort({ playCount: -1, releaseDate: -1 })
-        .limit(fetchLimit)
+        .limit(headLimit)
         .lean(),
-    );
+      Track.find({
+        isDeleted: false,
+        isPublic: true,
+        status: "ready",
+        _id: { $nin: excludeIds },
+        playCount: { $lte: longTailCap },
+        ...(longTailClauses.length ? { $or: longTailClauses } : {}),
+      })
+        .select(RECOMMEND_SELECT)
+        .populate(TRACK_POPULATE as any)
+        .sort({ playCount: 1, releaseDate: 1 })
+        .limit(longTailLimit)
+        .lean(),
+      coListenIds.length > 0
+        ? Track.find({
+            isDeleted: false,
+            isPublic: true,
+            status: "ready",
+            _id: { $in: coListenIds, $nin: excludeIds },
+          })
+            .select(RECOMMEND_SELECT)
+            .populate(TRACK_POPULATE as any)
+            .lean()
+        : Promise.resolve([]),
+      this.getActivePlayedTrackIds14d(),
+    ]);
 
-    // ── Step E: Re-score candidates theo mức độ overlap genre/artist/mood ─────────
-    const genreWeightTotal = [...genreWeight.values()].reduce(
-      (a, b) => a + b,
-      0,
+    const candidates = deduplicateTracks(
+      castLean([...headTracks, ...longTailTracks, ...coListenTracks]),
     );
-    const artistWeightTotal = [...artistWeight.values()].reduce(
-      (a, b) => a + b,
-      0,
-    );
-    const moodWeightTotal = [...moodWeight.values()].reduce(
-      (a, b) => a + b,
-      0,
-    );
+    const candidateIds = candidates.map((t) => t._id.toString());
+    const [exposureMap, qualityMap] = await Promise.all([
+      this.readExposureMap(candidateIds),
+      this.readQualityMap(candidateIds),
+    ]);
 
     const scored = candidates.map((track) => {
-      let relevance = 0;
-
-      // Genre overlap score (normalized)
-      for (const g of track.genres ?? []) {
-        const gid =
-          typeof g === "object" ? (g._id?.toString() ?? "") : g.toString();
-        const w = genreWeight.get(gid) ?? 0;
-        relevance += genreWeightTotal > 0 ? w / genreWeightTotal : 0;
-      }
-
-      // Artist match bonus
-      const aid =
-        track.artist && typeof track.artist === "object"
-          ? (track.artist._id?.toString() ?? "")
-          : (track.artist?.toString() ?? "");
-      const artistW = artistWeight.get(aid) ?? 0;
-      relevance +=
-        artistWeightTotal > 0 ? (artistW / artistWeightTotal) * 0.5 : 0;
-
-      // Mood match bonus
-      for (const mood of track.aiMetadata?.moods ?? []) {
-        const w = moodWeight.get(mood) ?? 0;
-        relevance += moodWeightTotal > 0 ? (w / moodWeightTotal) * 0.4 : 0;
-      }
-
-      // Energy similarity bonus
-      if (typeof track.aiMetadata?.energy === 'number' && energyWeightSum > 0) {
-        const energyDiff = Math.abs(track.aiMetadata.energy - avgEnergy);
-        relevance += (1 - energyDiff) * 0.2; // Bonus up to 0.2 for close energy
-      }
-
-      // Context time-aware bonus
-      const currentHour = new Date().getHours();
-      if (track.aiMetadata?.contexts?.length) {
-        if (currentHour >= 22 || currentHour < 5) {
-          if (track.aiMetadata.contexts.includes('sleep') || track.aiMetadata.contexts.includes('chill')) {
-            relevance += 0.15;
-          }
-        } else if (currentHour >= 5 && currentHour < 9) {
-          if (track.aiMetadata.contexts.includes('morning') || track.aiMetadata.contexts.includes('energetic')) {
-            relevance += 0.15;
-          }
-        }
-      }
-
-      // Popularity boost (log scale để tránh bias quá lớn)
-      const popularityBonus = Math.log1p(track.playCount ?? 0) * 0.01;
-      const explanation = this.explainCandidate(
-        track,
-        genreWeight,
-        artistWeight,
-        moodWeight,
+      const tid = track._id.toString();
+      const coBoost = coListenMap.get(tid) ?? 0;
+      const tasteScore = Math.min(
+        1,
+        this.scoreTrackTaste(track, weights) + coBoost * 0.35,
       );
+      const qCounts = qualityMap.get(tid) ?? { completes: 0, earlySkips: 0 };
+      const qualityScore = computeQualityScore({
+        completes: qCounts.completes,
+        earlySkips: qCounts.earlySkips,
+        likeCount: track.likeCount ?? 0,
+        playCount: track.playCount ?? 0,
+      });
+      const revivalScore = computeRevivalScore({
+        playCount: track.playCount ?? 0,
+        medianPlayCount,
+        exposure7d: exposureMap.get(tid) ?? 0,
+        isDormantGlobally: !activePlayed14d.has(tid),
+        ageDays: trackAgeDays(track),
+        qualityScore,
+      });
+      const contextScore = this.computeContextBonus(track);
+      const totalScore = computeHybridScore({
+        taste: tasteScore,
+        quality: qualityScore,
+        revival: revivalScore,
+        context: contextScore,
+        fatigue: 0,
+      });
+
+      const explanation =
+        coBoost >= 0.25 &&
+        (weights.artistWeight.get(artistKeyOf(track)) ?? 0) === 0
+          ? {
+              reasonCode: "co_listen" as RecommendReasonCode,
+              reason: "Người cùng gu hay nghe",
+            }
+          : this.explainCandidate(
+              track,
+              weights.genreWeight,
+              weights.artistWeight,
+              weights.moodWeight,
+            );
 
       return {
         ...track,
-        score: relevance + popularityBonus,
+        score: totalScore,
         reason: explanation.reason,
         reasonCode: explanation.reasonCode,
       };
     });
 
     scored.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-
-    // Dedup & slice
     return deduplicateTracks(scored).slice(0, limit);
+  }
+
+  /**
+   * Tier 3 — Kho cũ / Ngọc ẩn (Anti-Starvation Revival):
+   * Gom 3 xô song song:
+   *   1. Taste-aligned underdogs (playCount <= median, sort tăng dần)
+   *   2. Starved tracks (exposure 7 ngày thấp nhất từ Redis ZSET)
+   *   3. Dormant tracks (không có lượt nghe toàn hệ thống trong 14 ngày qua)
+   */
+  private async getRevivalTracks(input: {
+    userId: string | null;
+    limit: number;
+    excludeIds: Set<string>;
+    tasteProfile?: TasteScores;
+    tasteConstraint?: ForMeTaste;
+  }): Promise<TrackDoc[]> {
+    const { limit, excludeIds, tasteProfile, tasteConstraint } = input;
+    if (limit <= 0) return [];
+
+    const medianPlayCount = await this.getCatalogMedianPlayCount();
+    const longTailCap = Math.max(medianPlayCount, 10);
+    const excludeObjIds = [...excludeIds]
+      .filter((id) => Types.ObjectId.isValid(id))
+      .slice(0, 250)
+      .map((id) => new Types.ObjectId(id));
+
+    const weights =
+      tasteProfile && tasteProfile.scoreMap.size > 0
+        ? await this.buildUserTasteWeights(tasteProfile)
+        : null;
+
+    const constraintClauses: Record<string, unknown>[] = [];
+    if (tasteConstraint?.genreIds?.length) {
+      const gIds = objectIds(tasteConstraint.genreIds);
+      if (gIds.length) constraintClauses.push({ genres: { $in: gIds } });
+    }
+    if (tasteConstraint?.mood === "focus") {
+      constraintClauses.push({
+        $or: [
+          { "aiMetadata.contexts": { $in: ["study", "meditation"] } },
+          { "aiMetadata.moods": { $in: ["chill", "peaceful"] } },
+        ],
+      });
+    } else if (tasteConstraint?.mood === "sad") {
+      constraintClauses.push({
+        "aiMetadata.moods": { $in: ["sad", "melancholic"] },
+      });
+    } else if (tasteConstraint?.mood === "energy") {
+      constraintClauses.push({
+        $or: [
+          { "aiMetadata.moods": { $in: ["energetic", "uplifting"] } },
+          { "aiMetadata.contexts": "gym" },
+        ],
+      });
+    }
+
+    const tasteMatchClauses: Record<string, unknown>[] = [];
+    if (weights) {
+      const topG = this.topEntries(weights.genreWeight, 5).map(
+        (id) => new Types.ObjectId(id),
+      );
+      const topM = this.topEntries(weights.moodWeight, 5);
+      if (topG.length) tasteMatchClauses.push({ genres: { $in: topG } });
+      if (topM.length) tasteMatchClauses.push({ "aiMetadata.moods": { $in: topM } });
+    }
+
+    const [starvedIds, activePlayed14d] = await Promise.all([
+      this.readLowestExposureIds(Math.max(limit * 4, 40)),
+      this.getActivePlayedTrackIds14d(),
+    ]);
+
+    const starvedObjIds = starvedIds
+      .filter((id) => !excludeIds.has(id) && Types.ObjectId.isValid(id))
+      .slice(0, Math.max(limit * 3, 30))
+      .map((id) => new Types.ObjectId(id));
+
+    const dormantNotIn: Types.ObjectId[] = [...excludeObjIds];
+    if (activePlayed14d.size <= 2000) {
+      for (const id of activePlayed14d) {
+        if (Types.ObjectId.isValid(id)) dormantNotIn.push(new Types.ObjectId(id));
+      }
+    }
+
+    const basePublicFilter: Record<string, unknown> = {
+      isDeleted: false,
+      isPublic: true,
+      status: "ready",
+      ...(constraintClauses.length ? { $and: constraintClauses } : {}),
+    };
+
+    const [underdogs, starvedTracks, dormantTracks] = await Promise.all([
+      Track.find({
+        ...basePublicFilter,
+        _id: { $nin: excludeObjIds },
+        playCount: { $lte: longTailCap },
+        ...(tasteMatchClauses.length ? { $or: tasteMatchClauses } : {}),
+      })
+        .select(RECOMMEND_SELECT)
+        .populate(TRACK_POPULATE as any)
+        .sort({ playCount: 1, releaseDate: 1 })
+        .limit(Math.max(limit * 3, 24))
+        .lean(),
+      starvedObjIds.length > 0
+        ? Track.find({
+            ...basePublicFilter,
+            _id: { $in: starvedObjIds },
+          })
+            .select(RECOMMEND_SELECT)
+            .populate(TRACK_POPULATE as any)
+            .limit(Math.max(limit * 3, 24))
+            .lean()
+        : Promise.resolve([]),
+      Track.find({
+        ...basePublicFilter,
+        _id: { $nin: dormantNotIn },
+      })
+        .select(RECOMMEND_SELECT)
+        .populate(TRACK_POPULATE as any)
+        .sort({ playCount: 1, releaseDate: 1 })
+        .limit(Math.max(limit * 3, 24))
+        .lean(),
+    ]);
+
+    const candidates = deduplicateTracks(
+      castLean([...underdogs, ...starvedTracks, ...dormantTracks]),
+    ).filter((t) => !excludeIds.has(t._id.toString()));
+
+    if (candidates.length === 0) return [];
+
+    const candidateIds = candidates.map((t) => t._id.toString());
+    const [exposureMap, qualityMap] = await Promise.all([
+      this.readExposureMap(candidateIds),
+      this.readQualityMap(candidateIds),
+    ]);
+
+    const scored = candidates.map((track) => {
+      const tid = track._id.toString();
+      const tasteScore = weights ? this.scoreTrackTaste(track, weights) : 0;
+      const qCounts = qualityMap.get(tid) ?? { completes: 0, earlySkips: 0 };
+      const qualityScore = computeQualityScore({
+        completes: qCounts.completes,
+        earlySkips: qCounts.earlySkips,
+        likeCount: track.likeCount ?? 0,
+        playCount: track.playCount ?? 0,
+      });
+      const revivalScore = computeRevivalScore({
+        playCount: track.playCount ?? 0,
+        medianPlayCount,
+        exposure7d: exposureMap.get(tid) ?? 0,
+        isDormantGlobally: !activePlayed14d.has(tid),
+        ageDays: trackAgeDays(track),
+        qualityScore,
+      });
+      const score = computeRevivalPriorityScore({
+        taste: tasteScore,
+        quality: qualityScore,
+        revival: revivalScore,
+        fatigue: 0,
+      });
+
+      const isPersonalGem = tasteScore >= 0.25;
+      return {
+        ...track,
+        score,
+        reasonCode: (isPersonalGem
+          ? "hidden_gem"
+          : "catalog_revival") as RecommendReasonCode,
+        reason: isPersonalGem
+          ? "Ít người biết · Hợp gu bạn"
+          : "Khám phá từ kho nhạc TVP",
+      };
+    });
+
+    scored.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+    return capArtistAndAlbumSpread(deduplicateTracks(scored), limit);
   }
 
   private async loadTasteScores(userId: string): Promise<TasteScores> {
     const userObjId = new Types.ObjectId(userId);
-    const playLogScores: Array<{ trackId: Types.ObjectId; score: number }> =
-      await PlayLog.aggregate([
-        { $match: { userId: userObjId } },
-        {
-          $addFields: {
-            daysAgo: {
-              $divide: [
-                { $subtract: [new Date(), "$listenedAt"] },
-                1000 * 60 * 60 * 24,
-              ],
-            },
+    const playLogScores: Array<{
+      trackId: Types.ObjectId;
+      score: number;
+      lastListenedAt?: Date;
+    }> = await PlayLog.aggregate([
+      { $match: { userId: userObjId } },
+      {
+        $addFields: {
+          daysAgo: {
+            $divide: [
+              { $subtract: [new Date(), "$listenedAt"] },
+              MS_PER_DAY,
+            ],
           },
         },
-        {
-          $addFields: {
-            decayWeight: { $exp: { $multiply: [-0.1, "$daysAgo"] } },
-          },
+      },
+      {
+        $addFields: {
+          decayWeight: { $exp: { $multiply: [-0.1, "$daysAgo"] } },
         },
-        {
-          $group: {
-            _id: "$trackId",
-            score: { $sum: "$decayWeight" },
-          },
+      },
+      {
+        $group: {
+          _id: "$trackId",
+          score: { $sum: "$decayWeight" },
+          lastListenedAt: { $max: "$listenedAt" },
         },
-        {
-          $project: {
-            trackId: "$_id",
-            score: 1,
-            _id: 0,
-          },
+      },
+      {
+        $project: {
+          trackId: "$_id",
+          score: 1,
+          lastListenedAt: 1,
+          _id: 0,
         },
-      ]);
+      },
+    ]);
 
     const likedTracks: Array<{ targetId: Types.ObjectId }> = await Like.find({
       userId: userObjId,
@@ -915,8 +2068,11 @@ class RecommendationService {
       .lean();
 
     const scoreMap = new Map<string, number>();
-    for (const { trackId, score } of playLogScores) {
-      scoreMap.set(trackId.toString(), score);
+    const lastListenedAtMap = new Map<string, Date>();
+    for (const { trackId, score, lastListenedAt } of playLogScores) {
+      const id = trackId.toString();
+      scoreMap.set(id, score);
+      if (lastListenedAt) lastListenedAtMap.set(id, new Date(lastListenedAt));
     }
     const likedIds = new Set<string>();
     for (const { targetId } of likedTracks) {
@@ -924,7 +2080,7 @@ class RecommendationService {
       likedIds.add(id);
       scoreMap.set(id, (scoreMap.get(id) ?? 0) + LIKE_WEIGHT);
     }
-    return { scoreMap, likedIds };
+    return { scoreMap, likedIds, lastListenedAtMap };
   }
 
   private async getFamiliarTracks(
@@ -935,10 +2091,14 @@ class RecommendationService {
     blocked?: Set<string>,
   ): Promise<TrackDoc[]> {
     if (limit <= 0) return [];
-    const { scoreMap, likedIds } = taste ?? (await this.loadTasteScores(userId));
+    const { scoreMap, likedIds, lastListenedAtMap } =
+      taste ?? (await this.loadTasteScores(userId));
     if (scoreMap.size === 0) return [];
 
-    const rankedIds = [...scoreMap.entries()]
+    const nowMs = Date.now();
+    const rediscoverCutoffMs = REDISCOVER_MIN_DAYS * MS_PER_DAY;
+
+    const allEligibleIds = [...scoreMap.entries()]
       .sort((a, b) => b[1] - a[1])
       .map(([id]) => id)
       .filter(
@@ -946,14 +2106,33 @@ class RecommendationService {
           id !== excludeTrackId &&
           !blocked?.has(id) &&
           Types.ObjectId.isValid(id),
-      )
-      .slice(0, Math.max(limit * 4, limit));
+      );
 
-    if (rankedIds.length === 0) return [];
+    // Tách thành nhóm Rediscover (đã thích / quen nhưng >=14 ngày chưa nghe lại) và Recent
+    const rediscoverIds = allEligibleIds.filter((id) => {
+      const last = lastListenedAtMap.get(id);
+      if (!last) return likedIds.has(id); // từng thích nhưng đã rời khỏi cửa sổ 30 ngày
+      return nowMs - last.getTime() >= rediscoverCutoffMs;
+    });
+    const rediscoverSet = new Set(rediscoverIds);
+    const recentIds = allEligibleIds.filter((id) => !rediscoverSet.has(id));
+
+    const rediscoverTarget = Math.min(
+      rediscoverIds.length,
+      Math.max(0, Math.round(limit * 0.35)),
+    );
+    const recentTarget = Math.max(0, limit - rediscoverTarget);
+
+    const selectedIds = [
+      ...recentIds.slice(0, Math.max(recentTarget * 2, recentTarget)),
+      ...rediscoverIds.slice(0, Math.max(rediscoverTarget * 2, rediscoverTarget)),
+    ].slice(0, Math.max(limit * 4, limit));
+
+    if (selectedIds.length === 0) return [];
 
     const tracks = castLean(
       await Track.find({
-        _id: { $in: rankedIds.map((id) => new Types.ObjectId(id)) },
+        _id: { $in: selectedIds.map((id) => new Types.ObjectId(id)) },
         isDeleted: false,
         isPublic: true,
         status: "ready",
@@ -963,21 +2142,30 @@ class RecommendationService {
         .lean(),
     );
 
-    const order = new Map(rankedIds.map((id, index) => [id, index]));
-    tracks.sort(
-      (a, b) =>
-        (order.get(a._id.toString()) ?? 999) -
-        (order.get(b._id.toString()) ?? 999),
-    );
-
-    return tracks.slice(0, limit).map((track) => {
-      const liked = likedIds.has(track._id.toString());
-      return {
+    const trackMap = new Map(tracks.map((t) => [t._id.toString(), t]));
+    const recentPicked = recentIds
+      .map((id) => trackMap.get(id))
+      .filter((t): t is TrackDoc => Boolean(t))
+      .slice(0, recentTarget)
+      .map((track) => ({
         ...track,
         reasonCode: "familiar" as const,
-        reason: liked ? "Vì bạn đã thích" : "Vì bạn nghe gần đây",
-      };
-    });
+        reason: likedIds.has(track._id.toString())
+          ? "Vì bạn đã thích"
+          : "Vì bạn nghe gần đây",
+      }));
+
+    const rediscoverPicked = rediscoverIds
+      .map((id) => trackMap.get(id))
+      .filter((t): t is TrackDoc => Boolean(t))
+      .slice(0, Math.max(0, limit - recentPicked.length))
+      .map((track) => ({
+        ...track,
+        reasonCode: "rediscover" as const,
+        reason: "Nghe lại bài cũ bạn từng thích",
+      }));
+
+    return [...recentPicked, ...rediscoverPicked].slice(0, limit);
   }
 
   private explainCandidate(
@@ -1811,7 +2999,7 @@ class RecommendationService {
     })
       .sort({ playCount: -1 })
       .limit(limit)
-      .populate("user", "username displayName avatar")
+      .populate("user", "fullName username avatar")
       .lean();
 
     const ttl = CACHE_TTL_BASE + Math.floor(Math.random() * CACHE_TTL_JITTER);
@@ -1858,7 +3046,7 @@ class RecommendationService {
     })
       .sort({ playCount: -1 })
       .limit(limit)
-      .populate("user", "username displayName avatar")
+      .populate("user", "fullName username avatar")
       .lean();
 
     const ttl = 3600;

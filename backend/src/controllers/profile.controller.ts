@@ -99,6 +99,7 @@ export const updateProfile = catchAsync(async (req: Request, res: Response) => {
   const updatedUser = await profileService.updateUserProfile(
     user._id.toString(),
     req.body,
+    req.file,
   );
 
   res.status(httpStatus.OK).json({

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { motion, AnimatePresence, Variants } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   ListMusic,
   Globe,
@@ -15,7 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
-import { SP, SheetBackdrop, HandleBar } from "../sheetPrimitives";
+import { SP, SheetBackdrop, SheetWrapper, HandleBar } from "../sheetPrimitives";
 import { toast } from "sonner";
 import {
   IPlaylist,
@@ -23,11 +23,7 @@ import {
   usePlaylistMutations,
 } from "@/features/playlist";
 import { ITrack } from "@/features/track";
-const SHEET_VARIANTS: Variants = {
-  hidden: { y: "100%", opacity: 0 },
-  show: { y: 0, opacity: 1 },
-  exit: { y: "100%", opacity: 0 },
-};
+
 // Playlist cover component
 const PlaylistCover = memo(({ playlist }: { playlist: IPlaylist }) => {
   if (playlist.coverImage) {
@@ -41,7 +37,7 @@ const PlaylistCover = memo(({ playlist }: { playlist: IPlaylist }) => {
     );
   }
   return (
-    <div className="w-full h-full flex items-center justify-center bg-muted">
+    <div className="w-full h-full flex items-center justify-center bg-surface-2">
       <ListMusic className="w-4 h-4 text-muted-foreground" aria-hidden />
     </div>
   );
@@ -86,12 +82,12 @@ const PlaylistRow = memo(
             : `Thêm vào ${playlist.title}`
         }
         className={cn(
-          "group relative flex items-center gap-3 w-full px-4 py-2.5",
-          "text-left transition-all duration-150 select-none",
-          "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border rounded-xl",
+          "group relative flex items-center gap-3 w-full px-3.5 py-2.5",
+          "text-left transition-all duration-150 select-none rounded-xl",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           included
-            ? "opacity-50 cursor-default"
-            : "hover:bg-muted active:bg-muted cursor-pointer",
+            ? "opacity-55 cursor-default"
+            : "hover:bg-surface-1/80 active:bg-surface-1 cursor-pointer",
         )}
       >
         <div className="shrink-0 w-11 h-11 rounded-xl overflow-hidden ring-1 ring-border">
@@ -107,7 +103,7 @@ const PlaylistRow = memo(
               className="w-2.5 h-2.5 text-muted-foreground"
               aria-hidden
             />
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
               {playlist.tracks?.length ?? 0} bài
             </span>
           </div>
@@ -135,9 +131,9 @@ const PlaylistRow = memo(
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.5, opacity: 0 }}
                 transition={SP.pop}
-                className="w-6 h-6 rounded-full flex items-center justify-center bg-emerald-500/15"
+                className="w-6 h-6 rounded-full flex items-center justify-center bg-success/15 text-success"
               >
-                <Check className="w-3.5 h-3.5 text-primary" aria-hidden />
+                <Check className="w-3.5 h-3.5 text-success" aria-hidden />
               </motion.div>
             ) : (
               <motion.div
@@ -149,8 +145,8 @@ const PlaylistRow = memo(
                 className={cn(
                   "w-6 h-6 rounded-full flex items-center justify-center",
                   "border border-border text-muted-foreground",
-                  "group-hover:border-border group-hover:text-foreground/70",
-                  "group-hover:bg-muted transition-all duration-150",
+                  "group-hover:border-primary/40 group-hover:text-primary",
+                  "group-hover:bg-primary/10 transition-all duration-150",
                 )}
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden />
@@ -165,15 +161,15 @@ const PlaylistRow = memo(
 PlaylistRow.displayName = "PlaylistRow";
 
 const PlaylistSkeleton = memo(() => (
-  <div className="px-4 py-1 space-y-1">
+  <div className="px-3.5 py-1 space-y-1">
     {Array.from({ length: 4 }).map((_, i) => (
-      <div key={i} className="flex items-center gap-3 px-0 py-2.5">
-        <div className="w-11 h-11 rounded-xl bg-muted shrink-0 animate-pulse" />
+      <div key={i} className="flex items-center gap-3 py-2.5">
+        <div className="skeleton w-11 h-11 rounded-xl shrink-0" />
         <div className="flex-1 space-y-2">
-          <div className="h-3 w-2/3 bg-muted rounded animate-pulse" />
-          <div className="h-2.5 w-1/3 bg-muted rounded animate-pulse" />
+          <div className="skeleton h-3.5 w-2/3 rounded-full" />
+          <div className="skeleton h-2.5 w-1/3 rounded-full" />
         </div>
-        <div className="w-6 h-6 rounded-full bg-muted animate-pulse" />
+        <div className="skeleton w-6 h-6 rounded-full shrink-0" />
       </div>
     ))}
   </div>
@@ -198,6 +194,7 @@ const QuickCreatePopup = memo(
   ({ isOpen, isCreating, onConfirm, onDismiss }: QuickCreatePopupProps) => {
     const [value, setValue] = useState("");
     const inputRef = useRef<HTMLInputElement>(null);
+
     useEffect(() => {
       if (isOpen) {
         const id = requestAnimationFrame(() => inputRef.current?.focus());
@@ -236,7 +233,7 @@ const QuickCreatePopup = memo(
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.14 }}
-              className="absolute inset-0 z-10"
+              className="fixed inset-0 z-10"
               onClick={onDismiss}
               aria-hidden
             />
@@ -248,30 +245,28 @@ const QuickCreatePopup = memo(
               exit={{ opacity: 0, y: 8, scale: 0.97 }}
               transition={POPUP_SPRING}
               onClick={(e) => e.stopPropagation()}
-              className="absolute bottom-[250px] left-4 right-4 z-11 bg-background border border-border rounded-2xl shadow-[0_8px_40px_rgba(0,0,0,0.6)] overflow-hidden"
+              className="absolute bottom-[calc(100%+0.75rem)] left-4 right-4 z-20 bg-popover text-popover-foreground border border-border/75 rounded-2xl shadow-floating overflow-hidden"
               role="dialog"
               aria-modal="false"
               aria-label="Tạo playlist mới"
             >
               <div className="flex items-center justify-between px-4 pt-4 pb-3">
                 <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded-lg bg-muted flex items-center justify-center">
-                    <Plus
-                      className="w-3.5 h-3.5 text-muted-foreground"
-                      aria-hidden
-                    />
+                  <div className="w-7 h-7 rounded-lg bg-primary/12 text-primary flex items-center justify-center">
+                    <Plus className="w-3.5 h-3.5" aria-hidden />
                   </div>
-                  <span className="text-[13px] font-bold text-foreground">
+                  <span className="font-display text-sm font-bold text-foreground">
                     Playlist mới
                   </span>
                 </div>
                 <motion.button
+                  type="button"
                   whileTap={{ scale: 0.85 }}
                   transition={SP.snappy}
                   onClick={onDismiss}
                   disabled={isCreating}
                   aria-label="Đóng"
-                  className="p-1 rounded-full text-muted-foreground hover:text-muted-foreground hover:bg-muted transition-colors disabled:pointer-events-none"
+                  className="p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:pointer-events-none"
                 >
                   <X className="w-3.5 h-3.5" />
                 </motion.button>
@@ -290,10 +285,10 @@ const QuickCreatePopup = memo(
                     disabled={isCreating}
                     aria-label="Tên playlist"
                     className={cn(
-                      "w-full h-10 px-3.5 rounded-xl text-[13px]",
-                      "bg-muted border border-border/9",
+                      "w-full h-10 px-3.5 pr-14 rounded-xl text-[13px]",
+                      "bg-surface-1/80 border border-border/70",
                       "text-foreground placeholder:text-muted-foreground",
-                      "focus:outline-none focus:border-border focus:bg-muted",
+                      "focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20",
                       "transition-all duration-150",
                       "disabled:opacity-50",
                     )}
@@ -304,32 +299,34 @@ const QuickCreatePopup = memo(
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground tabular-nums pointer-events-none"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono text-muted-foreground tabular-nums pointer-events-none"
                       >
                         {value.length}/100
                       </motion.span>
                     )}
                   </AnimatePresence>
                 </div>
-                <p className="text-[10px] text-muted-foreground mt-1.5 px-0.5">
+                <p className="text-[11px] text-muted-foreground mt-1.5 px-0.5">
                   Để trống để tự động đặt tên
                 </p>
               </div>
 
-              <div className="h-px bg-muted mx-4" />
+              <div className="h-px bg-border/60 mx-4" />
 
               <div className="flex items-center gap-2 px-4 py-3">
                 <motion.button
+                  type="button"
                   whileTap={{ scale: 0.96 }}
                   transition={SP.snappy}
                   onClick={onDismiss}
                   disabled={isCreating}
-                  className="flex-1 h-9 rounded-xl text-[13px] font-medium text-muted-foreground hover:text-foreground/65 hover:bg-muted transition-colors disabled:pointer-events-none"
+                  className="flex-1 h-9 rounded-xl text-[13px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:pointer-events-none"
                 >
                   Hủy
                 </motion.button>
 
                 <motion.button
+                  type="button"
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.96 }}
                   transition={SP.snappy}
@@ -338,7 +335,7 @@ const QuickCreatePopup = memo(
                   className={cn(
                     "flex-1 h-9 rounded-xl text-[13px] font-semibold",
                     "flex items-center justify-center gap-1.5",
-                    "bg-primary text-primary-foreground",
+                    "bg-primary text-primary-foreground shadow-brand",
                     "hover:bg-primary/90 transition-colors",
                     "disabled:opacity-50 disabled:pointer-events-none",
                   )}
@@ -418,10 +415,9 @@ export const AddToPlaylistSheet = memo(
       if (!playlists) return [];
       const q = search.trim().toLowerCase();
       if (!q) return playlists;
-      const filteredPlaylists = playlists.filter((p: IPlaylist) =>
+      return playlists.filter((p: IPlaylist) =>
         p.title.toLowerCase().includes(q),
       );
-      return filteredPlaylists;
     }, [playlists, search]);
 
     const handleAdd = useCallback(
@@ -479,44 +475,26 @@ export const AddToPlaylistSheet = memo(
 
         <AnimatePresence>
           {isOpen && tracks && tracks.length > 0 && (
-            <motion.div
+            <SheetWrapper
               key="playlist-sheet"
-              variants={SHEET_VARIANTS}
-              initial="hidden"
-              animate="show"
-              exit="exit"
-              transition={SP.sheet}
-              className="fixed bottom-0 left-0 right-0 bg-background border-t border-border rounded-t-3xl flex flex-col"
-              style={{ maxHeight: "82%", zIndex: 93 }}
-              role="dialog"
-              aria-modal="true"
-              aria-label="Thêm vào playlist"
-              drag="y"
-              dragConstraints={{ top: 0, bottom: 0 }}
-              dragElastic={{ top: 0, bottom: 0.28 }}
-              dragMomentum={false}
-              onDragEnd={(_event: unknown, info: any) => {
-                if (info.offset.y > 60 || info.velocity.y > 400) onClose();
-              }}
+              ariaLabel="Thêm vào playlist"
+              zIndex={93}
+              disableEscape
+              onClose={onClose}
+              className="flex flex-col max-h-[82dvh] sm:max-w-lg"
             >
               <HandleBar />
 
-              <div className="flex items-center gap-3 px-4 py-3 border-b border-border/[0.06] shrink-0">
-                <div
-                  className="flex items-center gap-2.5 flex-1 min-w-0 px-3 py-2 rounded-xl"
-                  style={{
-                    background: "hsl(var(--muted) / 0.5)",
-                    border: "1px solid hsl(var(--border) / 0.5)",
-                  }}
-                >
-                  {tracks && tracks.length > 0 ? (
+              <div className="flex items-center gap-3 px-4 py-3 border-b border-border/60 shrink-0">
+                <div className="flex items-center gap-2.5 flex-1 min-w-0 px-3 py-2 rounded-xl bg-surface-1/80 border border-border/60">
+                  {tracks[0].coverImage ? (
                     <ImageWithFallback
                       src={tracks[0].coverImage}
                       alt={tracks[0].title}
                       className="w-8 h-8 rounded-lg object-cover shrink-0 ring-1 ring-border"
                     />
                   ) : (
-                    <div className="w-8 h-8 rounded-lg bg-muted shrink-0 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-lg bg-surface-2 shrink-0 flex items-center justify-center">
                       <Music2
                         className="w-3.5 h-3.5 text-muted-foreground"
                         aria-hidden
@@ -524,28 +502,29 @@ export const AddToPlaylistSheet = memo(
                     </div>
                   )}
                   <div className="flex-1 min-w-0">
-                    <p className="text-[12px] font-semibold text-foreground truncate leading-snug">
-                      {tracks && tracks.length > 0 ? tracks[0].title : ""}
+                    <p className="font-display text-xs font-bold text-foreground truncate leading-snug">
+                      {tracks[0].title}
                     </p>
-                    {tracks && tracks.length > 0 && tracks[0].artist && (
-                      <p className="text-[10px] text-muted-foreground truncate">
+                    {tracks[0].artist && (
+                      <p className="text-[11px] text-muted-foreground truncate">
                         {typeof tracks[0].artist === "object"
                           ? tracks[0].artist.name
                           : "—"}
                       </p>
                     )}
                   </div>
-                  <span className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md shrink-0 text-muted-foreground bg-muted">
-                    Track
+                  <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-md shrink-0 bg-primary/10 text-primary border border-primary/20">
+                    {tracks.length > 1 ? `${tracks.length} bài` : "Bài hát"}
                   </span>
                 </div>
 
                 <motion.button
+                  type="button"
                   whileTap={{ scale: 0.88 }}
                   transition={SP.snappy}
                   onClick={onClose}
                   aria-label="Đóng"
-                  className="p-2 rounded-full text-muted-foreground hover:text-foreground/70 hover:bg-muted transition-colors shrink-0"
+                  className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </motion.button>
@@ -565,37 +544,37 @@ export const AddToPlaylistSheet = memo(
                     aria-label="Tìm kiếm playlist"
                     className={cn(
                       "w-full h-9 pl-9 pr-3 rounded-xl text-[13px]",
-                      "bg-muted border border-border/7",
+                      "bg-surface-1/80 border border-border/70",
                       "text-foreground placeholder:text-muted-foreground",
-                      "focus:outline-none focus:border-border focus:bg-muted",
+                      "focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20",
                       "transition-all duration-150",
                     )}
                   />
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto custom-scrollbar px-2 py-1">
+              <div className="flex-1 overflow-y-auto custom-scrollbar px-2 py-1 min-h-[140px]">
                 {isLoading ? (
                   <PlaylistSkeleton />
                 ) : filtered.length === 0 ? (
-                  <div />
+                  <div className="py-10 px-4 text-center text-sm text-muted-foreground">
+                    {search.trim()
+                      ? "Không tìm thấy playlist phù hợp"
+                      : "Bạn chưa có playlist nào"}
+                  </div>
                 ) : (
                   <AnimatePresence mode="wait" initial={false}>
                     {filtered.map((pl: IPlaylist) => (
                       <PlaylistRow
                         key={pl._id}
                         playlist={pl}
-                        trackId={
-                          tracks && tracks.length > 0 ? tracks[0]._id : ""
-                        }
+                        trackId={tracks[0]._id}
                         isAdding={addingId === pl._id}
                         onAdd={handleAdd}
                         isAlreadyAdded={
                           !!(
                             playlists &&
-                            tracks &&
-                            tracks.length > 0 &&
-                            tracks.length <= 1 &&
+                            tracks.length === 1 &&
                             pl.tracks?.includes(tracks[0]._id)
                           )
                         }
@@ -605,7 +584,7 @@ export const AddToPlaylistSheet = memo(
                 )}
               </div>
 
-              <div className="relative px-4 py-4 border-t border-border/[0.06] shrink-0">
+              <div className="relative px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] border-t border-border/60 shrink-0">
                 <QuickCreatePopup
                   isOpen={showCreatePopup}
                   isCreating={isCreating}
@@ -614,6 +593,7 @@ export const AddToPlaylistSheet = memo(
                 />
 
                 <motion.button
+                  type="button"
                   whileHover={{ scale: 1.01 }}
                   whileTap={{ scale: 0.97 }}
                   transition={SP.snappy}
@@ -621,12 +601,13 @@ export const AddToPlaylistSheet = memo(
                   disabled={isCreating}
                   className={cn(
                     "w-full py-3 rounded-2xl flex items-center justify-center gap-2",
-                    "border border-dashed text-[13px] font-medium",
+                    "border border-dashed text-[13px] font-semibold",
                     "transition-all duration-200",
                     "disabled:opacity-40 disabled:pointer-events-none",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     showCreatePopup
-                      ? "border-border bg-muted text-foreground/65"
-                      : "border-border text-muted-foreground hover:text-foreground/65 hover:border-border hover:bg-foreground/3",
+                      ? "border-primary/50 bg-primary/10 text-primary"
+                      : "border-border/80 bg-surface-1/40 text-muted-foreground hover:text-foreground hover:border-primary/40 hover:bg-primary/[0.06]",
                   )}
                 >
                   <AnimatePresence mode="wait" initial={false}>
@@ -638,7 +619,7 @@ export const AddToPlaylistSheet = memo(
                         exit={{ opacity: 0 }}
                         className="flex items-center gap-2"
                       >
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
                         Đang tạo…
                       </motion.span>
                     ) : (
@@ -649,14 +630,14 @@ export const AddToPlaylistSheet = memo(
                         exit={{ opacity: 0 }}
                         className="flex items-center gap-2"
                       >
-                        <Sparkles className="w-3.5 h-3.5" />
+                        <Sparkles className="w-3.5 h-3.5 text-primary" />
                         Tạo playlist mới &amp; thêm bài
                       </motion.span>
                     )}
                   </AnimatePresence>
                 </motion.button>
               </div>
-            </motion.div>
+            </SheetWrapper>
           )}
         </AnimatePresence>
       </>

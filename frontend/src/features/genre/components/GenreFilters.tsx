@@ -20,7 +20,6 @@ import {
   ChevronDown,
   Trash2,
   LayoutGrid,
-  BookOpen,
   ArrowUpDown,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -49,9 +48,7 @@ const GenreSelector = lazy(() =>
     default: m.GenreSelector,
   })),
 );
-// ─────────────────────────────────────────────────────────────────────────────
-// TYPES
-// ─────────────────────────────────────────────────────────────────────────────
+
 interface GenreFiltersProps {
   params: GenreAdminFilterParams;
   isAdmin?: boolean;
@@ -63,11 +60,8 @@ interface GenreFiltersProps {
   onReset: () => void;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CONSTANTS
-// ─────────────────────────────────────────────────────────────────────────────
 const SORT_OPTIONS = [
-  { label: "Mặc định (Priority)", value: "priority" },
+  { label: "Ưu tiên (Mặc định)", value: "priority" },
   { label: "Phổ biến nhất", value: "popular" },
   { label: "Tên (A–Z)", value: "name" },
   { label: "Mới nhất", value: "newest" },
@@ -75,26 +69,42 @@ const SORT_OPTIONS = [
 ] as const;
 
 const LIMIT_OPTIONS = [
-  { label: "6", value: 6 },
   { label: "12", value: 12 },
   { label: "18", value: 18 },
+  { label: "24", value: 24 },
 ] as const;
 
 const EXPAND_PANEL_ID = "genre-filter-panel";
 
-// Tag meta — mỗi filter key có màu + icon riêng
-const TAG_DEFS = {
-  isActive: { label: "Hiển thị", icon: Eye, color: "#378ADD" },
-  isDeleted: { label: "Đã xóa", icon: Trash2, color: "#E24B4A" },
-  parentId: { label: "Cấp bậc", icon: FolderTree, color: "#1D9E75" },
-  isTrending: { label: "Xu hướng", icon: TrendingUp, color: "#D85A30" },
-  limit: { label: "Limit", icon: LayoutGrid, color: "#7F77DD" },
-  page: { label: "Trang", icon: BookOpen, color: "#BA7517" },
-} as const;
+type ToneKey = "primary" | "info" | "success" | "warning" | "destructive";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SEGMENTED CONTROL
-// ─────────────────────────────────────────────────────────────────────────────
+const TONE_ICON_BG: Record<ToneKey, string> = {
+  primary: "bg-primary/15 text-primary",
+  info: "bg-info/15 text-info",
+  success: "bg-success/15 text-success",
+  warning: "bg-warning/15 text-warning",
+  destructive: "bg-destructive/15 text-destructive",
+};
+
+const TONE_TEXT: Record<ToneKey, string> = {
+  primary: "text-primary",
+  info: "text-info",
+  success: "text-success",
+  warning: "text-warning",
+  destructive: "text-destructive",
+};
+
+const TAG_DEFS: Record<
+  string,
+  { label: string; icon: React.ElementType; tone: ToneKey }
+> = {
+  isActive: { label: "Trạng thái", icon: Eye, tone: "info" },
+  isDeleted: { label: "Đã xóa", icon: Trash2, tone: "destructive" },
+  parentId: { label: "Cấp bậc", icon: FolderTree, tone: "success" },
+  isTrending: { label: "Xu hướng", icon: TrendingUp, tone: "warning" },
+  limit: { label: "Số lượng", icon: LayoutGrid, tone: "primary" },
+};
+
 interface SegmentedProps<T extends string | number> {
   options: readonly { label: string; value: T }[];
   value: T;
@@ -109,7 +119,7 @@ const Segmented = memo(function Segmented<T extends string | number>({
   return (
     <div
       role="group"
-      className="flex gap-0.5 p-0.5 rounded-lg bg-muted/40 border border-border/50"
+      className="flex gap-0.5 p-0.5 rounded-lg bg-surface-1 border border-border/60"
     >
       {options.map((opt) => (
         <button
@@ -118,10 +128,10 @@ const Segmented = memo(function Segmented<T extends string | number>({
           onClick={() => onChange(opt.value)}
           className={cn(
             "flex-1 h-8 px-3 rounded-md text-xs font-medium transition-all duration-150",
-            "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             value === opt.value
-              ? "bg-background text-foreground shadow-raised border border-border/60"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
+              ? "bg-card text-foreground shadow-raised border border-border/60 font-semibold"
+              : "text-muted-foreground hover:text-foreground hover:bg-surface-2/60",
           )}
         >
           {opt.label}
@@ -133,35 +143,34 @@ const Segmented = memo(function Segmented<T extends string | number>({
   p: SegmentedProps<T>,
 ) => React.ReactElement;
 
-// ─────────────────────────────────────────────────────────────────────────────
-// FIELD WRAPPER — label + control
-// ─────────────────────────────────────────────────────────────────────────────
 const FilterField = memo(
   ({
     icon: Icon,
     label,
-    iconColor,
+    tone,
     children,
     adminOnly,
   }: {
     icon: React.ElementType;
     label: string;
-    iconColor?: string;
+    tone?: ToneKey;
     children: React.ReactNode;
     adminOnly?: boolean;
   }) => (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-1.5">
         <Icon
-          className="size-3 shrink-0"
-          style={iconColor ? { color: iconColor } : undefined}
+          className={cn(
+            "size-3.5 shrink-0",
+            tone ? TONE_TEXT[tone] : "text-muted-foreground",
+          )}
           aria-hidden="true"
         />
-        <span className="text-[11px] font-medium text-muted-foreground/70 uppercase tracking-wider">
+        <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
           {label}
         </span>
         {adminOnly && (
-          <span className="ml-auto text-[9px] font-semibold px-1.5 py-0.5 rounded bg-info/10 text-info border border-info/20">
+          <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-info/10 text-info border border-info/20">
             ADMIN
           </span>
         )}
@@ -172,39 +181,38 @@ const FilterField = memo(
 );
 FilterField.displayName = "FilterField";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ACTIVE FILTER TAG
-// ─────────────────────────────────────────────────────────────────────────────
 const ActiveFilterTag = memo(
   ({
     label,
     value,
-    color,
+    tone,
     icon: Icon,
     onRemove,
   }: {
     label: string;
     value: string;
-    color: string;
+    tone: ToneKey;
     icon: React.ElementType;
     onRemove: () => void;
   }) => (
-    <div className="inline-flex items-center gap-1.5 h-7 pl-2 pr-1 rounded-full border border-border/60 bg-card/70 backdrop-blur-sm animate-fade-in">
+    <div className="inline-flex items-center gap-1.5 h-7 pl-1.5 pr-1 rounded-full border border-border/60 bg-card/80 backdrop-blur-sm animate-fade-in">
       <span
-        className="flex items-center justify-center size-4 rounded-full shrink-0"
-        style={{ background: `${color}18` }}
+        className={cn(
+          "flex items-center justify-center size-4 rounded-full shrink-0",
+          TONE_ICON_BG[tone],
+        )}
       >
-        <Icon className="size-2.5" style={{ color }} aria-hidden="true" />
+        <Icon className="size-2.5" aria-hidden="true" />
       </span>
       <span className="text-[10px] text-muted-foreground">{label}:</span>
-      <span className="text-[10px] font-semibold text-foreground max-w-[100px] truncate capitalize">
+      <span className="text-[10px] font-semibold text-foreground max-w-[120px] truncate">
         {value}
       </span>
       <button
         type="button"
         onClick={onRemove}
-        aria-label={`Xóa filter ${label}`}
-        className="ml-0.5 p-0.5 rounded-full text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive/40"
+        aria-label={`Xóa bộ lọc ${label}`}
+        className="ml-0.5 p-0.5 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <X className="size-2.5" aria-hidden="true" />
       </button>
@@ -213,9 +221,6 @@ const ActiveFilterTag = memo(
 );
 ActiveFilterTag.displayName = "ActiveFilterTag";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// GENRE FILTERS — MAIN
-// ─────────────────────────────────────────────────────────────────────────────
 export const GenreFilters = memo<GenreFiltersProps>(
   ({ params, isAdmin = false, onSearch, onFilterChange, onReset }) => {
     const [isExpanded, setIsExpanded] = useState(false);
@@ -225,12 +230,10 @@ export const GenreFilters = memo<GenreFiltersProps>(
 
     const { data: genres } = useGenreTreeQuery();
 
-    // ── Search debounce ──────────────────────────────────────────────────────
     const [localSearch, setLocalSearch] = useState(params.keyword || "");
     const debouncedSearch = useDebounce(localSearch, 400);
     const isClearingRef = useRef(false);
 
-    // One-way sync: URL → input
     useEffect(() => {
       if ((params.keyword || "") === localSearch) return;
       setLocalSearch(params.keyword || "");
@@ -250,7 +253,6 @@ export const GenreFilters = memo<GenreFiltersProps>(
       onSearch("");
     }, [onSearch]);
 
-    // ── Panel expand — grid-template-rows transition ─────────────────────────
     const gridRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -270,27 +272,23 @@ export const GenreFilters = memo<GenreFiltersProps>(
 
     const toggleExpanded = useCallback(() => setIsExpanded((v) => !v), []);
 
-    // ── Derived values ───────────────────────────────────────────────────────
     const parentLabel = useMemo<string | null>(() => {
-      if (!params.parentId || params.parentId === "all") return null;
-      if (params.parentId === "root") return "Root only";
+      if (!params.parentId) return null;
+      if (params.parentId === "root") return "Chỉ thể loại gốc";
       const found = genres?.find((g) => g._id === params.parentId);
-      return found ? `Con của: "${found.name}"` : "Danh mục cụ thể";
+      return found ? `Con của: ${found.name}` : "Danh mục cụ thể";
     }, [params.parentId, genres]);
 
-    // Đếm active filters (không tính keyword và sort vì luôn có giá trị)
     const activeCount = useMemo(() => {
       let n = 0;
       if (params.isActive !== undefined) n++;
       if (params.isDeleted !== undefined) n++;
-      if (params.parentId && params.parentId !== "all") n++;
+      if (params.parentId) n++;
       if (params.isTrending !== undefined) n++;
       if (params.limit && params.limit !== APP_CONFIG.GRID_LIMIT) n++;
-      if (params.page && params.page > 1) n++;
       return n;
     }, [params]);
 
-    // ── Stable handlers ──────────────────────────────────────────────────────
     const removeFilter = useCallback(
       (key: keyof (GenreFilterParams & GenreAdminFilterParams)) =>
         onFilterChange(key, null),
@@ -298,9 +296,10 @@ export const GenreFilters = memo<GenreFiltersProps>(
     );
 
     const handleSortChange = useCallback(
-      (val: string) => onFilterChange("sort", val),
+      (val: string) => onFilterChange("sort", val as GenreAdminFilterParams["sort"]),
       [onFilterChange],
     );
+
     const handleParentChange = useCallback(
       (val: string | null | undefined) =>
         onFilterChange("parentId", val ?? null),
@@ -313,7 +312,6 @@ export const GenreFilters = memo<GenreFiltersProps>(
       [onFilterChange],
     );
 
-    // Admin-only handlers
     const handleIsActiveChange = useCallback(
       (val: string) =>
         onFilterChange("isActive", val === "" ? null : val === "true"),
@@ -331,48 +329,35 @@ export const GenreFilters = memo<GenreFiltersProps>(
       [onFilterChange],
     );
 
-    const handlePageChange = useCallback(
-      (e: React.ChangeEvent<HTMLInputElement>) => {
-        const v = Math.max(1, parseInt(e.target.value, 10) || 1);
-        onFilterChange("page", v);
-      },
-      [onFilterChange],
-    );
-
-    // ── Active tags build ────────────────────────────────────────────────────
     const activeTags = useMemo(() => {
       const tags: {
         key: keyof (GenreFilterParams & GenreAdminFilterParams);
         displayValue: string;
       }[] = [];
 
-      if (params.parentId && params.parentId !== "all") {
-        tags.push({ key: "parentId", displayValue: parentLabel ?? "Filtered" });
+      if (params.parentId) {
+        tags.push({ key: "parentId", displayValue: parentLabel ?? "Đã lọc" });
       }
       if (params.isTrending !== undefined) {
         tags.push({
           key: "isTrending",
-          displayValue: params.isTrending ? "Hiển thị" : "Đã ẩn",
+          displayValue: params.isTrending ? "Thịnh hành" : "Thường",
         });
       }
-      const adminParams = params as GenreAdminFilterParams;
-      if (adminParams.isActive !== undefined) {
+      if (params.isActive !== undefined) {
         tags.push({
           key: "isActive",
-          displayValue: adminParams.isActive ? "Hiển thị" : "Đã ẩn",
+          displayValue: params.isActive ? "Đang hiện" : "Đang ẩn",
         });
       }
-      if (adminParams.isDeleted !== undefined) {
+      if (params.isDeleted !== undefined) {
         tags.push({
           key: "isDeleted",
-          displayValue: adminParams.isDeleted ? "Đã xóa" : "Chưa xóa",
+          displayValue: params.isDeleted ? "Đã xóa" : "Chưa xóa",
         });
       }
       if (params.limit && params.limit !== APP_CONFIG.GRID_LIMIT) {
         tags.push({ key: "limit", displayValue: `${params.limit} / trang` });
-      }
-      if (params.page && params.page > 1) {
-        tags.push({ key: "page", displayValue: `Trang ${params.page}` });
       }
       return tags;
     }, [params, parentLabel]);
@@ -383,29 +368,35 @@ export const GenreFilters = memo<GenreFiltersProps>(
       { label: "Không", value: "false" },
     ] as const;
 
+    const isQuickAll =
+      params.isTrending === undefined &&
+      !params.parentId &&
+      params.isActive === undefined &&
+      params.isDeleted === undefined;
+
     return (
-      <div className="w-full">
+      <div className="w-full space-y-2.5">
         <div
           className={cn(
             "relative overflow-hidden rounded-2xl",
-            "bg-card/50 dark:bg-surface-1/20 backdrop-blur-md",
-            "border transition-all duration-300",
+            "bg-card/80 backdrop-blur-md",
+            "border transition-all duration-200 shadow-raised",
             activeCount > 0
-              ? "border-primary/30 shadow-brand"
-              : "border-border/50 hover:border-border hover:shadow-elevated",
+              ? "border-primary/35"
+              : "border-border/60 hover:border-border",
           )}
         >
-          {/* ── TOP ROW ─────────────────────────────────────────────────── */}
+          {/* ── TOP ROW ── */}
           <div className="flex items-center gap-2.5 p-3">
             {/* Search */}
             <div className="relative flex-1 min-w-0 group">
               <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-10">
                 <Search
                   className={cn(
-                    "size-3.5 transition-colors duration-200",
+                    "size-4 transition-colors duration-200",
                     localSearch
                       ? "text-primary"
-                      : "text-muted-foreground/40 group-focus-within:text-primary/60",
+                      : "text-muted-foreground group-focus-within:text-primary",
                   )}
                   aria-hidden="true"
                 />
@@ -414,22 +405,21 @@ export const GenreFilters = memo<GenreFiltersProps>(
                 value={localSearch}
                 onChange={(e) => setLocalSearch(e.target.value)}
                 placeholder="Tìm kiếm thể loại, tâm trạng…"
-                aria-label="Search genres"
+                aria-label="Tìm kiếm thể loại"
                 className={cn(
-                  "h-10 pl-9 pr-9 text-sm rounded-xl",
-                  "bg-background/60 border-border/60",
-                  "hover:border-border focus-visible:border-primary/50 focus-visible:ring-1 focus-visible:ring-primary/20",
-                  "transition-all duration-200",
+                  "h-10 pl-10 pr-9 text-sm rounded-xl",
+                  "bg-surface-1/70 border-border/60",
+                  "hover:border-border focus-visible:border-primary/50 focus-visible:ring-1 focus-visible:ring-primary/25",
                 )}
               />
               {localSearch && (
                 <button
                   type="button"
                   onClick={handleClearSearch}
-                  aria-label="Clear search"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 z-10 p-1 rounded-full text-muted-foreground/50 hover:text-foreground hover:bg-muted/50 transition-all"
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-surface-2 transition-colors"
                 >
-                  <X className="size-3" aria-hidden="true" />
+                  <X className="size-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -445,15 +435,12 @@ export const GenreFilters = memo<GenreFiltersProps>(
               onValueChange={handleSortChange}
             >
               <SelectTrigger
-                className={cn(
-                  "h-10 w-auto min-w-[46px] sm:min-w-[160px] rounded-xl",
-                  "bg-background/60 border-border/60 text-sm",
-                  "hover:border-border transition-all",
-                )}
+                aria-label="Sắp xếp thể loại"
+                className="h-10 w-auto min-w-[46px] sm:min-w-[180px] rounded-xl bg-surface-1/70 border-border/60 text-sm hover:border-border"
               >
                 <div className="flex items-center gap-2">
                   <ArrowUpDown
-                    className="size-3.5 text-muted-foreground/50 shrink-0"
+                    className="size-3.5 text-muted-foreground shrink-0"
                     aria-hidden="true"
                   />
                   <span className="hidden sm:block">
@@ -486,7 +473,7 @@ export const GenreFilters = memo<GenreFiltersProps>(
                 "transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 isExpanded
                   ? "border-primary/40 bg-primary/10 text-primary"
-                  : "border-border/60 bg-background/60 text-foreground hover:bg-accent/40 hover:border-border",
+                  : "border-border/60 bg-surface-1/70 text-foreground hover:bg-surface-2 hover:border-border",
               )}
             >
               <SlidersHorizontal
@@ -495,13 +482,13 @@ export const GenreFilters = memo<GenreFiltersProps>(
               />
               <span className="hidden sm:block">Bộ lọc</span>
               {activeCount > 0 && (
-                <span className="inline-flex items-center justify-center h-5 min-w-5 px-1 rounded-full text-[10px] font-black text-white bg-primary shadow-glow-xs">
+                <span className="inline-flex items-center justify-center h-5 min-w-5 px-1 rounded-full text-[10px] font-mono font-bold text-primary-foreground bg-primary">
                   {activeCount}
                 </span>
               )}
               <ChevronDown
                 className={cn(
-                  "size-3.5 text-muted-foreground/50 transition-transform duration-200",
+                  "size-3.5 text-muted-foreground transition-transform duration-200",
                   isExpanded && "rotate-180",
                 )}
                 aria-hidden="true"
@@ -509,23 +496,134 @@ export const GenreFilters = memo<GenreFiltersProps>(
             </button>
           </div>
 
-          {/* ── EXPANDABLE PANEL ─────────────────────────────────────────── */}
+          {/* ── 1-CLICK QUICK FILTER PILLS ── */}
+          <div className="px-3 pb-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={onReset}
+              className={cn(
+                "h-7 px-3 rounded-full text-xs font-semibold border transition-all whitespace-nowrap shrink-0",
+                isQuickAll
+                  ? "bg-primary text-primary-foreground border-primary shadow-raised"
+                  : "bg-surface-1 text-muted-foreground border-border/60 hover:text-foreground hover:border-border",
+              )}
+            >
+              Tất cả
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                onFilterChange(
+                  "isTrending",
+                  params.isTrending === true ? null : true,
+                )
+              }
+              className={cn(
+                "h-7 px-3 rounded-full text-xs font-semibold border transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1",
+                params.isTrending === true
+                  ? "bg-warning/15 text-warning border-warning/40"
+                  : "bg-surface-1 text-muted-foreground border-border/60 hover:text-foreground hover:border-border",
+              )}
+            >
+              <TrendingUp className="size-3" aria-hidden="true" />
+              Thịnh hành
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                onFilterChange(
+                  "parentId",
+                  params.parentId === "root" ? null : "root",
+                )
+              }
+              className={cn(
+                "h-7 px-3 rounded-full text-xs font-semibold border transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1",
+                params.parentId === "root"
+                  ? "bg-success/15 text-success border-success/40"
+                  : "bg-surface-1 text-muted-foreground border-border/60 hover:text-foreground hover:border-border",
+              )}
+            >
+              <FolderTree className="size-3" aria-hidden="true" />
+              Thể loại gốc
+            </button>
+
+            {showAdminFields && (
+              <>
+                <span className="h-4 w-px bg-border/60 mx-0.5 shrink-0" />
+                <button
+                  type="button"
+                  onClick={() =>
+                    onFilterChange(
+                      "isActive",
+                      params.isActive === true ? null : true,
+                    )
+                  }
+                  className={cn(
+                    "h-7 px-3 rounded-full text-xs font-semibold border transition-all whitespace-nowrap shrink-0",
+                    params.isActive === true
+                      ? "bg-info/15 text-info border-info/40"
+                      : "bg-surface-1 text-muted-foreground border-border/60 hover:text-foreground hover:border-border",
+                  )}
+                >
+                  Đang hiện
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onFilterChange(
+                      "isActive",
+                      params.isActive === false ? null : false,
+                    )
+                  }
+                  className={cn(
+                    "h-7 px-3 rounded-full text-xs font-semibold border transition-all whitespace-nowrap shrink-0",
+                    params.isActive === false
+                      ? "bg-warning/15 text-warning border-warning/40"
+                      : "bg-surface-1 text-muted-foreground border-border/60 hover:text-foreground hover:border-border",
+                  )}
+                >
+                  Đang ẩn
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onFilterChange(
+                      "isDeleted",
+                      params.isDeleted === true ? null : true,
+                    )
+                  }
+                  className={cn(
+                    "h-7 px-3 rounded-full text-xs font-semibold border transition-all whitespace-nowrap shrink-0",
+                    params.isDeleted === true
+                      ? "bg-destructive/15 text-destructive border-destructive/40"
+                      : "bg-surface-1 text-muted-foreground border-border/60 hover:text-foreground hover:border-border",
+                  )}
+                >
+                  Đã xóa
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* ── EXPANDABLE PANEL ── */}
           <div
             ref={gridRef}
             id={EXPAND_PANEL_ID}
             role="region"
-            aria-label="Genre filter options"
+            aria-label="Tùy chọn lọc thể loại"
             className={cn(
               "grid transition-[grid-template-rows] duration-300 ease-in-out",
               "border-t border-transparent",
               isExpanded
-                ? "grid-rows-[1fr] border-border/40"
+                ? "grid-rows-[1fr] border-border/50"
                 : "grid-rows-[0fr]",
             )}
           >
             <div
               className={cn(
-                "bg-muted/5",
+                "bg-surface-1/40",
                 panelOverflow ? "overflow-visible" : "overflow-hidden",
               )}
             >
@@ -533,17 +631,11 @@ export const GenreFilters = memo<GenreFiltersProps>(
                 className={cn(
                   "p-4 grid gap-4",
                   showAdminFields
-                    ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                    ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
                     : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
                 )}
               >
-                {/* ── 1. isTrending (user + admin) */}
-
-                <FilterField
-                  icon={TrendingUp}
-                  label="Xu hướng"
-                  iconColor="#D85A30"
-                >
+                <FilterField icon={TrendingUp} label="Xu hướng" tone="warning">
                   <Select
                     value={
                       params.isTrending === undefined
@@ -552,39 +644,34 @@ export const GenreFilters = memo<GenreFiltersProps>(
                     }
                     onValueChange={handleTrendingChange}
                   >
-                    <SelectTrigger className="h-9 w-full bg-background/80 text-sm rounded-lg border-border/60 focus:ring-1 focus:ring-primary/30">
+                    <SelectTrigger className="h-9 w-full bg-background text-sm rounded-lg border-border/60 focus:ring-1 focus:ring-primary/30">
                       <SelectValue placeholder="Tất cả" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">Tất cả</SelectItem>
-                      <SelectItem value="true">Xu hướng</SelectItem>
-                      <SelectItem value="false">Không xu hướng</SelectItem>
+                      <SelectItem value="true">Thịnh hành</SelectItem>
+                      <SelectItem value="false">Thường</SelectItem>
                     </SelectContent>
                   </Select>
                 </FilterField>
 
-                {/* ── 2. parentId (user + admin) */}
-                <FilterField
-                  icon={FolderTree}
-                  label="Cấp bậc"
-                  iconColor="#1D9E75"
-                >
+                <FilterField icon={FolderTree} label="Cấp bậc" tone="success">
                   <FilterDropdown
-                    isActive={!!params.parentId}
+                    isActive={Boolean(params.parentId)}
                     onClear={() => onFilterChange("parentId", null)}
                     label={
                       <span className="truncate text-sm font-normal">
                         {params.parentId
-                          ? (parentLabel ?? "Filtered")
+                          ? (parentLabel ?? "Đã lọc")
                           : "Chọn thể loại cha"}
                       </span>
                     }
                     contentClassName="w-[280px] max-w-[90vw]"
                     className={cn(
                       "w-full h-9 text-sm font-normal px-3 justify-start rounded-lg border-border/60",
-                      "bg-background/80 shadow-raised transition-all",
+                      "bg-background shadow-raised transition-all",
                       "hover:border-border focus:ring-1 focus:ring-primary/30",
-                      params.parentId && "border-emerald-500/40",
+                      params.parentId && "border-success/40",
                     )}
                   >
                     <div className="p-1">
@@ -607,73 +694,50 @@ export const GenreFilters = memo<GenreFiltersProps>(
                   </FilterDropdown>
                 </FilterField>
 
-                {/* ── 3. limit */}
-                <FilterField icon={LayoutGrid} label="Kết quả / trang">
+                <FilterField icon={LayoutGrid} label="Kết quả / trang" tone="primary">
                   <Segmented
                     options={LIMIT_OPTIONS}
-                    value={params.limit ?? 20}
+                    value={params.limit ?? APP_CONFIG.GRID_LIMIT}
                     onChange={handleLimitChange}
                   />
                 </FilterField>
 
-                {/* ── 4. page */}
-                <FilterField icon={BookOpen} label="Trang">
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min={1}
-                      value={params.page ?? 1}
-                      onChange={handlePageChange}
-                      aria-label="Page number"
-                      className={cn(
-                        "w-20 h-9 px-3 text-sm text-center rounded-lg",
-                        "border border-border/60 bg-background/80",
-                        "focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20",
-                        "transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
-                      )}
-                    />
-                    <span className="text-xs text-muted-foreground">
-                      / trang
-                    </span>
-                  </div>
-                </FilterField>
-
-                {/* ── 6. isActive — admin only (DB field trực tiếp) */}
                 {showAdminFields && (
                   <FilterField
                     icon={Eye}
-                    label="isActive (DB)"
-                    iconColor="#378ADD"
+                    label="Trạng thái"
+                    tone="info"
                     adminOnly
                   >
                     <Segmented
-                      options={boolAllOptions}
+                      options={[
+                        { label: "Tất cả", value: "" },
+                        { label: "Hiện", value: "true" },
+                        { label: "Ẩn", value: "false" },
+                      ]}
                       value={
-                        (params as GenreAdminFilterParams).isActive ===
-                        undefined
+                        params.isActive === undefined
                           ? ""
-                          : String((params as GenreAdminFilterParams).isActive)
+                          : String(params.isActive)
                       }
                       onChange={handleIsActiveChange}
                     />
                   </FilterField>
                 )}
 
-                {/* ── 7. isDeleted — admin only */}
                 {showAdminFields && (
                   <FilterField
                     icon={Trash2}
-                    label="isDeleted"
-                    iconColor="#E24B4A"
+                    label="Đã xóa"
+                    tone="destructive"
                     adminOnly
                   >
                     <Segmented
                       options={boolAllOptions}
                       value={
-                        (params as GenreAdminFilterParams).isDeleted ===
-                        undefined
+                        params.isDeleted === undefined
                           ? ""
-                          : String((params as GenreAdminFilterParams).isDeleted)
+                          : String(params.isDeleted)
                       }
                       onChange={handleIsDeletedChange}
                     />
@@ -683,24 +747,22 @@ export const GenreFilters = memo<GenreFiltersProps>(
             </div>
           </div>
 
-          {/* ── ACTIVE TAGS BAR ─────────────────────────────────────────── */}
+          {/* ── ACTIVE TAGS BAR ── */}
           {activeCount > 0 && (
-            <div className="relative flex flex-wrap items-center gap-2 px-4 py-2.5 border-t border-border/40 bg-muted/5 backdrop-blur-sm">
-              <div className="absolute top-0 left-4 right-4 h-px bg-gradient-to-r from-transparent via-primary/20 to-transparent" />
-
-              <span className="text-[10px] font-medium text-muted-foreground/50 uppercase tracking-wider shrink-0">
+            <div className="relative flex flex-wrap items-center gap-2 px-4 py-2.5 border-t border-border/50 bg-surface-1/50">
+              <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider shrink-0">
                 Đang lọc:
               </span>
 
               {activeTags.map(({ key, displayValue }) => {
-                const def = TAG_DEFS[key as keyof typeof TAG_DEFS];
+                const def = TAG_DEFS[key];
                 if (!def) return null;
                 return (
                   <ActiveFilterTag
                     key={key}
                     label={def.label}
                     value={displayValue}
-                    color={def.color}
+                    tone={def.tone}
                     icon={def.icon}
                     onRemove={() => removeFilter(key)}
                   />
@@ -710,8 +772,8 @@ export const GenreFilters = memo<GenreFiltersProps>(
               <button
                 type="button"
                 onClick={onReset}
-                aria-label="Clear all filters"
-                className="ml-auto h-7 px-3 gap-1.5 inline-flex items-center text-[11px] font-medium rounded-full border border-border/50 text-muted-foreground hover:text-destructive hover:border-destructive/30 hover:bg-destructive/5 transition-all"
+                aria-label="Xóa tất cả bộ lọc"
+                className="ml-auto h-7 px-3 gap-1.5 inline-flex items-center text-[11px] font-medium rounded-full border border-border/60 text-muted-foreground hover:text-destructive hover:border-destructive/30 hover:bg-destructive/5 transition-all"
               >
                 <Trash2 className="size-3" aria-hidden="true" />
                 Xóa bộ lọc

@@ -18,10 +18,6 @@ import { APP_CONFIG } from "@/config/constants";
 import { IArtist } from "../types";
 import { useArtistsByUserQuery } from "../hooks/useArtistsQuery";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// DEBOUNCE HOOK
-// ─────────────────────────────────────────────────────────────────────────────
-
 function useDebounce<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState<T>(value);
   useEffect(() => {
@@ -31,15 +27,7 @@ function useDebounce<T>(value: T, delay: number): T {
   return debounced;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CONSTANTS
-// ─────────────────────────────────────────────────────────────────────────────
-
 const EMPTY_IDS: string[] = [];
-
-// ─────────────────────────────────────────────────────────────────────────────
-// TYPES
-// ─────────────────────────────────────────────────────────────────────────────
 
 interface ArtistSelectorProps {
   label?: string;
@@ -51,10 +39,6 @@ interface ArtistSelectorProps {
   disabledIds?: string[];
   className?: string;
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// ARTIST ROW — memoized, keyboard accessible
-// ─────────────────────────────────────────────────────────────────────────────
 
 interface ArtistRowProps {
   artist: IArtist;
@@ -85,23 +69,22 @@ const ArtistRow = memo(
       onClick={() => onToggle(artist._id)}
       className={cn(
         "flex items-center gap-3 w-full text-left p-2 rounded-lg border transition-all duration-150",
-        "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/45",
+        "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
         isDisabled
-          ? "opacity-45 cursor-not-allowed bg-muted/25 border-transparent grayscale"
+          ? "opacity-45 cursor-not-allowed bg-surface-1/40 border-transparent grayscale"
           : isSelected
-            ? "bg-primary/10 border-primary/22 shadow-sm cursor-pointer"
-            : "bg-transparent border-transparent hover:bg-muted/60 hover:border-border/50 cursor-pointer",
+            ? "bg-primary/10 border-primary/25 shadow-raised cursor-pointer"
+            : "bg-transparent border-transparent hover:bg-surface-2 hover:border-border/60 cursor-pointer",
         isFocused &&
           !isSelected &&
           !isDisabled &&
-          "bg-muted/60 border-border/50",
+          "bg-surface-2 border-border/60",
       )}
     >
-      {/* Avatar */}
       <Avatar
         className={cn(
-          "size-8 border shadow-sm shrink-0",
-          isSelected ? "border-primary/35" : "border-border",
+          "size-8 border shadow-raised shrink-0",
+          isSelected ? "border-primary/35" : "border-border/60",
         )}
       >
         <AvatarImage
@@ -111,32 +94,30 @@ const ArtistRow = memo(
           loading="lazy"
           decoding="async"
         />
-        <AvatarFallback className="text-[10px] font-bold bg-secondary text-secondary-foreground">
+        <AvatarFallback className="text-[10px] font-bold bg-surface-2 text-foreground">
           {getInitialsTextAvartar(artist.name)}
         </AvatarFallback>
       </Avatar>
 
-      {/* Info */}
       <div className="flex-1 min-w-0">
         <p
           className={cn(
             "text-sm truncate leading-snug",
             isSelected
               ? "font-bold text-primary"
-              : "font-semibold text-foreground/90",
+              : "font-semibold text-foreground",
           )}
         >
           {artist.name}
         </p>
-        <p className="text-[10px] text-muted-foreground/55 truncate leading-snug">
-          Artist
+        <p className="text-[10px] text-muted-foreground truncate leading-snug">
+          Nghệ sĩ
         </p>
       </div>
 
-      {/* Check */}
       {isSelected && (
         <div
-          className="bg-primary/18 p-0.5 rounded-full shrink-0"
+          className="bg-primary/15 p-0.5 rounded-full shrink-0"
           aria-hidden="true"
         >
           <Check className="size-3.5 stroke-[2.5] text-primary" />
@@ -147,17 +128,13 @@ const ArtistRow = memo(
 );
 ArtistRow.displayName = "ArtistRow";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// D. SINGLE-SELECT CHIP
-// ─────────────────────────────────────────────────────────────────────────────
-
 interface SelectedChipProps {
   artist: IArtist;
   onRemove: () => void;
 }
 
 const SelectedChip = memo(({ artist, onRemove }: SelectedChipProps) => (
-  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-primary/20 bg-primary/8 shadow-sm">
+  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-primary/25 bg-primary/10 shadow-raised">
     <Avatar className="size-6 border border-primary/25 shrink-0">
       <AvatarImage
         src={artist.avatar}
@@ -174,18 +151,14 @@ const SelectedChip = memo(({ artist, onRemove }: SelectedChipProps) => (
     <button
       type="button"
       onClick={onRemove}
-      aria-label={`Remove ${artist.name}`}
-      className="size-4 rounded-full hover:bg-destructive hover:text-white flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive/40 shrink-0 ml-0.5"
+      aria-label={`Bỏ chọn ${artist.name}`}
+      className="size-4 rounded-full hover:bg-destructive hover:text-destructive-foreground flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring shrink-0 ml-0.5"
     >
       <X className="size-2.5" aria-hidden="true" />
     </button>
   </div>
 ));
 SelectedChip.displayName = "SelectedChip";
-
-// ─────────────────────────────────────────────────────────────────────────────
-// ARTIST SELECTOR — MAIN COMPONENT
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const ArtistSelector: React.FC<ArtistSelectorProps> = ({
   label,
@@ -198,10 +171,8 @@ export const ArtistSelector: React.FC<ArtistSelectorProps> = ({
   className,
 }) => {
   const [inputValue, setInputValue] = useState("");
-  // B. Debounced value → sent to server
   const debouncedSearch = useDebounce(inputValue, 350);
 
-  // B. Server-side search: keyword passed to query
   const { data, isLoading } = useArtistsByUserQuery({
     limit: APP_CONFIG.SELECTOR_LIMIT,
     keyword: debouncedSearch || undefined,
@@ -209,11 +180,9 @@ export const ArtistSelector: React.FC<ArtistSelectorProps> = ({
 
   const artists = useMemo<IArtist[]>(() => data?.artists ?? [], [data]);
 
-  // Stable sets for O(1) lookup
   const selectedSet = useMemo(() => new Set(value), [value]);
   const disabledSet = useMemo(() => new Set(disabledIds), [disabledIds]);
 
-  // Keep last-seen names of selected artists across search changes (for chips)
   const selectedNamesRef = useRef<Map<string, IArtist>>(new Map());
   useEffect(() => {
     for (const artist of artists) {
@@ -223,7 +192,6 @@ export const ArtistSelector: React.FC<ArtistSelectorProps> = ({
     }
   }, [artists, selectedSet]);
 
-  // ── Toggle ───────────────────────────────────────────────────────────────
   const toggleArtist = useCallback(
     (id: string) => {
       if (disabledSet.has(id)) return;
@@ -242,7 +210,6 @@ export const ArtistSelector: React.FC<ArtistSelectorProps> = ({
 
   const handleClearFilter = useCallback(() => setInputValue(""), []);
 
-  // ── C. Keyboard navigation ───────────────────────────────────────────────
   const [focusedIndex, setFocusedIndex] = useState(-1);
   const rowRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
 
@@ -276,32 +243,27 @@ export const ArtistSelector: React.FC<ArtistSelectorProps> = ({
     [artists, focusedIndex, toggleArtist],
   );
 
-  // ── A. Virtual scroll ────────────────────────────────────────────────────
   const parentRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: artists.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 48, // approx row height
+    estimateSize: () => 48,
     overscan: 5,
   });
 
-  // ── D. Chips data (singleSelect shows 1 chip; multi shows many) ──────────
   const selectedArtistsForChips = useMemo<IArtist[]>(() => {
     return value
-      .map((id) => {
-        // prefer live data from current list, fallback to cached
-        return (
-          artists.find((a) => a._id === id) ?? selectedNamesRef.current.get(id)
-        );
-      })
+      .map(
+        (id) =>
+          artists.find((a) => a._id === id) ?? selectedNamesRef.current.get(id),
+      )
       .filter((a): a is IArtist => Boolean(a));
   }, [value, artists]);
 
   return (
     <div className={cn("space-y-2.5 w-full", className)}>
-      {/* Label */}
       {label && (
-        <Label className="text-[10px] font-bold uppercase text-foreground/75 tracking-wider flex items-center gap-1.5 ml-0.5">
+        <Label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider flex items-center gap-1.5 ml-0.5">
           {label}
           {required && (
             <span className="text-destructive" aria-hidden="true">
@@ -311,22 +273,19 @@ export const ArtistSelector: React.FC<ArtistSelectorProps> = ({
         </Label>
       )}
 
-      {/* D. Selected chip(s) displayed above search */}
       {selectedArtistsForChips.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {singleSelect ? (
-            // Single select: one prominent chip
             <SelectedChip
               artist={selectedArtistsForChips[0]}
               onRemove={() => onChange([])}
             />
           ) : (
-            // Multi select: badge row
             selectedArtistsForChips.map((artist) => (
               <Badge
                 key={artist._id}
                 variant="secondary"
-                className="pl-1.5 pr-1 py-0.5 h-7 text-[11px] border bg-background hover:bg-muted transition-colors flex items-center gap-1.5"
+                className="pl-1.5 pr-1 py-0.5 h-7 text-[11px] border border-border/60 bg-surface-1 hover:bg-surface-2 transition-colors flex items-center gap-1.5"
               >
                 <Avatar className="size-4 shrink-0">
                   <AvatarImage
@@ -342,8 +301,8 @@ export const ArtistSelector: React.FC<ArtistSelectorProps> = ({
                 <button
                   type="button"
                   onClick={() => toggleArtist(artist._id)}
-                  aria-label={`Remove ${artist.name}`}
-                  className="size-4 rounded-full hover:bg-destructive hover:text-white flex items-center justify-center transition-colors ml-0.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive/40"
+                  aria-label={`Bỏ chọn ${artist.name}`}
+                  className="size-4 rounded-full hover:bg-destructive hover:text-destructive-foreground flex items-center justify-center transition-colors ml-0.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   <X className="size-2.5" aria-hidden="true" />
                 </button>
@@ -353,46 +312,43 @@ export const ArtistSelector: React.FC<ArtistSelectorProps> = ({
         </div>
       )}
 
-      {/* Search input */}
       <div className="relative group">
         <Search
-          className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground/55 transition-colors group-focus-within:text-primary pointer-events-none"
+          className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground transition-colors group-focus-within:text-primary pointer-events-none"
           aria-hidden="true"
         />
         <Input
-          placeholder="Search artists…"
-          aria-label="Search artists"
+          placeholder="Tìm kiếm nghệ sĩ…"
+          aria-label="Tìm kiếm nghệ sĩ"
           className={cn(
-            "pl-9 pr-8 h-9 text-sm bg-background border-input shadow-sm",
-            "focus-visible:ring-1 focus-visible:ring-primary/30 transition-all",
+            "pl-9 pr-8 h-9 text-sm bg-surface-1/60 border-border/70 shadow-raised",
+            "focus-visible:ring-1 focus-visible:ring-ring transition-all",
             error && "border-destructive focus-visible:ring-destructive/20",
           )}
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
         />
-        {/* Spinner during debounce/loading; clear button when idle */}
         {isLoading && debouncedSearch ? (
-          <Loader2 className="absolute right-2.5 top-1/2 -translate-y-1/2 size-3.5 animate-spin text-muted-foreground/50" />
+          <Loader2 className="absolute right-2.5 top-1/2 -translate-y-1/2 size-3.5 animate-spin text-muted-foreground" />
         ) : inputValue ? (
           <button
             type="button"
             onClick={handleClearFilter}
-            aria-label="Clear artist search"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground/55 hover:text-foreground hover:bg-muted transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            aria-label="Xóa từ khóa tìm kiếm"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-surface-2 transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <X className="size-3.5" aria-hidden="true" />
           </button>
         ) : null}
       </div>
 
-      {/* Artist list — virtualized + keyboard nav */}
       <div
         role="listbox"
         aria-multiselectable={!singleSelect}
-        aria-label="Artist options"
+        aria-label="Danh sách chọn nghệ sĩ"
         onKeyDown={handleKeyDown}
         className={cn(
-          "border border-border shadow-sm rounded-lg bg-background",
+          "border border-border/60 shadow-raised rounded-lg bg-card",
           error && "border-destructive",
         )}
       >
@@ -400,16 +356,15 @@ export const ArtistSelector: React.FC<ArtistSelectorProps> = ({
           <div
             role="status"
             aria-live="polite"
-            className="flex justify-center items-center py-8 text-xs text-muted-foreground/55 gap-2"
+            className="flex justify-center items-center py-8 text-xs text-muted-foreground gap-2"
           >
             <Loader2
-              className="size-4 animate-spin text-primary/60"
+              className="size-4 animate-spin text-primary"
               aria-hidden="true"
             />
-            Loading artists…
+            Đang tải nghệ sĩ…
           </div>
         ) : artists.length > 0 ? (
-          /* A. Virtual scroll container */
           <div
             ref={parentRef}
             className="max-h-52 overflow-y-auto scrollbar-thin p-1.5"
@@ -452,22 +407,21 @@ export const ArtistSelector: React.FC<ArtistSelectorProps> = ({
         ) : (
           <div role="status" className="py-8 text-center">
             <UserRound
-              className="size-6 mx-auto mb-2 text-muted-foreground/30"
+              className="size-6 mx-auto mb-2 text-muted-foreground/40"
               aria-hidden="true"
             />
-            <p className="text-[11px] font-bold text-foreground/60">
-              No artists found
+            <p className="text-[11px] font-bold text-foreground/80">
+              Không tìm thấy nghệ sĩ
             </p>
-            <p className="text-[10px] text-muted-foreground/45 mt-0.5">
+            <p className="text-[10px] text-muted-foreground mt-0.5">
               {debouncedSearch
-                ? `No results for "${debouncedSearch}"`
-                : "Try a different search term"}
+                ? `Không có kết quả cho "${debouncedSearch}"`
+                : "Thử từ khóa khác"}
             </p>
           </div>
         )}
       </div>
 
-      {/* Error */}
       {error && (
         <p
           role="alert"

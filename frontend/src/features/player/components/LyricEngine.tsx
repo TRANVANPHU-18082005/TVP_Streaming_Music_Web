@@ -10,6 +10,7 @@ import {
 } from "react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { calibrateAccentForSurface } from "@/utils/color";
 import type { IKaraokeLine, ILyricSyncLine, LyricType } from "@/features/track";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -32,6 +33,28 @@ export interface LyricsViewProps {
   qualityScore?: number;
   focusRadius?: number;
   align?: "left" | "center";
+  /** "default" adapts to Light/Dark theme; "media" forces bright foreground on dark media stages */
+  surface?: "default" | "media";
+}
+
+function useIsDarkTheme(): boolean {
+  const [isDark, setIsDark] = useState(() =>
+    typeof document !== "undefined"
+      ? document.documentElement.classList.contains("dark")
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    const sync = () => setIsDark(root.classList.contains("dark"));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
+  return isDark;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -66,6 +89,27 @@ function calcFontSize(len: number, active: boolean): string {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const LYRICS_CSS = `
+.lv-root {
+  --lv-fg: var(--foreground);
+  --lv-muted: var(--muted-foreground);
+  --lv-glow: color-mix(in srgb, var(--lv-accent, hsl(var(--primary))) 22%, transparent);
+  --lv-active-shadow: 0 2px 18px var(--lv-glow);
+}
+.dark .lv-root {
+  --lv-glow: color-mix(in srgb, var(--lv-accent, hsl(var(--primary))) 42%, transparent);
+  --lv-active-shadow: 0 0 26px var(--lv-glow), 0 2px 10px hsl(var(--media-bg) / 0.45);
+}
+.lv-root[data-surface="media"] {
+  --lv-fg: var(--media-fg);
+  --lv-muted: var(--media-fg-muted);
+  --lv-glow: color-mix(in srgb, var(--lv-accent, hsl(var(--primary))) 46%, transparent);
+  --lv-active-shadow: 0 2px 14px hsl(var(--media-bg) / 0.72), 0 0 28px var(--lv-glow);
+}
+.lv-root[data-surface="media"] .sv-line,
+.lv-root[data-surface="media"] .kv-line {
+  text-shadow: 0 1px 10px hsl(var(--media-bg) / 0.65);
+}
+
 .lv-scroll {
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -97,14 +141,14 @@ const LYRICS_CSS = `
   transition: opacity 1.2s ease;
 }
 
- .lv-plain {
-  color: hsl(var(--foreground) / 0.75);
+.lv-plain {
+  color: hsl(var(--lv-fg) / 0.88);
   font-size: 1rem;
   line-height: 1.9;
   white-space: pre-wrap;
   padding: 1.5rem 1.75rem;
   user-select: text;
- }
+}
 
 /* Alignment overrides */
 .lv-scroll[data-align="center"] .sv-line,
@@ -120,6 +164,7 @@ const LYRICS_CSS = `
 .sv-line {
   padding: 0.45rem 0;
   cursor: pointer;
+  color: hsl(var(--lv-fg));
   will-change: transform, opacity;
   transform-origin: left center;
   -webkit-tap-highlight-color: transparent;
@@ -132,18 +177,18 @@ const LYRICS_CSS = `
   contain: layout style; /* PERF: limit paint scope */
 }
 .sv-line:focus-visible {
-  outline: 2px solid var(--lv-accent, rgba(79,172,254,0.6));
+  outline: 2px solid hsl(var(--primary) / 0.7);
   outline-offset: 4px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
-.sv-line--current { transform: scale(1.05);  opacity: 1;    color: var(--lv-accent, var(--color-primary)); text-shadow: 0 0 28px var(--lv-accent-glow, hsl(var(--wave-2) / 0.35)); }
-.sv-line--near1   { transform: scale(1.00);  opacity: .52;  color: hsl(var(--foreground) / 0.52); }
-.sv-line--near2   { transform: scale(.98);   opacity: .26;  color: hsl(var(--foreground) / 0.26); }
-.sv-line--far     { transform: scale(.96);   opacity: .1;   color: hsl(var(--foreground) / 0.1); }
-.sv-line--hidden  { transform: scale(.94);   opacity: 0;    pointer-events: none; }
+.sv-line--current { transform: scale(1.045); opacity: 1;    color: hsl(var(--lv-fg)); text-shadow: var(--lv-active-shadow); }
+.sv-line--near1   { transform: scale(1.00);  opacity: .66; }
+.sv-line--near2   { transform: scale(.985);  opacity: .48; }
+.sv-line--far     { transform: scale(.97);   opacity: .34; }
+.sv-line--hidden  { transform: scale(.95);   opacity: 0;    pointer-events: none; }
 @media (hover: hover) {
   .sv-line:not(.sv-line--current):not(.sv-line--hidden):hover {
-    opacity: .6;
+    opacity: .92;
     transform: scale(1.01);
   }
 }
@@ -161,10 +206,14 @@ const LYRICS_CSS = `
 }
 .kv-word__base {
   display: block;
-  color: hsl(var(--foreground) / .18);
+  color: hsl(var(--lv-fg) / .46);
   white-space: pre;
   user-select: none;
   transition: color .18s ease, text-shadow .18s ease;
+}
+/* Inactive karaoke lines: use full fg color so line opacity alone drives depth without double-multiplying alpha */
+.kv-line:not(.kv-line--current) .kv-word__base {
+  color: hsl(var(--lv-fg));
 }
 .kv-word__fill {
   position: absolute;
@@ -173,30 +222,24 @@ const LYRICS_CSS = `
   display: block;
   white-space: pre;
   pointer-events: none;
-  /* Gradient: accentColor (via --lv-accent) → white. Falls back to amber-blue if var not set. */
-  background: linear-gradient(
-    90deg,
-    var(--lv-accent, var(--color-accent)) 0%,
-    hsl(var(--foreground) / 0.92) 55%,
-    var(--color-foreground) 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: hsl(var(--lv-fg));
+  text-shadow: var(--lv-active-shadow);
   /* clip-path driven by --kv-fill; no CSS transition — rAF updates at 60fps */
   clip-path: inset(0 calc(100% - var(--kv-fill, 0%)) 0 0);
   will-change: clip-path;
 }
 .kv-word--active .kv-word__base {
-  color: hsl(var(--foreground) / .5);
-  text-shadow: 0 0 20px var(--lv-accent-glow, rgba(79,172,254,.4));
+  color: hsl(var(--lv-fg) / .52);
 }
-.kv-word--backing .kv-word__base { opacity: .4; font-style: italic; }
+.kv-word--active .kv-word__fill {
+  filter: drop-shadow(0 0 12px var(--lv-glow));
+}
+.kv-word--backing .kv-word__base { opacity: .6; font-style: italic; }
 .kv-word--done .kv-word__fill    { clip-path: inset(0 0 0 0); }
 
 /* degraded: hide per-word fill, highlight whole line */
 .kv-degraded .kv-word__fill { display: none; }
-.kv-degraded .kv-line--current .kv-word__base { color: var(--color-foreground); }
+.kv-degraded .kv-line--current .kv-word__base { color: hsl(var(--lv-fg)); text-shadow: var(--lv-active-shadow); }
 
 /* ── karaoke line ── */
 .kv-line {
@@ -213,19 +256,19 @@ const LYRICS_CSS = `
   contain: layout style;
 }
 .kv-line:focus-visible {
-  outline: 2px solid var(--lv-accent, rgba(79,172,254,0.6));
+  outline: 2px solid hsl(var(--primary) / 0.7);
   outline-offset: 4px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
-.kv-line--current      { transform: scale(1.055); opacity: 1;    filter: none; }
-.kv-line--near1        { transform: scale(1.005); opacity: .5;   filter: none; }
-.kv-line--near2        { transform: scale(.985);  opacity: .26;  filter: blur(.4px); }
-.kv-line--far          { transform: scale(.965);  opacity: .1;   filter: blur(.9px); }
-.kv-line--hidden       { transform: scale(.945);  opacity: 0;    filter: blur(2px);  pointer-events: none; }
-.kv-line--instrumental { opacity: .25; transform: scale(.92); letter-spacing: .45em; cursor: default; pointer-events: none; }
+.kv-line--current      { transform: scale(1.045); opacity: 1;    filter: none; }
+.kv-line--near1        { transform: scale(1.005); opacity: .66;  filter: none; }
+.kv-line--near2        { transform: scale(.985);  opacity: .48;  filter: blur(.2px); }
+.kv-line--far          { transform: scale(.97);   opacity: .34;  filter: blur(.45px); }
+.kv-line--hidden       { transform: scale(.95);   opacity: 0;    filter: blur(1.5px); pointer-events: none; }
+.kv-line--instrumental { opacity: .48; transform: scale(.92); letter-spacing: .45em; cursor: default; pointer-events: none; }
 @media (hover: hover) {
   .kv-line:not(.kv-line--current):not(.kv-line--instrumental):not(.kv-line--hidden):hover {
-    opacity: .58;
+    opacity: .92;
     filter: none;
     transform: scale(1.01);
   }
@@ -234,10 +277,10 @@ const LYRICS_CSS = `
 
 /* Beat pulse — CSS animation, not JS classList hack */
 @keyframes kv-beat {
-  0%   { transform: scale(1.055); }
-  25%  { transform: scale(1.085); }
-  60%  { transform: scale(1.050); }
-  100% { transform: scale(1.055); }
+  0%   { transform: scale(1.045); }
+  25%  { transform: scale(1.07); }
+  60%  { transform: scale(1.042); }
+  100% { transform: scale(1.045); }
 }
 /* data-beat attribute toggled by rAF — no React re-render needed */
 .kv-line--current[data-beat="1"] { animation: kv-beat 0.32s cubic-bezier(0.34,1.56,0.64,1) both; }
@@ -251,23 +294,30 @@ const LYRICS_CSS = `
   padding: 1.25rem 0;
 }
 .lv-dot {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: hsl(var(--foreground) / .2);
+  background: hsl(var(--lv-fg) / .28);
   transition: transform .28s ease, background .28s ease, opacity .28s ease;
 }
 /* data-lit driven by rAF -> no React state */
-.lv-dot[data-lit="1"] { transform: scale(2.2); background: var(--lv-accent, var(--color-wave-2)); opacity: 1; box-shadow: 0 0 8px var(--lv-accent, var(--color-wave-2)); }
+.lv-dot[data-lit="1"] {
+  transform: scale(2);
+  background: hsl(var(--primary));
+  opacity: 1;
+  box-shadow: 0 0 10px color-mix(in srgb, hsl(var(--primary)) 60%, transparent);
+}
 `;
 
-// Inject CSS synchronously — runs once at module evaluation on client
-// PERF-5: không delay bằng useEffect, không FOUC
-if (typeof document !== "undefined" && !document.getElementById(STYLE_ID)) {
-  const el = document.createElement("style");
-  el.id = STYLE_ID;
+// Inject CSS synchronously — always refresh content so HMR never keeps stale contrast rules
+if (typeof document !== "undefined") {
+  let el = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
+  if (!el) {
+    el = document.createElement("style");
+    el.id = STYLE_ID;
+    document.head.appendChild(el);
+  }
   el.textContent = LYRICS_CSS;
-  document.head.appendChild(el);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -543,7 +593,7 @@ const LyricsEmpty = memo(({ loading }: { loading: boolean }) => (
         {[0.4, 0.7, 1, 0.7, 0.4].map((h, i) => (
           <motion.span
             key={i}
-            className="w-1 rounded-full bg-white/35"
+            className="w-1 rounded-full bg-primary/55"
             animate={{ scaleY: [h, 1, h] }}
             transition={{
               duration: 0.85,
@@ -557,7 +607,13 @@ const LyricsEmpty = memo(({ loading }: { loading: boolean }) => (
       </div>
     ) : (
       <div className="flex flex-col items-center gap-3">
-        <div className="size-14 rounded-3xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center">
+        <div
+          className="size-14 rounded-3xl flex items-center justify-center border"
+          style={{
+            background: "hsl(var(--lv-fg) / 0.07)",
+            borderColor: "hsl(var(--lv-fg) / 0.14)",
+          }}
+        >
           <svg
             width="24"
             height="24"
@@ -567,7 +623,7 @@ const LyricsEmpty = memo(({ loading }: { loading: boolean }) => (
             strokeWidth="1.5"
             strokeLinecap="round"
             strokeLinejoin="round"
-            className="text-foreground/20"
+            style={{ color: "hsl(var(--lv-fg) / 0.45)" }}
           >
             <path d="M9 18V5l12-2v13" />
             <circle cx="6" cy="18" r="3" />
@@ -575,10 +631,18 @@ const LyricsEmpty = memo(({ loading }: { loading: boolean }) => (
           </svg>
         </div>
         <div className="text-center space-y-1">
-          <p className="text-foreground text-[13px] font-semibold">
+          <p
+            className="text-[13px] font-semibold"
+            style={{ color: "hsl(var(--lv-fg))" }}
+          >
             Chưa có lời bài hát
           </p>
-          <p className="text-foreground text-[11px]">Hãy tận hưởng giai điệu</p>
+          <p
+            className="text-[11px]"
+            style={{ color: "hsl(var(--lv-muted))" }}
+          >
+            Hãy tận hưởng giai điệu
+          </p>
         </div>
       </div>
     )}
@@ -754,20 +818,14 @@ const SyncedLyricsView = memo(
     }, [currentIndex]);
 
     return (
-      <div
-        className="relative h-full"
-        style={{
-          // Inject accent CSS variables so all child CSS rules respond dynamically
-          ["--lv-accent" as string]: accentColor,
-          ["--lv-accent-glow" as string]: `${accentColor}55`,
-        }}
-      >
+      <div className="relative h-full">
         <div
           ref={ambientRef}
           className="lv-ambient"
           style={{
-            background: `radial-gradient(ellipse 70% 38% at 50% 58%, ${accentColor}28, transparent 68%)`,
-            opacity: 0.07,
+            background:
+              "radial-gradient(ellipse 70% 38% at 50% 58%, color-mix(in srgb, var(--lv-accent) 26%, transparent), transparent 68%)",
+            opacity: 0.08,
           }}
           aria-hidden="true"
         />
@@ -999,7 +1057,7 @@ const KLine = memo(
             style={{
               fontSize: "1.35rem",
               letterSpacing: "0.5em",
-              color: "hsl(var(--foreground) / .24)",
+              color: "hsl(var(--lv-fg) / .38)",
             }}
           >
             {line.text}
@@ -1027,9 +1085,8 @@ const KLine = memo(
               lineHeight: 1.25,
               fontWeight: 900,
               letterSpacing: "-0.02em",
-              color: isCurrent
-                ? "var(--color-foreground)"
-                : "hsl(var(--foreground) / .18)",
+              color: "hsl(var(--lv-fg))",
+              textShadow: isCurrent ? "var(--lv-active-shadow)" : "none",
               transition: "color 0.3s ease",
             }}
           >
@@ -1065,7 +1122,7 @@ const KaraokeView = memo(
     lines,
     onSeek,
     focusRadius,
-    accentColor = "primary",
+    accentColor = "hsl(var(--primary))",
     degraded,
     align = "left",
   }: {
@@ -1125,26 +1182,27 @@ const KaraokeView = memo(
     }, [currentIndex]);
 
     return (
-      <div
-        className={cn("relative h-full", degraded && "kv-degraded")}
-        style={{
-          // Inject accent CSS variables so all child CSS rules respond dynamically
-          ["--lv-accent" as string]: accentColor,
-          ["--lv-accent-glow" as string]: `${accentColor}55`,
-        }}
-      >
+      <div className={cn("relative h-full", degraded && "kv-degraded")}>
         <div
           ref={ambientRef}
           className="lv-ambient"
           style={{
-            background: `radial-gradient(ellipse 68% 40% at 50% 60%, ${accentColor}2e, transparent 68%)`,
+            background:
+              "radial-gradient(ellipse 68% 40% at 50% 60%, color-mix(in srgb, var(--lv-accent) 28%, transparent), transparent 68%)",
             opacity: 0.08,
           }}
           aria-hidden="true"
         />
 
         {degraded && (
-          <span className="absolute top-3 right-4 z-10 text-[10px] text-white/30 bg-white/[0.06] border border-white/[0.08] px-2 py-0.5 rounded-full select-none pointer-events-none tracking-wide">
+          <span
+            className="absolute top-3 right-4 z-10 text-[10px] border px-2 py-0.5 rounded-full select-none pointer-events-none tracking-wide"
+            style={{
+              color: "hsl(var(--lv-muted))",
+              background: "hsl(var(--lv-fg) / 0.08)",
+              borderColor: "hsl(var(--lv-fg) / 0.14)",
+            }}
+          >
             Chế độ lời
           </span>
         )}
@@ -1210,14 +1268,24 @@ export const LyricsView = memo(
     isPlaying,
     onSeek,
     loading = false,
-    accentColor = "primary",
+    accentColor = "hsl(var(--primary))",
     qualityScore = 1,
     focusRadius = 0,
     align = "left",
+    surface = "default",
   }: LyricsViewProps) => {
     // Single rAF loop for the entire tree — not per-component
     const rafTimeRef = useRafTimeRef(currentTime, isPlaying);
     const degraded = qualityScore < QUALITY_THRESH;
+    const isDark = useIsDarkTheme();
+    const calibratedAccent = useMemo(
+      () =>
+        calibrateAccentForSurface(
+          accentColor,
+          surface === "media" || isDark ? "dark" : "light",
+        ),
+      [accentColor, surface, isDark],
+    );
 
     const handleSeek = useCallback(
       (ms: number) => onSeek?.(ms / 1000),
@@ -1281,7 +1349,13 @@ export const LyricsView = memo(
 
     return (
       <RafTimeContext.Provider value={rafTimeRef}>
-        <div className="h-full">{renderContent()}</div>
+        <div
+          className="lv-root h-full"
+          data-surface={surface}
+          style={{ ["--lv-accent" as string]: calibratedAccent }}
+        >
+          {renderContent()}
+        </div>
       </RafTimeContext.Provider>
     );
   },

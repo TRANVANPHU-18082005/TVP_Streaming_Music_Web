@@ -17,6 +17,7 @@ import {
   useMotionValue,
   useTransform,
   AnimatePresence,
+  useIsPresent,
   type Variants,
   type TargetAndTransition,
 } from "framer-motion";
@@ -115,36 +116,16 @@ const PLAYER_CSS = `
   .fp-stagger > *:nth-child(5) { animation: fp-stagger-up 240ms ease both 160ms; }
   .custom-scrollbar::-webkit-scrollbar { display: none; }
   .custom-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
-
-  /* ── FullPlayer theme-aware tokens ── */
-  .fp-surface {
-    --fp-fg: hsl(var(--foreground));
-    --fp-fg-muted: hsl(var(--muted-foreground));
-    --fp-fg-subtle: hsl(var(--muted-foreground) / 0.5);
-    --fp-fg-faint: hsl(var(--muted-foreground) / 0.3);
-    --fp-border: hsl(var(--border) / 0.7);
-    --fp-hover-bg: hsl(var(--muted) / 0.15);
-    --fp-active-bg: hsl(var(--primary) / 0.12);
-  }
-  .dark .fp-surface {
-    --fp-fg: hsl(0 0% 100%);
-    --fp-fg-muted: hsl(0 0% 100% / 0.7);
-    --fp-fg-subtle: hsl(0 0% 100% / 0.5);
-    --fp-fg-faint: hsl(0 0% 100% / 0.3);
-    --fp-border: hsl(0 0% 100% / 0.06);
-    --fp-hover-bg: hsl(0 0% 100% / 0.08);
-    --fp-active-bg: hsl(var(--primary) / 0.12);
-  }
 `;
 
-if (
-  typeof document !== "undefined" &&
-  !document.getElementById(PLAYER_STYLE_ID)
-) {
-  const s = document.createElement("style");
-  s.id = PLAYER_STYLE_ID;
+if (typeof document !== "undefined") {
+  let s = document.getElementById(PLAYER_STYLE_ID) as HTMLStyleElement | null;
+  if (!s) {
+    s = document.createElement("style");
+    s.id = PLAYER_STYLE_ID;
+    document.head.appendChild(s);
+  }
   s.textContent = PLAYER_CSS;
-  document.head.appendChild(s);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -355,15 +336,15 @@ IsolatedProgress.displayName = "IsolatedProgress";
 // ─────────────────────────────────────────────────────────────────────────────
 
 const VinylDisk = memo(
-  ({ src, isPlaying }: { src?: string; isPlaying: boolean }) => (
+  ({ src, isPlaying, accentColor }: { src?: string; isPlaying: boolean; accentColor?: string }) => (
     <div className="relative">
       {/* Outer glow ring — syncs with isPlaying */}
       <motion.div
         className="absolute rounded-full pointer-events-none"
         style={{
           inset: -6,
-          border: "2px solid hsl(var(--primary) / 0.25)",
-          boxShadow: "0 0 24px hsl(var(--brand-glow) / 0.18)",
+          border: `2px solid color-mix(in srgb, ${accentColor ?? "var(--fp-accent, hsl(var(--primary)))"} 42%, transparent)`,
+          boxShadow: `0 0 28px color-mix(in srgb, ${accentColor ?? "var(--fp-accent, hsl(var(--primary)))"} 48%, transparent)`,
         }}
         animate={{ opacity: isPlaying ? 1 : 0, scale: isPlaying ? 1 : 0.96 }}
         transition={{ duration: 0.5, ease: "easeInOut" }}
@@ -371,7 +352,7 @@ const VinylDisk = memo(
       <div
         className={cn(
           "relative aspect-square w-full max-w-[200px] lg:max-w-[300px]",
-          "rounded-full overflow-hidden border-[5px] border-border shadow-brand",
+          "rounded-full overflow-hidden border-[5px] border-media-border/15 ring-1 ring-media-border/10 shadow-[0_24px_64px_hsl(var(--media-bg)/0.72)]",
           isPlaying ? "animate-vinyl-slow" : "pause-animation",
         )}
         style={{ willChange: "transform" }}
@@ -387,13 +368,13 @@ const VinylDisk = memo(
           className="absolute inset-0"
           style={{
             background:
-              "radial-gradient(circle at 30% 25%, hsl(var(--foreground) / 0.07) 0%, transparent 55%), radial-gradient(circle at 70% 75%, hsl(var(--foreground) / 0.2) 0%, transparent 50%)",
+              "radial-gradient(circle at 30% 25%, hsl(var(--media-fg) / 0.08) 0%, transparent 55%), radial-gradient(circle at 70% 75%, hsl(var(--media-bg) / 0.28) 0%, transparent 50%)",
           }}
         />
         {[18, 32, 44].map((pct) => (
           <div
             key={pct}
-            className="absolute rounded-full"
+            className="absolute rounded-full border border-media-border/[0.06]"
             style={{
               inset: `${pct}%`,
             }}
@@ -431,8 +412,8 @@ const PlayButton = memo(
     const iconSize = size === "lg" ? 38 : 32;
     const sharedCls = cn(
       "control-btn relative flex items-center justify-center rounded-full shadow-lg",
-      "bg-foreground text-background",
-      "shadow-[0_8px_36px_hsl(var(--foreground)/0.18)] disabled:opacity-40 disabled:pointer-events-none",
+      "bg-primary text-primary-foreground ring-1 ring-primary/25",
+      "shadow-brand disabled:opacity-40 disabled:pointer-events-none",
     );
     const content = isLoading ? (
       <Loader2
@@ -489,7 +470,7 @@ const PlayButton = memo(
           </motion.span>
         </AnimatePresence>
         <motion.span
-          className="absolute inset-0 rounded-full bg-black/10 pointer-events-none"
+          className="absolute inset-0 rounded-full bg-primary-foreground/20 pointer-events-none"
           initial={{ scale: 0, opacity: 0.6 }}
           whileTap={{ scale: 1.9, opacity: 0 }}
           transition={{ duration: 0.42, ease: "easeOut" }}
@@ -497,7 +478,7 @@ const PlayButton = memo(
         <AnimatePresence>
           {isPlaying && (
             <motion.span
-              className="absolute inset-0 rounded-full ring-2 ring-foreground/20 pointer-events-none"
+              className="absolute inset-0 rounded-full ring-2 ring-primary/35 pointer-events-none"
               initial={RING_INITIAL}
               animate={RING_ANIMATE}
               exit={RING_EXIT}
@@ -828,16 +809,9 @@ const Toolbar = memo(
       {
         icon: (
           <div
-            className="px-2 py-0.5 rounded-lg border"
-            style={{
-              background: "hsl(var(--muted) / 0.3)",
-              borderColor: "hsl(var(--border) / 0.4)",
-            }}
+            className="px-2 py-0.5 rounded-lg border bg-media-surface/55 border-media-border/14"
           >
-            <span
-              className="text-[10px] font-black tracking-wide"
-              style={{ color: "hsl(var(--muted-foreground))" }}
-            >
+            <span className="text-[10px] font-mono tabular-nums font-bold tracking-wide text-media-fg-muted">
               {bitrate ? `${bitrate}k` : "--k"}
             </span>
           </div>
@@ -912,12 +886,12 @@ const Toolbar = memo(
             )}
           >
             {sleep.active ? (
-              <Moon className="size-5 text-primary animate-pulse" />
+              <Moon className="size-5 text-primary" />
             ) : (
               <Clock className="size-5" />
             )}
             {sleep.active && (
-              <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-[10px] font-bold rounded-full px-1.5 py-0.5 leading-none shadow-sm shadow-primary/40">
+              <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground font-mono tabular-nums text-[10px] font-bold rounded-full px-1.5 py-0.5 leading-none shadow-sm shadow-primary/40">
                 {Math.max(1, Math.ceil(sleep.remainingMs / 60000))}m
               </span>
             )}
@@ -940,7 +914,7 @@ const Toolbar = memo(
               "disabled:opacity-30 disabled:cursor-not-allowed",
               active
                 ? "text-primary bg-primary/12 shadow-[0_0_12px_hsl(var(--brand-glow)/0.2)]"
-                : "text-[var(--fp-fg-faint)] hover:text-[var(--fp-fg-muted)] hover:bg-[var(--fp-hover-bg)]",
+                : "text-[var(--fp-fg-subtle)] hover:text-[var(--fp-fg)] hover:bg-[var(--fp-hover-bg)]",
             )}
           >
             {icon}
@@ -960,7 +934,7 @@ const Toolbar = memo(
             "p-2 rounded-xl transition-colors",
             cinematicItem.active
               ? "text-primary bg-primary/12 shadow-[0_0_12px_hsl(var(--brand-glow)/0.2)]"
-              : "text-[var(--fp-fg-faint)] hover:text-[var(--fp-fg-muted)] hover:bg-[var(--fp-hover-bg)]",
+              : "text-[var(--fp-fg-subtle)] hover:text-[var(--fp-fg)] hover:bg-[var(--fp-hover-bg)]",
           )}
         >
           {cinematicItem.icon}
@@ -1024,7 +998,7 @@ const ViewHeader = memo(
                 animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
                 exit={{ opacity: 0, y: 4, filter: "blur(4px)" }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
-                className="text-[7px] font-bold uppercase tracking-[0.22em] text-(--fp-fg-muted) truncate"
+                className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--fp-fg-muted)] truncate"
                 aria-live="polite"
               >
                 {currentView === "artwork"
@@ -1035,7 +1009,7 @@ const ViewHeader = memo(
               </motion.span>
             </AnimatePresence>
           ) : (
-            <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-(--fp-fg-muted) truncate">
+            <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--fp-fg-muted)] truncate">
               {VIEW_LABEL[currentView]}
             </span>
           )}
@@ -1053,7 +1027,7 @@ const ViewHeader = memo(
                 currentSource?.type !== "single" && (
                   <MarqueeText
                     text={`${currentSource?.type}: ${currentSource?.title}  `}
-                    className="text-[10px] font-bold uppercase tracking-widest text-brand"
+                    className="text-[10px] font-bold uppercase tracking-widest text-media-fg/80"
                     speed={38}
                     pauseMs={1600}
                   />
@@ -1077,10 +1051,13 @@ const ViewHeader = memo(
                 onClick={() => handleViewChange(v)}
                 animate={{
                   width: currentView === v ? 20 : 6,
-                  opacity: currentView === v ? 1 : 0.28,
+                  opacity: currentView === v ? 1 : 0.35,
                 }}
                 transition={SP.pill}
-                className="h-[3px] rounded-full bg-foreground cursor-pointer"
+                className={cn(
+                  "h-[3px] rounded-full cursor-pointer transition-colors",
+                  currentView === v ? "bg-media-fg" : "bg-media-fg/35",
+                )}
               />
             ))}
           </div>
@@ -1142,7 +1119,7 @@ const MoodFloatingBar = memo(
             <button
               data-tour="fullplayer-collapse"
               onClick={onCollapse}
-              className="flex items-center justify-center size-9 rounded-full bg-black/40 hover:bg-black/65 text-white/90 hover:text-white backdrop-blur-md border border-white/10 active:scale-90 transition-all shadow-md cursor-pointer"
+              className="flex items-center justify-center size-9 rounded-full media-control shadow-md cursor-pointer active:scale-90 transition-all"
               aria-label="Thu nhỏ trình phát"
             >
               <ChevronDown className="size-5" strokeWidth={2.2} />
@@ -1155,7 +1132,7 @@ const MoodFloatingBar = memo(
 
         <div
           data-tour="fullplayer-tabs"
-          className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/10 shadow-lg"
+          className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-media-bg/55 backdrop-blur-md border border-media-border/15 shadow-lg"
           role="tablist"
           aria-label="Chuyển chế độ hiển thị"
         >
@@ -1180,7 +1157,7 @@ const MoodFloatingBar = memo(
                       transition={SP.pill}
                       className={cn(
                         "h-[3px] rounded-full transition-colors",
-                        isActive ? "bg-white" : "bg-white/50 group-hover:bg-white/80",
+                        isActive ? "bg-media-fg" : "bg-media-fg/45 group-hover:bg-media-fg/80",
                       )}
                     />
                   </button>
@@ -1198,7 +1175,7 @@ const MoodFloatingBar = memo(
             <button
               data-tour="fullplayer-more-options"
               onClick={handleMoreOptions}
-              className="flex items-center justify-center size-9 rounded-full bg-black/40 hover:bg-black/65 text-white/90 hover:text-white backdrop-blur-md border border-white/10 active:scale-90 transition-all shadow-md cursor-pointer"
+              className="flex items-center justify-center size-9 rounded-full media-control shadow-md cursor-pointer active:scale-90 transition-all"
               aria-label="Tuỳ chọn mở rộng"
             >
               <MoreHorizontal className="size-5" strokeWidth={2.2} />
@@ -1279,12 +1256,12 @@ const SwipeableViews = memo(
                   transition={{ duration: 1 }}
                   style={{
                     background:
-                      "radial-gradient(ellipse 60% 60% at 50% 50%, rgba(124,58,237,0.08) 0%, transparent 72%)",
+                      "radial-gradient(ellipse 60% 60% at 50% 50%, color-mix(in srgb, var(--fp-accent, hsl(var(--primary))) 22%, transparent) 0%, transparent 72%)",
                   }}
                 />
               )}
             </AnimatePresence>
-            <VinylDisk src={track.coverImage} isPlaying={isPlaying} />
+            <VinylDisk src={track.coverImage} isPlaying={isPlaying} accentColor={accentColor} />
           </motion.div>
         )}
 
@@ -1297,7 +1274,7 @@ const SwipeableViews = memo(
             animate="center"
             exit="exit"
             transition={SP.swipe}
-            className="absolute inset-0"
+            className="absolute inset-0 bg-transparent"
           >
             <ErrorBoundary name="lời bài hát" size="sm" resetKeys={[track._id]}>
               <Suspense
@@ -1317,6 +1294,7 @@ const SwipeableViews = memo(
                   currentTime={currentTime}
                   onSeek={onSeek}
                   accentColor={accentColor}
+                  surface="media"
                   loading={loadingLyrics}
                   focusRadius={focusMode ? 1 : 0}
                 />
@@ -1432,7 +1410,7 @@ const TrackInfoRow = memo(
         <MarqueeText
           text={track.title}
           className={cn(
-            "flex-1 min-w-0 font-semibold tracking-tight text-brand",
+            "flex-1 min-w-0 font-display font-bold tracking-tight text-media-fg",
             size === "sm" ? "text-sm" : "text-lg",
           )}
           speed={38}
@@ -1441,7 +1419,7 @@ const TrackInfoRow = memo(
         <ArtistDisplay
           mainArtist={track.artist}
           featuringArtists={track.featuringArtists}
-          className="text-[11px] flex items-center justify-center gap-1"
+          className="text-xs text-[var(--fp-fg-muted)] flex items-center justify-center gap-1 mt-0.5"
         />
       </div>
       {phase >= 1 ? (
@@ -1493,7 +1471,8 @@ const FullPlayerComponent = ({
   const [mountedViews, setMountedViews] = useState<Set<PlayerView>>(
     () => new Set<PlayerView>(["artwork"]),
   );
-  const { color: accentColor } = useImageColor(track.coverImage);
+  const { color: rawAccent, darkAccent } = useImageColor(track.coverImage);
+  const accentColor = darkAccent || rawAccent || "hsl(var(--primary))";
   const trackIds = useMemo(() => (track?._id ? [track._id] : []), [track?._id]);
   useSyncInteractions(trackIds, "like", "track", !!track?._id);
   const phase = usePhase();
@@ -1512,15 +1491,12 @@ const FullPlayerComponent = ({
   }, [isPlaying, duration]);
 
   // ── Sheet delegation: use global sheet context (centralized rendering)
-  const { openTrackSheet, closeContextSheet } = useContextSheet();
+  const { openTrackSheet, hasActiveSheet } = useContextSheet();
 
   const handleMoreOptions = useCallback(
     (t: ITrack) => openTrackSheet(t),
     [openTrackSheet],
   );
-  const closeSheet = useCallback(() => {
-    closeContextSheet();
-  }, [closeContextSheet]);
 
   const queueSheetRef = useRef<HTMLElement>(null);
   // Lazy fetch: chỉ fetch khi user vào tab Lyrics hoặc Mood
@@ -1557,19 +1533,20 @@ const FullPlayerComponent = ({
 
   useFocusTrap(showQueue, queueSheetRef as React.RefObject<HTMLElement>);
 
-  // PERF: merged Escape handlers — single listener instead of two
+  // PERF: merged Escape handlers — let Cinematic/Sheet close first, then Queue, then FullPlayer
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (isCinematic || hasActiveSheet) return;
       if (showQueue) {
         setShowQueue(false);
         return;
       }
-      closeSheet();
+      onCollapse();
     };
     document.addEventListener("keydown", h);
     return () => document.removeEventListener("keydown", h);
-  }, [showQueue, closeSheet]);
+  }, [isCinematic, hasActiveSheet, showQueue, onCollapse]);
 
   // Prefetch heavy view chunks shortly after mount to reduce latency on first open
   useEffect(() => {
@@ -1608,12 +1585,12 @@ const FullPlayerComponent = ({
   const toggleCinematic = useCallback(() => setIsCinematic((v) => !v), []);
   const isArtwork = currentView === "artwork";
   if (isLoading) {
-    return <FullPlayerSkeleton key="skeleton" />;
+    return <FullPlayerSkeleton key="skeleton" onCollapse={onCollapse} />;
   }
   return (
     <motion.div
-      className="fp-enter fp-surface fixed inset-0 z-[60] flex flex-col h-dvh overflow-hidden select-none bg-background isolate"
-      style={{ scale: cardScale }}
+      className="fp-surface fixed inset-0 z-[60] flex flex-col h-dvh overflow-hidden select-none bg-media-bg isolate"
+      style={{ scale: cardScale, ["--fp-accent" as string]: accentColor }}
       drag="y"
       dragConstraints={{ top: 0, bottom: 0 }}
       dragElastic={{ top: 0, bottom: 0.13 }}
@@ -1631,7 +1608,7 @@ const FullPlayerComponent = ({
     >
       <PlayerBackground
         coverImage={track.coverImage}
-        dominantColor="primary"
+        dominantColor={accentColor}
         focusMode={focusMode}
         isPlaying={isPlaying}
       />
@@ -1741,7 +1718,7 @@ const FullPlayerComponent = ({
 
         {/* ── RIGHT PANEL (desktop) ── */}
         <div
-          className="hidden lg:flex flex-col lg:w-[50%] xl:w-[45%] border-l overflow-hidden relative"
+          className="hidden lg:flex flex-col lg:w-[50%] xl:w-[45%] border-l overflow-hidden relative bg-media-bg/20 backdrop-blur-[2px]"
           style={{ borderColor: "var(--fp-border)" }}
         >
           <AnimatePresence mode="wait" initial={false}>
@@ -1758,14 +1735,14 @@ const FullPlayerComponent = ({
                 <div className="min-w-0">
                   <MarqueeText
                     text={track.title}
-                    className="text-3xl font-bold text-brand truncate leading-tight tracking-tight"
+                    className="font-display text-3xl font-bold text-foreground truncate leading-tight tracking-tight"
                     speed={38}
                     pauseMs={1600}
                   />
                   <ArtistDisplay
                     mainArtist={track.artist}
                     featuringArtists={track.featuringArtists}
-                    className="text-[11px] flex gap-1 items-center text-(--fp-fg-muted) mt-1 text-2xl"
+                    className="text-sm sm:text-base font-medium flex gap-1 items-center text-[var(--fp-fg-muted)] mt-1.5"
                   />
                 </div>
                 {phase >= 1 ? (
@@ -1829,28 +1806,50 @@ const FullPlayerComponent = ({
       {/* ── CINEMATIC MOOD VIDEO OVERLAY ── */}
       <AnimatePresence>
         {isCinematic && (
-          <Suspense fallback={null}>
-            <CinematicMoodOverlayLazy
-              track={track}
-              isPlaying={isPlaying}
-              duration={duration}
-              getCurrentTime={getCurrentTime}
-              onSeek={onSeek}
-              onClose={() => setIsCinematic(false)}
-              lyrics={lyrics}
-              accentColor={accentColor}
-            />
-          </Suspense>
+          <CinematicMoodShell key="cinematic-mood-shell">
+            <Suspense fallback={null}>
+              <CinematicMoodOverlayLazy
+                track={track}
+                isPlaying={isPlaying}
+                duration={duration}
+                getCurrentTime={getCurrentTime}
+                onSeek={onSeek}
+                onClose={() => setIsCinematic(false)}
+                lyrics={lyrics}
+                accentColor={accentColor}
+              />
+            </Suspense>
+          </CinematicMoodShell>
         )}
       </AnimatePresence>
     </motion.div>
   );
 };
 
+function CinematicMoodShell({ children }: { children: ReactNode }) {
+  const isPresent = useIsPresent();
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.25, ease: "easeOut" }}
+      className={
+        isPresent
+          ? "fixed inset-0 z-[200]"
+          : "fixed inset-0 z-[200] pointer-events-none [&_*]:pointer-events-none"
+      }
+    >
+      {children}
+    </motion.div>
+  );
+}
+
 export const FullPlayer = memo(
   FullPlayerComponent,
   (prev: FullPlayerProps, next: FullPlayerProps) =>
     prev.track._id === next.track._id &&
+    prev.isLoading === next.isLoading &&
     prev.listenCount === next.listenCount &&
     prev.duration === next.duration &&
     prev.isPlaying === next.isPlaying &&

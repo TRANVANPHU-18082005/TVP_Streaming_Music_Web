@@ -36,20 +36,15 @@ const SignatureHeader = memo(() => (
   <div className="flex items-start justify-between gap-4 mb-7 sm:mb-8">
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <div
-          className="flex items-center justify-center size-6 rounded-md"
-          style={{
-            background: "hsl(var(--brand) / 0.14)",
-            color: "hsl(var(--brand))",
-          }}
-        >
-          <Sparkles className="size-3.5" />
+        <div className="flex items-center justify-center size-6 rounded-md bg-primary/12 text-primary border border-primary/20">
+          <Sparkles className="size-3.5" aria-hidden="true" />
         </div>
-        <span className="text-overline" style={{ color: "hsl(var(--brand))" }}>
-          Đặc sắc
-        </span>
+        <span className="text-overline text-primary">Đặc sắc</span>
       </div>
-      <h2 className="text-section-title text-foreground leading-tight">
+      <h2
+        id="home-signature-heading"
+        className="text-section-title font-display text-foreground leading-tight"
+      >
         Đang có trên TVP
       </h2>
       <p className="text-section-subtitle hidden sm:block">
@@ -61,7 +56,7 @@ const SignatureHeader = memo(() => (
 SignatureHeader.displayName = "SignatureHeader";
 
 const CARD_BASE =
-  "group relative flex h-72 shrink-0 snap-start flex-col overflow-hidden rounded-[2rem] border border-border/40 bg-background/40 backdrop-blur-md transition-all duration-500 hover:-translate-y-2 hover:shadow-[0_8px_30px_rgb(0,0,0,0.12)] hover:border-border/80 dark:hover:shadow-[0_8px_30px_rgba(255,255,255,0.05)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand";
+  "group relative flex h-72 shrink-0 snap-start flex-col overflow-hidden rounded-3xl border border-border/70 bg-card/90 backdrop-blur-md shadow-raised transition-all duration-500 hover:-translate-y-1.5 hover:shadow-floating hover:border-primary/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 type StripCard =
   | { kind: "room"; room: MusicRoom }
@@ -95,7 +90,7 @@ function StripSkeleton() {
   return (
     <div className="flex gap-4 overflow-hidden" aria-hidden="true">
       {Array.from({ length: 5 }, (_, index) => (
-        <div key={index} className="skeleton h-72 w-64 shrink-0 rounded-[2rem]" />
+        <div key={index} className="skeleton h-72 w-64 shrink-0 rounded-3xl" />
       ))}
     </div>
   );
@@ -112,27 +107,27 @@ function RoomPreview({ room, reduced }: { room: MusicRoom; reduced: boolean }) {
       <div className={cn("absolute inset-0 bg-gradient-to-br opacity-20 transition-opacity duration-500 group-hover:opacity-40", theme.gradient)} />
 
       {/* Decorative background element */}
-      <div className="absolute -right-12 -top-12 size-40 rounded-full bg-brand/20 blur-3xl transition-all duration-500 group-hover:bg-brand/30 group-hover:blur-2xl" />
+      <div className="absolute -right-12 -top-12 size-40 rounded-full bg-primary/15 blur-3xl transition-all duration-500 group-hover:bg-primary/25 group-hover:blur-2xl" />
 
       <div className="relative flex h-full flex-col p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <span className="mb-3 inline-flex items-center rounded-full border border-border/50 bg-background/50 px-2.5 py-0.5 text-[10px] font-medium tracking-wide text-muted-foreground backdrop-blur-sm">
+            <span className="mb-3 inline-flex items-center rounded-full border border-border/60 bg-surface-1/75 px-2.5 py-0.5 text-[10px] font-medium tracking-wide text-muted-foreground backdrop-blur-sm">
               {theme.label}
             </span>
-            <h3 className="line-clamp-2 text-lg font-bold leading-tight text-foreground">{room.name}</h3>
+            <h3 className="line-clamp-2 font-display text-lg font-bold leading-tight text-foreground">{room.name}</h3>
           </div>
-          <span className="relative flex h-5 shrink-0 items-center gap-1.5 rounded-full border border-red-500/20 bg-red-500/10 px-2 text-[10px] font-bold tracking-wider text-red-500">
+          <span className="relative flex h-5 shrink-0 items-center gap-1.5 rounded-full border border-destructive/25 bg-destructive/10 px-2 text-[10px] font-bold tracking-wider text-destructive">
             <span className="relative flex size-1.5">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-red-500 opacity-75"></span>
-              <span className="relative inline-flex size-1.5 rounded-full bg-red-500"></span>
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-destructive opacity-75"></span>
+              <span className="relative inline-flex size-1.5 rounded-full bg-destructive"></span>
             </span>
             LIVE
           </span>
         </div>
 
         <div className="mt-auto">
-          <div className="mb-4 flex items-center gap-3 rounded-2xl border border-border/30 bg-background/40 p-3 transition-colors backdrop-blur-md group-hover:bg-background/60">
+          <div className="mb-4 flex items-center gap-3 rounded-2xl border border-border/60 bg-surface-1/75 p-3 transition-colors backdrop-blur-md group-hover:bg-surface-1">
             {room.currentTrack?.coverImage ? (
               <div className="relative size-12 shrink-0 overflow-hidden rounded-xl shadow-sm">
                 <ImageWithFallback
@@ -140,10 +135,10 @@ function RoomPreview({ room, reduced }: { room: MusicRoom; reduced: boolean }) {
                   alt=""
                   className="size-full object-cover transition-transform duration-500 group-hover:scale-110"
                 />
-                <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+                <div className="absolute inset-0 flex items-center justify-center bg-media-bg/45">
                   <div className={cn("eq-bars eq-bars--thin", reduced && "paused")} aria-hidden="true">
                     {[1, 2, 3, 4].map((bar) => (
-                      <div key={bar} className="eq-bar bg-white" style={{ height: `${24 + bar * 14}%` }} />
+                      <div key={bar} className="eq-bar bg-media-fg" style={{ height: `${24 + bar * 14}%` }} />
                     ))}
                   </div>
                 </div>
@@ -166,7 +161,7 @@ function RoomPreview({ room, reduced }: { room: MusicRoom; reduced: boolean }) {
               <Users className="size-3.5" aria-hidden="true" />
               {room.memberCount} thành viên
             </div>
-            <span className="text-brand opacity-0 transition-all duration-300 translate-x-2 group-hover:translate-x-0 group-hover:opacity-100">
+            <span className="text-primary font-semibold opacity-0 transition-all duration-300 translate-x-2 group-hover:translate-x-0 group-hover:opacity-100">
               Tham gia &rarr;
             </span>
           </div>
@@ -192,19 +187,19 @@ function CardRenderer({ card, reduced }: { card: StripCard; reduced: boolean }) 
             <ImageWithFallback src={cover} alt="" className="size-full object-cover transition-transform duration-700 group-hover:scale-110" />
           </div>
         ) : null}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent opacity-80 transition-opacity duration-300 group-hover:opacity-100" />
+        <div className="absolute inset-0 bg-gradient-to-t from-media-bg/90 via-media-bg/45 to-transparent opacity-80 transition-opacity duration-300 group-hover:opacity-100" />
 
-        <div className="absolute right-4 top-4 rounded-full border border-white/10 bg-black/30 p-2 text-white transition-transform duration-300 backdrop-blur-md group-hover:scale-110 group-hover:bg-brand">
+        <div className="absolute right-4 top-4 rounded-full border border-media-border/15 bg-media-bg/40 p-2 text-media-fg transition-transform duration-300 backdrop-blur-md group-hover:scale-110 group-hover:bg-primary group-hover:text-primary-foreground">
           <Mic2 className="size-4" />
         </div>
 
-        <div className="relative mt-auto flex flex-col gap-2 p-5 text-white">
-          <span className="inline-flex w-fit items-center rounded-md bg-white/20 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider backdrop-blur-sm">
+        <div className="relative mt-auto flex flex-col gap-2 p-5 text-media-fg">
+          <span className="inline-flex w-fit items-center rounded-md bg-media-border/20 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider backdrop-blur-sm">
             Karaoke
           </span>
           <h3 className="line-clamp-2 text-lg font-bold leading-tight drop-shadow-md">{card.recording.title}</h3>
-          <div className="mt-2 flex items-center gap-2 text-sm font-semibold text-white/90">
-            <span className="relative flex h-8 items-center justify-center rounded-full bg-brand px-4 transition-all duration-300 group-hover:bg-brand/80 group-hover:pr-3">
+          <div className="mt-2 flex items-center gap-2 text-sm font-semibold text-primary-foreground">
+            <span className="relative flex h-8 items-center justify-center rounded-full bg-primary px-4 transition-all duration-300 group-hover:bg-primary/85 group-hover:pr-3">
               Hát ngay
               <Activity className="ml-2 size-4 opacity-0 transition-all duration-300 -translate-x-2 group-hover:translate-x-0 group-hover:opacity-100" />
             </span>
@@ -226,16 +221,16 @@ function CardRenderer({ card, reduced }: { card: StripCard; reduced: boolean }) 
             <ImageWithFallback src={poster} alt="" className="size-full object-cover transition-transform duration-700 group-hover:scale-110" />
           </div>
         ) : null}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent transition-opacity duration-300" />
+        <div className="absolute inset-0 bg-gradient-to-t from-media-bg/90 via-media-bg/25 to-transparent transition-opacity duration-300" />
 
         <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-          <div className="flex size-12 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white backdrop-blur-md">
-            <Play className="ml-1 size-5 fill-white" />
+          <div className="flex size-12 items-center justify-center rounded-full border border-media-border/20 bg-media-bg/45 text-media-fg backdrop-blur-md">
+            <Play className="ml-1 size-5 fill-media-fg" />
           </div>
         </div>
 
-        <div className="relative mt-auto p-4 text-white">
-          <span className="mb-2 block text-[10px] font-medium uppercase tracking-widest text-white/70">Shorts</span>
+        <div className="relative mt-auto p-4 text-media-fg">
+          <span className="mb-2 block text-[10px] font-medium uppercase tracking-widest text-media-fg-muted">Shorts</span>
           <h3 className="line-clamp-2 text-sm font-semibold leading-snug drop-shadow-md">{title}</h3>
         </div>
       </Link>
@@ -247,39 +242,39 @@ function CardRenderer({ card, reduced }: { card: StripCard; reduced: boolean }) 
         to={`/${CLIENT_PATHS.CHART_TOP}`}
         className={cn(CARD_BASE, "w-72")}
       >
-        <div className="absolute inset-0 bg-gradient-to-br from-brand/10 via-background to-background opacity-50" />
-        <div className="absolute -right-16 -top-16 size-48 rounded-full bg-brand/10 blur-3xl transition-all duration-500 group-hover:bg-brand/20" />
+        <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-card to-card opacity-75" />
+        <div className="absolute -right-16 -top-16 size-48 rounded-full bg-primary/10 blur-3xl transition-all duration-500 group-hover:bg-primary/20" />
 
         <div className="relative flex h-full flex-col p-5">
           <div className="mb-4 flex items-center gap-3">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary border border-primary/20">
               <TrendingUp className="size-4" />
             </div>
-            <p className="text-sm font-bold uppercase tracking-wider text-foreground">BXH Hiện tại</p>
+            <p className="text-sm font-display font-bold uppercase tracking-wider text-foreground">BXH Hiện tại</p>
           </div>
 
           <div className="flex-1 space-y-3">
             {card.tracks.map((track, i) => (
               <div key={track._id} className="group/item flex items-center gap-3">
                 <span className={cn(
-                  "flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-bold",
-                  i === 0 ? "bg-amber-500/10 text-amber-500 dark:text-amber-400" :
-                    i === 1 ? "bg-slate-400/10 text-slate-500 dark:text-slate-300" :
-                      i === 2 ? "bg-orange-700/10 text-orange-600 dark:text-orange-400" :
+                  "flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-bold font-mono tabular-nums",
+                  i === 0 ? "bg-warning/15 text-warning" :
+                    i === 1 ? "bg-muted text-muted-foreground" :
+                      i === 2 ? "bg-primary/12 text-primary" :
                         "text-muted-foreground"
                 )}>
                   {track.rank}
                 </span>
-                <span className="truncate text-sm font-medium text-foreground transition-colors group-hover/item:text-brand">
+                <span className="truncate text-sm font-medium text-foreground transition-colors group-hover/item:text-primary">
                   {track.title}
                 </span>
               </div>
             ))}
           </div>
 
-          <div className="mt-4 flex items-center justify-between border-t border-border/50 pt-4">
+          <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-4">
             <span className="text-xs font-medium text-muted-foreground">Cập nhật liên tục</span>
-            <span className="text-xs font-semibold text-brand transition-transform group-hover:translate-x-1">
+            <span className="text-xs font-semibold text-primary transition-transform group-hover:translate-x-1">
               Xem Top 100 &rarr;
             </span>
           </div>
@@ -292,27 +287,27 @@ function CardRenderer({ card, reduced }: { card: StripCard; reduced: boolean }) 
       to={`/${CLIENT_PATHS.FOR_ME}`}
       className={cn(CARD_BASE, "w-64")}
     >
-      <div className="absolute inset-0 bg-gradient-to-br from-purple-500/10 via-brand/5 to-blue-500/10 opacity-50 transition-opacity duration-500 group-hover:opacity-100" />
+      <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-primary/[0.03] to-transparent opacity-65 transition-opacity duration-500 group-hover:opacity-100" />
 
-      <div className="absolute right-0 top-0 size-32 -translate-y-8 translate-x-8 rounded-full bg-brand/20 blur-3xl transition-transform duration-700 group-hover:scale-150" />
+      <div className="absolute right-0 top-0 size-32 -translate-y-8 translate-x-8 rounded-full bg-primary/18 blur-3xl transition-transform duration-700 group-hover:scale-150" />
 
       <div className="relative flex h-full flex-col justify-between p-6">
-        <div className="flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-brand/20 to-purple-500/20 text-brand shadow-inner ring-1 ring-white/10 transition-transform duration-500 group-hover:rotate-12 group-hover:scale-110">
+        <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/12 text-primary shadow-inner ring-1 ring-primary/20 transition-transform duration-500 group-hover:rotate-12 group-hover:scale-110">
           <Sparkles className="size-6" aria-hidden="true" />
         </div>
 
         <div>
-          <h3 className="mb-2 text-xl font-bold tracking-tight text-foreground">Dành cho tôi</h3>
-          <p className="text-sm font-medium leading-relaxed text-muted-foreground/80">
+          <h3 className="mb-2 font-display text-xl font-bold tracking-tight text-foreground">Dành cho tôi</h3>
+          <p className="text-sm font-medium leading-relaxed text-muted-foreground">
             Phiên nghe riêng được thiết kế riêng biệt dựa trên sở thích của bạn.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-sm font-bold text-brand transition-colors group-hover:text-brand/80">
+          <span className="text-sm font-bold text-primary transition-colors group-hover:text-primary/80">
             Khám phá ngay
           </span>
-          <Activity className="size-4 text-brand opacity-0 transition-all duration-300 -translate-x-2 group-hover:translate-x-0 group-hover:opacity-100" />
+          <Activity className="size-4 text-primary opacity-0 transition-all duration-300 -translate-x-2 group-hover:translate-x-0 group-hover:opacity-100" />
         </div>
       </div>
     </Link>
@@ -392,16 +387,10 @@ function StripContent() {
     return (
       <>
         <div
-          className="lg:block h-px"
+          className="h-px"
           style={{
-            background: `linear-gradient(
-                to right,
-                transparent,
-                hsl(var(--brand) / 0.3) 30%,
-                hsl(var(--brand) / 0.28) 70%,
-                transparent
-              )`,
-            boxShadow: "0 0 8px hsl(var(--brand) / 0.1)",
+            background:
+              "linear-gradient(to right, transparent, hsl(var(--primary) / 0.25) 30%, hsl(var(--primary) / 0.22) 70%, transparent)",
           }}
         />
         <section className="section-block section-block--base relative overflow-hidden" aria-busy="true">
@@ -447,16 +436,10 @@ function StripContent() {
   return (
     <>
       <div
-        className="lg:block h-px"
+        className="h-px"
         style={{
-          background: `linear-gradient(
-              to right,
-              transparent,
-              hsl(var(--brand) / 0.3) 30%,
-              hsl(var(--brand) / 0.28) 70%,
-              transparent
-            )`,
-          boxShadow: "0 0 8px hsl(var(--brand) / 0.1)",
+          background:
+            "linear-gradient(to right, transparent, hsl(var(--primary) / 0.25) 30%, hsl(var(--primary) / 0.22) 70%, transparent)",
         }}
       />
       <section className="section-block section-block--base relative overflow-hidden" aria-labelledby="home-signature-heading">

@@ -1,6 +1,3 @@
-// components/ArtistDisplay.tsx — Production v2.0
-// Upgraded: memo, cn() for className composition, stable ArtistChip key,
-// text-overflow truncate for player variant, "feat." label cleaner.
 import { memo } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -21,8 +18,6 @@ interface ArtistDisplayProps {
   className?: string;
 }
 
-// ─── Shared: one clickable artist chip ──────────────────────────────────────
-
 const ArtistChip = memo(
   ({
     artist,
@@ -38,16 +33,18 @@ const ArtistChip = memo(
         <Link
           to={`/artists/${artist.slug}`}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border text-xs transition-colors",
-            "border-white/10 hover:border-white/30 hover:text-white text-track-meta",
-            isMain ? "font-medium text-white border-white/20" : "text-white/60",
+            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+            "bg-surface-1/70 border-border/60 hover:border-primary/40 hover:text-primary",
+            isMain
+              ? "font-semibold text-foreground"
+              : "font-medium text-muted-foreground",
           )}
         >
           {artist.avatarUrl && (
             <img
               src={artist.avatarUrl}
               alt={artist.name}
-              className="h-5 w-5 rounded-full object-cover"
+              className="size-4 rounded-full object-cover shrink-0"
               loading="lazy"
               decoding="async"
             />
@@ -57,13 +54,14 @@ const ArtistChip = memo(
       );
     }
 
-    // list & player variants
     return (
       <Link
         to={`/artists/${artist.slug}`}
         className={cn(
-          "rounded text-xs text-truncate ",
-          isMain ? "font-medium text-track-meta" : "text-track-meta",
+          "rounded text-xs truncate hover:text-primary transition-colors",
+          isMain
+            ? "font-medium text-foreground/90"
+            : "text-muted-foreground",
         )}
       >
         {artist.name}
@@ -73,15 +71,11 @@ const ArtistChip = memo(
 );
 ArtistChip.displayName = "ArtistChip";
 
-// ─── Separator label ─────────────────────────────────────────────────────────
-
 const FeatLabel = memo(({ variant }: { variant: Variant }) => (
   <span
     className={cn(
-      "select-none",
-      variant === "detail"
-        ? "text-[11px] text-white/30"
-        : "text-[10px] text-muted-foreground/50",
+      "select-none text-muted-foreground/70",
+      variant === "detail" ? "text-[11px]" : "text-[10px]",
     )}
     aria-hidden="true"
   >
@@ -89,8 +83,6 @@ const FeatLabel = memo(({ variant }: { variant: Variant }) => (
   </span>
 ));
 FeatLabel.displayName = "FeatLabel";
-
-// ─── Main component ──────────────────────────────────────────────────────────
 
 export const ArtistDisplay = memo(
   ({
@@ -104,22 +96,20 @@ export const ArtistDisplay = memo(
     return (
       <span
         className={cn(
-          "flex items-center",
+          "flex items-center flex-wrap",
           variant === "detail" ? "gap-1.5" : "gap-0.5",
           className,
         )}
       >
-        {/* ── Main artist ──────────────────────────────────────────────────── */}
         <ArtistChip artist={mainArtist} isMain variant={variant} />
 
-        {/* ── Featuring artists ────────────────────────────────────────────── */}
         {hasFeaturing && (
           <>
             <FeatLabel variant={variant} />
 
             {featuringArtists.map((artist, index) => (
               <span
-                key={artist._id ?? (artist.slug as string) ?? `feat-${index}`}
+                key={artist._id ?? artist.slug ?? `feat-${index}`}
                 className="inline-flex items-center"
               >
                 <ArtistChip
@@ -127,10 +117,9 @@ export const ArtistDisplay = memo(
                   isMain={false}
                   variant={variant}
                 />
-                {/* comma between featuring artists, never after the last */}
                 {index < featuringArtists.length - 1 && (
                   <span
-                    className="text-xs text-white/30 -ml-0.5 select-none text-track-meta text-truncate"
+                    className="text-xs text-muted-foreground/60 -ml-0.5 select-none"
                     aria-hidden="true"
                   >
                     ,

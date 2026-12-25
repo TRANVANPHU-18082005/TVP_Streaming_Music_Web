@@ -158,7 +158,10 @@ class ProfileService {
                 author: {
                   _id: "$authorInfo._id",
                   name: {
-                    $ifNull: ["$authorInfo.name", "$authorInfo.displayName"],
+                    $ifNull: [
+                      "$authorInfo.name",
+                      { $ifNull: ["$authorInfo.fullName", "$authorInfo.username"] },
+                    ],
                   }, // Tương thích cả User/Artist
                   avatar: {
                     $ifNull: ["$authorInfo.avatar", "$authorInfo.photoURL"],
@@ -196,8 +199,35 @@ class ProfileService {
   /**
    * 4. CẬP NHẬT HỒ SƠ
    */
-  async updateUserProfile(userId: string, updateBody: any) {
-    const user = await User.findByIdAndUpdate(userId, updateBody, {
+  async updateUserProfile(
+    userId: string,
+    updateBody: {
+      fullName?: string;
+      name?: string;
+      bio?: string;
+      avatar?: string;
+    },
+    file?: Express.Multer.File,
+  ) {
+    const payload: Record<string, string> = {};
+
+    const resolvedFullName = updateBody.fullName ?? updateBody.name;
+    if (resolvedFullName !== undefined) payload.fullName = resolvedFullName;
+    if (updateBody.bio !== undefined) payload.bio = updateBody.bio;
+    if (file?.path) {
+      payload.avatar = file.path;
+    } else if (updateBody.avatar !== undefined) {
+      payload.avatar = updateBody.avatar;
+    }
+
+    if (Object.keys(payload).length === 0) {
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        "Phải cung cấp ít nhất một trường thông tin để cập nhật",
+      );
+    }
+
+    const user = await User.findByIdAndUpdate(userId, payload, {
       new: true,
       runValidators: true,
     }).select("-password");

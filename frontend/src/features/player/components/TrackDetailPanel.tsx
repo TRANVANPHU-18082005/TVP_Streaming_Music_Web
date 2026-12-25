@@ -324,7 +324,7 @@ const TrackInfoSection = memo(({ track }: { track: ITrack }) => {
         <div className="flex-1 min-w-0">
           <MarqueeText
             text={track.title}
-            className="font-bold tracking-tight text-brand text-[14px]"
+            className="font-display font-bold tracking-tight text-foreground text-sm"
             speed={38}
             pauseMs={1600}
           />
@@ -429,7 +429,7 @@ const RecommendedSection = memo(
           )}
           {isFetching && !isLoading && (
             <div className="flex justify-center py-1">
-              <Loader2 className="w-3.5 h-3.5 text-white/20 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 text-muted-foreground animate-spin" />
             </div>
           )}
         </div>
@@ -545,14 +545,14 @@ const ActionBar = memo(({ track }: { track: ITrack }) => {
         whileTap={{ scale: 0.96 }}
         transition={SP.snappy}
         onClick={handleAddToPlaylist}
-        className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[var(--fp-border)] hover:bg-[var(--fp-hover-bg)] text-[13px] font-semibold text-[var(--fp-fg-muted)] hover:text-[var(--fp-fg)] transition-colors border border-[var(--fp-border)]"
+        className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-surface-1/80 hover:bg-surface-2 text-[13px] font-semibold text-[var(--fp-fg-muted)] hover:text-[var(--fp-fg)] transition-colors border border-border/70"
       >
         <ListPlus className="w-4 h-4" />
         Thêm vào playlist
       </motion.button>
 
       {/* Like button — uses real Redux store via TrackLikeButton */}
-      <div className="flex items-center justify-center px-3 rounded-xl bg-[var(--fp-border)] border border-[var(--fp-border)] hover:bg-[var(--fp-hover-bg)] transition-colors">
+      <div className="flex items-center justify-center px-3 rounded-xl bg-surface-1/80 border border-border/70 hover:bg-surface-2 transition-colors">
         <TrackLikeButton id={track._id} />
       </div>
 
@@ -565,8 +565,8 @@ const ActionBar = memo(({ track }: { track: ITrack }) => {
         className={cn(
           "px-3.5 rounded-xl border transition-all duration-200",
           shared
-            ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-400"
-            : "bg-[var(--fp-border)] border-[var(--fp-border)] text-[var(--fp-fg-subtle)] hover:text-[var(--fp-fg)] hover:bg-[var(--fp-hover-bg)]",
+            ? "bg-success/15 border-success/30 text-success"
+            : "bg-surface-1/80 border-border/70 text-[var(--fp-fg-subtle)] hover:text-[var(--fp-fg)] hover:bg-surface-2",
         )}
       >
         <AnimatePresence mode="wait" initial={false}>

@@ -5,7 +5,7 @@
  * Tuân theo design system index.css — dark/light mode, glass, tokens.
  */
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 
@@ -68,18 +68,39 @@ const MusicRoomPage = () => {
   } = useRoomSocket(roomCode);
 
   const { messages, chatEndRef, chatContainerRef, isLoadingHistory, hasMoreHistory, loadMoreHistory } =
-    useRoomChat(roomCode);
+    useRoomChat(roomCode, Boolean(currentRoom));
 
   const error = useSelector(selectRoomError);
   const errorCode = useSelector(selectRoomErrorCode);
   const trackRequests = useSelector(selectTrackRequests);
 
-  const [votedTracks, setVotedTracks] = useState<Set<string>>(new Set());
   const [passwordPrompt, setPasswordPrompt] = useState("");
   const [needPassword, setNeedPassword] = useState(false);
   const [preview, setPreview] = useState<MusicRoom | null>(null);
   const [showMemberJoin, setShowMemberJoin] = useState(false);
   const memberEnteredRef = useRef(false);
+  const joinedRoomCodeRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (currentRoom?.roomCode) {
+      joinedRoomCodeRef.current = currentRoom.roomCode;
+    } else if (joinedRoomCodeRef.current && joinedRoomCodeRef.current !== roomCode) {
+      joinedRoomCodeRef.current = null;
+      memberEnteredRef.current = false;
+    }
+  }, [currentRoom?.roomCode, roomCode]);
+
+  const votedTracks = useMemo(() => {
+    const uid = currentUser?._id || currentUser?.id;
+    const set = new Set<string>();
+    if (!uid || !currentRoom?.queue) return set;
+    for (const item of currentRoom.queue) {
+      if (item.voters?.some((v) => String(v) === String(uid))) {
+        set.add(item.track._id);
+      }
+    }
+    return set;
+  }, [currentRoom?.queue, currentUser]);
 
   useEffect(() => {
     dispatch(setIsPlaying(false));
@@ -90,6 +111,7 @@ const MusicRoomPage = () => {
     if (!roomCode) return;
     if (!currentUser) return;
     if (!isConnected) return;
+    if (currentRoom?.roomCode === roomCode || joinedRoomCodeRef.current === roomCode) return;
     if (errorCode === RoomErrorCode.KICKED || errorCode === RoomErrorCode.ROOM_CLOSED) return;
 
     let isMounted = true;
@@ -137,6 +159,7 @@ const MusicRoomPage = () => {
 
   const enterRoom = (password?: string) => {
     memberEnteredRef.current = true;
+    joinedRoomCodeRef.current = roomCode ?? null;
     setShowMemberJoin(false);
     dispatch(setRoomError(null));
     setNeedPassword(false);
@@ -145,12 +168,6 @@ const MusicRoomPage = () => {
 
   const handleVote = (trackId: string) => {
     voteTrack(trackId);
-    setVotedTracks((prev) => {
-      const next = new Set(prev);
-      if (next.has(trackId)) next.delete(trackId);
-      else next.add(trackId);
-      return next;
-    });
   };
 
   const { removeFromQueueAsync, deleteRoomAsync } = useRoomMutations();
@@ -268,6 +285,7 @@ const MusicRoomPage = () => {
       memberCount={currentRoom.memberCount ?? 0}
       isHost={isHost}
       canControl={canControl}
+      coHosts={currentRoom.coHosts ?? []}
       queueMode={currentRoom.queueMode ?? "open"}
       isPublic={currentRoom.isPublic !== false}
       messages={messages}

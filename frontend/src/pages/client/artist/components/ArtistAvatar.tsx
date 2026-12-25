@@ -15,6 +15,7 @@ export type ArtistAvatarProps = {
 export const ArtistAvatar = memo<ArtistAvatarProps>(
   ({ src, name, palette, isPlaying = false, size = "lg" }) => {
     const isLg = size === "lg";
+    const initial = (name || "?").trim().charAt(0).toUpperCase() || "?";
 
     return (
       <div
@@ -59,32 +60,32 @@ export const ArtistAvatar = memo<ArtistAvatarProps>(
           className={cn(
             "relative z-10 border-background bg-card transition-[transform,box-shadow] duration-500 group-hover/avatar:scale-[1.02]",
             isLg
-              ? "size-[160px] sm:size-[210px] md:size-[260px] rounded-full border-[5px] sm:border-[7px] shadow-2xl"
-              : "size-20 rounded-2xl border-2 shadow-xl",
+              ? "size-[160px] sm:size-[210px] md:size-[260px] rounded-full border-[5px] sm:border-[7px] shadow-floating"
+              : "size-20 rounded-2xl border-2 shadow-raised",
           )}
           style={
             isPlaying && isLg
               ? {
-                  boxShadow: `0 0 0 3px ${palette.r(0.65)}, 0 24px 60px rgba(0,0,0,0.48)`,
+                  boxShadow: `0 0 0 3px ${palette.r(0.65)}, 0 24px 60px hsl(var(--media-bg) / 0.55)`,
                 }
               : undefined
           }
         >
           <AvatarImage
             src={src}
+            alt={name}
             className={cn(
               "object-cover transition-[filter] duration-700",
               isPlaying && isLg && "saturate-[1.12] brightness-[0.9]",
             )}
-            fetchPriority={isLg ? "high" : undefined}
           />
           <AvatarFallback
             className={cn(
-              "font-black bg-primary/20 text-primary",
+              "font-display font-black bg-primary/15 text-primary",
               isLg ? "text-5xl rounded-full" : "text-2xl rounded-2xl",
             )}
           >
-            {name[0]}
+            {initial}
           </AvatarFallback>
 
           <AnimatePresence>
@@ -94,10 +95,7 @@ export const ArtistAvatar = memo<ArtistAvatarProps>(
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.35 }}
-                className="absolute inset-0 rounded-full flex flex-col items-center justify-end pb-5 gap-2"
-                style={{
-                  background: `linear-gradient(to top, ${palette.r(0.82)} 0%, ${palette.r(0.18)} 55%, transparent 100%)`,
-                }}
+                className="absolute inset-0 rounded-full flex flex-col items-center justify-end pb-5 gap-2 bg-media-bg/65 border border-media-border/25 backdrop-blur-[2px]"
                 aria-hidden="true"
               >
                 <div className="eq-bars h-7">
@@ -105,11 +103,11 @@ export const ArtistAvatar = memo<ArtistAvatarProps>(
                     <span
                       key={i}
                       className="eq-bar"
-                      style={{ background: "rgba(255,255,255,0.88)" }}
+                      style={{ background: "hsl(var(--media-fg) / 0.9)" }}
                     />
                   ))}
                 </div>
-                <span className="text-[9px] font-black text-white/72 uppercase tracking-[0.22em]">
+                <span className="text-[9px] font-black text-media-fg/85 uppercase tracking-[0.22em]">
                   Đang phát
                 </span>
               </motion.div>

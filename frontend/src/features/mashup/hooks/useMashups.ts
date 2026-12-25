@@ -37,6 +37,8 @@ export const useCreateMashup = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["mashup-feed"] });
       queryClient.invalidateQueries({ queryKey: ["mashups-admin"] });
+      queryClient.invalidateQueries({ queryKey: ["mashup-my"] });
+      queryClient.invalidateQueries({ queryKey: ["mashup-detail"] });
     },
   });
 };
@@ -68,6 +70,8 @@ export const useUpdateMashup = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["mashups-admin"] });
       queryClient.invalidateQueries({ queryKey: ["mashup-feed"] });
+      queryClient.invalidateQueries({ queryKey: ["mashup-my"] });
+      queryClient.invalidateQueries({ queryKey: ["mashup-detail"] });
     },
   });
 };
@@ -81,6 +85,8 @@ export const useDeleteMashup = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["mashups-admin"] });
       queryClient.invalidateQueries({ queryKey: ["mashup-feed"] });
+      queryClient.invalidateQueries({ queryKey: ["mashup-my"] });
+      queryClient.invalidateQueries({ queryKey: ["mashup-detail"] });
     },
   });
 };
@@ -95,6 +101,8 @@ export const useToggleMashupPublish = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["mashups-admin"] });
       queryClient.invalidateQueries({ queryKey: ["mashup-feed"] });
+      queryClient.invalidateQueries({ queryKey: ["mashup-my"] });
+      queryClient.invalidateQueries({ queryKey: ["mashup-detail"] });
     },
   });
 };

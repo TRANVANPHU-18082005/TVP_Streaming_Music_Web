@@ -30,18 +30,16 @@ export const GenreCard = memo<GenreCardProps>(
     } = useGenrePlayback(genre);
     const isMobile = useIsMobile();
 
-    // ── Style động theo màu/gradient của genre ──
     const moodColorStyle = useMemo(() => {
       const style: React.CSSProperties & { "--local-shadow-color"?: string } = {
         "--local-shadow-color": genre.color || "var(--primary)",
         ...(genre.gradient
           ? { background: genre.gradient }
-          : { backgroundColor: genre.color || "hsl(var(--muted))" }),
+          : { backgroundColor: genre.color || "hsl(var(--surface-2))" }),
       };
       return style;
     }, [genre.color, genre.gradient]);
 
-    // ── Stop propagation khi click nút play (giống AlbumCard dùng stopProp) ──
     const handleQuickPlay = useCallback(
       (e: React.MouseEvent) => {
         e.preventDefault();
@@ -52,97 +50,90 @@ export const GenreCard = memo<GenreCardProps>(
     );
 
     return (
-      // Dùng <article> + onClick như AlbumCard thay vì <Link> bọc ngoài
-      // → tách biệt rõ "click card = navigate" vs "click play = play"
-      // → tránh nested interactive element (a > button) vi phạm a11y
       <article
         className={cn(
           "group cursor-pointer flex flex-col gap-3 relative",
-          "genre-card !overflow-visible p-2 rounded-2xl transition-all duration-300",
-          !isMobile && "hover:bg-muted/10",
-          isThisGenreActive && "bg-primary/5 shadow-brand-soft",
+          "genre-card !overflow-visible p-2 rounded-2xl border border-transparent transition-all duration-300",
+          !isMobile && "hover:bg-surface-1/80 hover:border-border/60",
+          isThisGenreActive && "bg-primary/[0.06] border-primary/25 shadow-raised",
           className,
         )}
       >
-        {/* ── ARTWORK CONTAINER — giữ aspect-square đồng bộ AlbumCard ── */}
         <Link
           to={`/genres/${genre.slug}`}
           className={cn(
-            "genre-card block aspect-square relative isolate overflow-hidden rounded-xl transition-all duration-500",
+            "genre-card block aspect-square relative isolate overflow-hidden rounded-2xl transition-all duration-500 bg-media-bg",
             isThisGenreActive
-              ? "ring-2 ring-primary shadow-glow-md"
+              ? "ring-2 ring-primary shadow-brand"
               : "ring-1 ring-border/50",
           )}
           style={moodColorStyle}
         >
-          {/* Background image hoặc solid color từ genre.color */}
           <ImageWithFallback
             src={genre.image}
             alt={genre.name}
             className={cn(
-              "img-cover transition-transform duration-1000",
-              !isMobile && "group-hover:scale-110",
-              // Làm mờ khi đang phát — giống AlbumCard
+              "img-cover transition-transform duration-700",
+              !isMobile && "group-hover:scale-105",
               isThisGenrePlaying && "blur-[2px] opacity-70 scale-105",
             )}
           />
 
-          {/* ── Premium Visualizer — chỉ hiện khi ACTIVE (kể cả pause) ── */}
           <AnimatePresence>
             {isThisGenreActive && (
               <motion.div
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
-                className="absolute inset-0 h-full flex items-center justify-center z-20 pointer-events-none bg-black/20 backdrop-blur-[2px]"
+                className="absolute inset-0 h-full flex items-center justify-center z-20 pointer-events-none bg-media-bg/35 backdrop-blur-[2px]"
               >
                 <PremiumMusicVisualizer
                   active={isThisGenrePlaying}
                   size={size === "lg" ? "md" : "sm"}
                   barCount={size === "lg" ? 24 : 16}
-                  className="drop-shadow-brand-glow"
                 />
               </motion.div>
             )}
           </AnimatePresence>
 
-          {/* Gradient overlay để text dễ đọc */}
           <div
             className={cn(
-              "absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-60 transition-opacity",
-              !isMobile && "group-hover:opacity-80"
+              "absolute inset-0 bg-gradient-to-t from-media-bg/75 via-media-bg/15 to-transparent opacity-60 transition-opacity",
+              !isMobile && "group-hover:opacity-80",
             )}
           />
 
-          {/* ── Trending Badge — top-left (Like Button chiếm top-right) ── */}
           {genre.isTrending && (
             <div className="absolute top-2.5 left-2.5 z-20">
-              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/20 backdrop-blur-md text-[10px] font-bold text-white border border-white/20">
-                <TrendingUp className="size-3 text-rose-400" />
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-overlay/75 backdrop-blur-md text-[10px] font-bold text-media-fg border border-media-border/40">
+                <TrendingUp className="size-3 text-warning" aria-hidden="true" />
                 HOT
               </span>
             </div>
           )}
 
-          {/* ── Play Button — giống hệt AlbumCard ── */}
           <div
             className={cn(
-              "absolute right-2 bottom-4 sm:bottom-3 md:right-3 md:bottom-3 z-20 transition-all duration-300 ease-out",
+              "absolute right-2.5 bottom-2.5 sm:right-3 sm:bottom-3 z-20 transition-all duration-300 ease-out",
               isThisGenreActive || isFetching
                 ? "translate-y-0 opacity-100 scale-100"
-                : cn(
-                    "translate-y-3 opacity-0 scale-90",
-                    isMobile ? "hidden" : "group-hover:translate-y-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 group-hover:scale-100"
-                  )
+                : isMobile
+                  ? "hidden"
+                  : "translate-y-3 opacity-0 scale-90 group-hover:translate-y-0 group-hover:opacity-100 group-hover:scale-100",
             )}
           >
             <button
               type="button"
               onClick={handleQuickPlay}
               disabled={isFetching}
+              aria-label={
+                isThisGenrePlaying
+                  ? `Tạm dừng ${genre.name}`
+                  : `Phát ${genre.name}`
+              }
               className={cn(
-                "control-btn control-btn--primary size-12 sm:size-14 shadow-glow-sm",
-                isThisGenreActive && "bg-primary text-white",
+                "control-btn control-btn--primary size-11 sm:size-12 shadow-brand",
+                isThisGenreActive && "bg-primary text-primary-foreground",
               )}
             >
               <AnimatePresence mode="wait">
@@ -153,7 +144,7 @@ export const GenreCard = memo<GenreCardProps>(
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                   >
-                    <Loader2 className="size-5 animate-spin" />
+                    <Loader2 className="size-5 animate-spin" aria-hidden="true" />
                   </motion.div>
                 ) : isThisGenrePlaying ? (
                   <motion.div
@@ -162,7 +153,7 @@ export const GenreCard = memo<GenreCardProps>(
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0.5, opacity: 0 }}
                   >
-                    <Pause className="size-5 fill-current" />
+                    <Pause className="size-5 fill-current" aria-hidden="true" />
                   </motion.div>
                 ) : (
                   <motion.div
@@ -171,25 +162,23 @@ export const GenreCard = memo<GenreCardProps>(
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0.5, opacity: 0 }}
                   >
-                    <Play className="size-5 ml-0.5 fill-current" />
+                    <Play className="size-5 ml-0.5 fill-current" aria-hidden="true" />
                   </motion.div>
                 )}
               </AnimatePresence>
             </button>
           </div>
 
-          {/* Active Glow Ring khi đang tải */}
           {isFetching && (
-            <div className="absolute inset-0 rounded-xl ring-2 ring-primary animate-glow-pulse pointer-events-none" />
+            <div className="absolute inset-0 rounded-2xl ring-2 ring-primary animate-glow-pulse pointer-events-none" />
           )}
         </Link>
 
-        {/* ── INFO SECTION — đồng bộ AlbumCard ── */}
         <div className="px-1 flex flex-col gap-1">
           <div className="flex items-center justify-between gap-2">
             <h3
               className={cn(
-                "text-track-title truncate transition-colors duration-200 flex-1",
+                "font-display text-track-title font-bold truncate transition-colors duration-200 flex-1",
                 isThisGenreActive
                   ? "text-primary"
                   : "text-foreground group-hover:text-primary",
@@ -198,7 +187,6 @@ export const GenreCard = memo<GenreCardProps>(
               {genre.name}
             </h3>
 
-            {/* Sóng nhạc mini cạnh tiêu đề — chỉ hiện khi Active, giống AlbumCard */}
             {isThisGenreActive && (
               <WaveformBars
                 active={isThisGenrePlaying}
@@ -208,13 +196,19 @@ export const GenreCard = memo<GenreCardProps>(
             )}
           </div>
 
-          {/* Sub-info: track count thay cho artist + releaseYear */}
-          <div className="flex items-center gap-2 text-track-meta truncate">
+          <div className="flex items-center gap-1.5 text-track-meta truncate">
+            {genre.color && (
+              <span
+                className="size-2 rounded-full shrink-0 border border-border/60"
+                style={{ backgroundColor: genre.color }}
+                aria-hidden="true"
+              />
+            )}
             {genre.description ? (
               <span className="truncate">{genre.description}</span>
             ) : (
-              <span className="text-duration">
-                {genre.trackCount?.toLocaleString()} bài hát
+              <span className="font-mono tabular-nums text-duration">
+                {(genre.trackCount ?? 0).toLocaleString("vi-VN")} bài hát
               </span>
             )}
           </div>
@@ -222,11 +216,16 @@ export const GenreCard = memo<GenreCardProps>(
       </article>
     );
   },
-  // Memo comparator — đồng bộ AlbumCard
   (p, n) =>
     p.genre._id === n.genre._id &&
+    p.genre.slug === n.genre.slug &&
     p.genre.image === n.genre.image &&
     p.genre.name === n.genre.name &&
+    p.genre.description === n.genre.description &&
+    p.genre.color === n.genre.color &&
+    p.genre.gradient === n.genre.gradient &&
+    p.genre.isTrending === n.genre.isTrending &&
+    p.genre.trackCount === n.genre.trackCount &&
     p.size === n.size,
 );
 

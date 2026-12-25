@@ -19,6 +19,11 @@ const ContinueShelf = lazy(() =>
     default: mod.ContinueShelf,
   })),
 );
+const HiddenGemsSection = lazy(() =>
+  import("@/features/for-me/components/HiddenGemsSection").then((mod) => ({
+    default: mod.HiddenGemsSection,
+  })),
+);
 const TopSevenSection = lazy(() => import("./TopSevenSection"));
 const HomeSignatureStrip = lazy(() => import("./HomeSignatureStrip"));
 const MashupHomeSection = lazy(() =>
@@ -205,9 +210,12 @@ export function SectionSkeleton({
                 {Array.from({ length: 3 }).map((_, i) => (
                   <div
                     key={i}
-                    className="skeleton w-[240px] sm:w-[280px] shrink-0 rounded-2xl"
-                    style={{ aspectRatio: "16/9" }}
-                  />
+                    className="w-[240px] sm:w-[280px] shrink-0 space-y-2.5"
+                  >
+                    <div className="skeleton skeleton-cover w-full aspect-square rounded-2xl" />
+                    <div className="skeleton skeleton-text w-2/3" />
+                    <div className="skeleton skeleton-text w-1/2" />
+                  </div>
                 ))}
               </div>
               {/* Desktop 4-col grid */}
@@ -216,11 +224,11 @@ export function SectionSkeleton({
                 aria-hidden="true"
               >
                 {Array.from({ length: 8 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="skeleton w-full rounded-2xl"
-                    style={{ aspectRatio: "3/2" }}
-                  />
+                  <div key={i} className="space-y-2.5">
+                    <div className="skeleton skeleton-cover w-full aspect-square rounded-2xl" />
+                    <div className="skeleton skeleton-text w-2/3" />
+                    <div className="skeleton skeleton-text w-1/2" />
+                  </div>
                 ))}
               </div>
             </>
@@ -228,11 +236,11 @@ export function SectionSkeleton({
 
           {variant === "strip" && (
             <div className="flex gap-4 overflow-hidden" aria-hidden="true">
-              <div className="skeleton h-72 w-64 shrink-0 rounded-[2rem]" />
-              <div className="skeleton h-72 w-64 shrink-0 rounded-[2rem]" />
-              <div className="skeleton h-72 w-72 shrink-0 rounded-[2rem]" />
-              <div className="skeleton h-72 w-44 shrink-0 rounded-[2rem]" />
-              <div className="skeleton h-72 w-64 shrink-0 rounded-[2rem]" />
+              <div className="skeleton h-72 w-64 shrink-0 rounded-3xl" />
+              <div className="skeleton h-72 w-64 shrink-0 rounded-3xl" />
+              <div className="skeleton h-72 w-72 shrink-0 rounded-3xl" />
+              <div className="skeleton h-72 w-44 shrink-0 rounded-3xl" />
+              <div className="skeleton h-72 w-64 shrink-0 rounded-3xl" />
             </div>
           )}
 
@@ -352,6 +360,10 @@ export function HomePage() {
       {user ? <HeroSelector /> : null}
       <HomeSection name="Bài hát" variant="track" altBackground>
         <TrackSection />
+      </HomeSection>
+
+      <HomeSection name="Kho báu từ thư viện" variant="card">
+        <HiddenGemsSection />
       </HomeSection>
 
       <HomeSection name="Bảng xếp hạng" variant="track" altBackground>

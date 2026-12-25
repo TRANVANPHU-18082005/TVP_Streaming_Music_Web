@@ -42,6 +42,7 @@ const ContextSheetContext = createContext<ContextSheetContextValue>({
   openTrackSheet: () => {},
   openSleepTimerSheet: () => {},
   closeContextSheet: () => {},
+  hasActiveSheet: false,
 });
 
 export function useContextSheet() {
@@ -166,6 +167,7 @@ export function ContextSheetProvider({
         openAddToPlaylistSheet,
         openSleepTimerSheet,
         closeContextSheet,
+        hasActiveSheet: Boolean(active),
       }}
     >
       {children}

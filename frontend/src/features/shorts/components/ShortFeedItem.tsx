@@ -17,7 +17,7 @@ import {
   SheetBackdrop,
   SheetWrapper,
 } from "@/app/context/sheetPrimitives";
-import { Share2, FileText, Wand2, Repeat, ChevronDown, Heart } from "lucide-react";
+import { Share2, FileText, Wand2, Repeat, ChevronDown, Heart, MoreHorizontal } from "lucide-react";
 import { CLIENT_PATHS } from "@/config/paths";
 import { shortsApi } from "../api/shortsApi";
 import { useAppSelector } from "@/store/hooks";
@@ -39,6 +39,10 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
   const user = useAppSelector((state) => state.auth.user);
   const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(short.likeCount || 0);
+
+  useEffect(() => {
+    setLikeCount(short.likeCount || 0);
+  }, [short._id, short.likeCount]);
 
   // ── Audio hook (đã fix race condition + reset + seek) ────────────────────
   const src = track?.hlsUrl || track?.trackUrl || "";
@@ -198,12 +202,12 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
   }, [track?._id, isAutoNext, onToggleAutoNext, short, shareShort, navigate]);
 
   if (!track) {
-    return <div className="relative w-full h-full bg-black snap-start snap-always" />;
+    return <div className="relative w-full h-full media-stage snap-start snap-always" />;
   }
 
   return (
     <div
-      className="relative w-full bg-black snap-start snap-always overflow-hidden select-none"
+      className="relative w-full media-stage snap-start snap-always overflow-hidden select-none"
       style={{ height: "100%" }}
       {...longPress}
       onClick={() => {
@@ -218,13 +222,13 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
       {isActive && autoplayBlocked && (
         <button
           type="button"
-          className="absolute inset-0 z-40 flex items-center justify-center bg-black/35"
+          className="absolute inset-0 z-40 flex items-center justify-center bg-media-bg/45"
           onClick={(e) => {
             e.stopPropagation();
             togglePlay();
           }}
         >
-          <span className="px-5 py-2.5 rounded-full bg-white text-black text-sm font-semibold">
+          <span className="px-5 py-2.5 rounded-full bg-media-fg text-media-bg text-sm font-semibold">
             Chạm để bật tiếng
           </span>
         </button>
@@ -248,7 +252,7 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
       </div>
 
       {/* ── Gradient scrims ──────────────────────────────────────────────── */}
-      <div className="absolute inset-0 z-10 bg-gradient-to-b from-black/40 via-transparent to-black/80 pointer-events-none" />
+      <div className="absolute inset-0 z-10 bg-gradient-to-b from-media-bg/45 via-transparent to-media-bg/85 pointer-events-none" />
 
       {/* ── Main Content Area ────────────────────────────────────────────── */}
       <div className="relative z-20 w-full h-full flex flex-col justify-end pointer-events-none">
@@ -263,9 +267,9 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.8 }}
                 transition={{ duration: 0.15 }}
-                className="w-16 h-16 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center"
+                className="w-16 h-16 rounded-full bg-media-bg/60 backdrop-blur-md flex items-center justify-center"
               >
-                <Loader2 className="w-7 h-7 text-white/80 animate-spin" />
+                <Loader2 className="w-7 h-7 text-media-fg/85 animate-spin" />
               </motion.div>
             ) : !isPlaying && isActive && !isLoading ? (
               <motion.div
@@ -274,9 +278,9 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.8 }}
                 transition={{ duration: 0.15 }}
-                className="w-20 h-20 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center"
+                className="w-20 h-20 rounded-full bg-media-bg/50 backdrop-blur-md flex items-center justify-center"
               >
-                <Play className="w-10 h-10 text-white opacity-80 ml-1" fill="white" />
+                <Play className="w-10 h-10 text-media-fg fill-media-fg opacity-85 ml-1" />
               </motion.div>
             ) : null}
           </AnimatePresence>
@@ -288,7 +292,7 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
 
             {/* Track cover + info */}
             <div className="flex-1 flex flex-col gap-1 mb-1 min-w-0">
-              <div data-tour="shorts-disc" className="flex items-center gap-2 max-w-full w-fit bg-white/10 hover:bg-white/20 backdrop-blur-md px-3 py-1.5 cursor-pointer rounded-full transition-colors border border-white/5 hover:border-white/15 shadow-sm overflow-hidden">
+              <div data-tour="shorts-disc" className="flex items-center gap-2 max-w-full w-fit media-control px-3 py-1.5 cursor-pointer rounded-full border-media-border/10 hover:border-media-border/20 shadow-sm overflow-hidden">
                 <div className={`relative w-6 h-6 rounded-full overflow-hidden shrink-0 ${isPlaying ? 'animate-spin' : ''}`}
                   style={{ animationDuration: '3s' }}>
                   <ImageWithFallback
@@ -298,17 +302,25 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
                 </div>
 
                 <div className="flex items-center gap-1.5 overflow-hidden flex-1 min-w-0">
-                  <Link to={`/tracks/${track._id}`} className="text-white/90 text-[13px] font-bold truncate hover:underline leading-tight block">
+                  <Link
+                    to={`/tracks/${track._id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-media-fg/95 text-[13px] font-bold truncate hover:underline leading-tight block"
+                  >
                     {track.title}
                   </Link>
                   {track.isExplicit && (
-                    <span className="text-[10px] font-bold text-white/80 border border-white/30 rounded px-1">E</span>
+                    <span className="text-[10px] font-bold text-media-fg/85 border border-media-border/30 rounded px-1">E</span>
                   )}
                   {track.artist && (
                     <>
-                      <span className="text-white/40 text-[10px] shrink-0 font-black">•</span>
-                      <Link to={`/artists/${track.artist?.slug}`} className="text-white/60 text-[11px] font-medium truncate hover:underline leading-tight block">
-                        {track.artist?.name || "Unknown Artist"}
+                      <span className="text-media-fg-muted/60 text-[10px] shrink-0 font-black">•</span>
+                      <Link
+                        to={`/artists/${track.artist?.slug || track.artist?._id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-media-fg-muted text-[11px] font-medium truncate hover:underline leading-tight block"
+                      >
+                        {track.artist?.name || "Nghệ sĩ ẩn danh"}
                       </Link>
                     </>
                   )}
@@ -319,7 +331,7 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
                 <div className="mt-1">
                   <MarqueeText
                     text={short.title}
-                    className="text-lg md:text-xl font-black text-white drop-shadow-lg group-hover:text-primary transition-colors"
+                    className="font-display text-lg md:text-xl font-bold text-media-fg drop-shadow-lg group-hover:text-primary transition-colors"
                     speed={30}
                   />
                 </div>
@@ -335,14 +347,14 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
                   }}
                 >
                   <p
-                    className={`text-[13px] text-white/90 drop-shadow-md leading-relaxed whitespace-pre-wrap transition-all duration-300 ${isCaptionExpanded ? 'max-h-[35vh] overflow-y-auto pr-2' : 'line-clamp-2'
+                    className={`text-[13px] text-media-fg/90 drop-shadow-md leading-relaxed whitespace-pre-wrap transition-all duration-300 ${isCaptionExpanded ? 'max-h-[35vh] overflow-y-auto pr-2' : 'line-clamp-2'
                       }`}
                     style={isCaptionExpanded ? { overscrollBehavior: 'contain' } : {}}
                   >
                     {short.caption}
                   </p>
                   {short.caption.length > 60 && (
-                    <span className="text-white font-bold text-[12px] mt-0.5 drop-shadow-md hover:underline inline-block">
+                    <span className="text-media-fg font-bold text-[12px] mt-0.5 drop-shadow-md hover:underline inline-block">
                       {isCaptionExpanded ? 'Thu gọn' : 'Xem thêm'}
                     </span>
                   )}
@@ -355,7 +367,7 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
           {/* ── Seekbar + Time display ─────────────────────────────────── */}
           <div className="mt-3 mb-1 pointer-events-auto" onClick={(e) => e.stopPropagation()}>
 
-            <div className="flex justify-between text-[10px] text-white/50 font-mono mb-1.5 px-0.5">
+            <div className="flex justify-between text-[10px] text-media-fg-muted/75 font-mono mb-1.5 px-0.5">
               <span>{fmtTime(currentSec)}</span>
               <span>{fmtTime(totalSec)}</span>
             </div>
@@ -370,14 +382,14 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
             >
-              <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-media-border/20 overflow-hidden">
                 <div
-                  className="h-full bg-white rounded-full transition-none"
+                  className="h-full bg-primary rounded-full transition-none"
                   style={{ width: `${displayProgress}%` }}
                 />
               </div>
               <div
-                className="absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white shadow-lg shadow-black/40 pointer-events-none"
+                className="absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-media-fg ring-2 ring-primary/60 shadow-lg shadow-media-bg/50 pointer-events-none"
                 style={{ left: `calc(${displayProgress}% - 8px)` }}
               />
             </div>
@@ -385,20 +397,40 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
         </div>
       </div>
 
-      <div data-tour="shorts-actions" className="absolute right-3 bottom-[35vh] z-30 flex flex-col items-center gap-3">
-        <button type="button" onClick={likeShort} className="flex flex-col items-center text-white">
-          <Heart className={`w-7 h-7 ${liked ? "fill-rose-500 text-rose-500" : ""}`} />
-          <span className="text-[11px]">{likeCount}</span>
-        </button>
+      <div data-tour="shorts-actions" className="absolute right-3 bottom-[34vh] z-30 flex flex-col items-center gap-3">
+        <div className="flex flex-col items-center gap-1">
+          <button
+            type="button"
+            onClick={likeShort}
+            aria-label={liked ? "Bỏ thích short" : "Thích short"}
+            aria-pressed={liked}
+            className="size-11 rounded-full media-control flex items-center justify-center transition-transform active:scale-90"
+          >
+            <Heart className={`size-5 ${liked ? "fill-destructive text-destructive" : "text-media-fg"}`} />
+          </button>
+          <span className="text-[11px] font-mono tabular-nums text-media-fg/90 drop-shadow-sm">{likeCount}</span>
+        </div>
         <button
           type="button"
           onClick={(event) => {
             event.stopPropagation();
             void shareShort();
           }}
-          className="text-white"
+          aria-label="Chia sẻ short"
+          className="size-11 rounded-full media-control flex items-center justify-center text-media-fg transition-transform active:scale-90"
         >
-          <Share2 className="w-6 h-6" />
+          <Share2 className="size-5" />
+        </button>
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            setIsDrawerOpen(true);
+          }}
+          aria-label="Tùy chọn short"
+          className="size-11 rounded-full media-control flex items-center justify-center text-media-fg transition-transform active:scale-90"
+        >
+          <MoreHorizontal className="size-5" />
         </button>
       </div>
 
@@ -424,7 +456,7 @@ export const ShortFeedItem = ({ short, isActive, prefetch = false, onEnd, isAuto
                   <ImageWithFallback src={track.coverImage} className="w-14 h-14 rounded-xl object-cover ring-1 ring-border shrink-0" />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-foreground truncate">{short.title || track.title}</p>
-                    <p className="text-xs text-muted-foreground truncate mt-0.5">{track.artist?.name || "Unknown"}</p>
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">{track.artist?.name || "Nghệ sĩ ẩn danh"}</p>
                   </div>
                 </div>
                 <div className="py-2">

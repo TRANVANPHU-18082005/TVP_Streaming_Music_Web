@@ -68,14 +68,10 @@ const makeRowVariants = (index: number, reduced: boolean) => ({
 
 const WaveDivider = memo(() => (
   <div
-    className="block h-px"
+    className="h-px"
     style={{
-      background: `linear-gradient(to right,
-        transparent,
-        hsl(var(--wave-5) / 0.3) 30%,
-        hsl(var(--wave-5) / 0.28) 70%,
-        transparent)`,
-      boxShadow: "0 0 8px hsl(var(--wave-5) / 0.1)",
+      background:
+        "linear-gradient(to right, transparent, hsl(var(--primary) / 0.25) 30%, hsl(var(--primary) / 0.22) 70%, transparent)",
     }}
   />
 ));
@@ -89,25 +85,14 @@ const ChartHeader = memo(({ viewAllHref }: { viewAllHref: string }) => (
   <div className="flex items-start justify-between gap-4 mb-7 sm:mb-8">
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <div
-          className="flex items-center justify-center size-6 rounded-md"
-          style={{
-            background: "hsl(var(--wave-5) / 0.12)",
-            color: "hsl(var(--wave-5))",
-          }}
-        >
+        <div className="flex items-center justify-center size-6 rounded-md bg-primary/12 text-primary border border-primary/20">
           <BarChart3 className="size-3.5" aria-hidden="true" />
         </div>
-        <span
-          className="text-overline"
-          style={{ color: "hsl(var(--wave-5))" }}
-        >
-          Xếp hạng
-        </span>
+        <span className="text-overline text-primary">Xếp hạng</span>
       </div>
 
       <h2
-        className="text-section-title text-foreground leading-tight"
+        className="text-section-title font-display text-foreground leading-tight"
         id="top-featured-tracks-heading"
       >
         Top nhạc nổi bật
@@ -120,11 +105,7 @@ const ChartHeader = memo(({ viewAllHref }: { viewAllHref: string }) => (
 
     <Link
       to={viewAllHref}
-      className={cn(
-        "group flex items-center gap-1.5 shrink-0 mt-1",
-        "text-sm font-medium text-brand opacity-70",
-        "hover:text-brand transition-colors duration-200 hover:opacity-100",
-      )}
+      className="group inline-flex items-center gap-1.5 shrink-0 mt-1 rounded-full px-3 py-1.5 text-xs sm:text-sm font-semibold text-primary bg-primary/[0.06] border border-primary/15 hover:bg-primary/12 hover:border-primary/30 transition-colors"
       aria-label="Xem tất cả bảng xếp hạng"
     >
       <span>Xem tất cả</span>

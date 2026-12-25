@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Play, Pause, Loader2, MoreHorizontal, Shuffle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AlbumLikeButton } from "@/features/interaction/components/LikeButton";
-import { Palette } from "@/utils/color";
+import { getContrastInk, type Palette } from "@/utils/color";
 import { IAlbumDetail } from "@/features/album";
 
 const SP_SNAPPY = { type: "spring", stiffness: 440, damping: 28 } as const;
@@ -35,12 +35,15 @@ export const AlbumActionBar = memo<AlbumActionBarProps>(
     onShuffle,
   }) => {
     const isCompact = density === "compact";
-    const playSz = isCompact ? "size-12" : "size-14 sm:size-16";
-    const playIconSz = isCompact ? "size-5" : "size-6 sm:size-7";
-    const ctrlSz = isCompact ? "size-10" : "size-10 sm:size-11";
+    const playSz = isCompact ? "size-11" : "size-12 sm:size-14";
+    const playIconSz = isCompact ? "size-4" : "size-5 sm:size-6";
+    const ctrlSz = isCompact ? "size-9" : "size-9 sm:size-11";
     const ctrlIconSz = isCompact ? "size-3.5" : "size-4";
     const canPlay = hasTracks && !isLoadingPlay;
     const canShuffle = hasTracks && !isLoadingShuffle;
+    const inkClass =
+      getContrastInk(palette.hex) === "dark" ? "text-media-bg" : "text-media-fg";
+
     const handleMore = useCallback(
       (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -48,34 +51,35 @@ export const AlbumActionBar = memo<AlbumActionBarProps>(
       },
       [album, handleMoreOptions],
     );
-    const playBtnStyle = useMemo(() => {
+
+    const playBtnStyle = useMemo<React.CSSProperties>(() => {
       const outline = isPlaying
         ? `${palette.glowShadow}, 0 0 0 5px ${palette.r(0.22)}`
         : palette.glowShadow;
       return {
         backgroundColor: palette.hex,
         boxShadow: outline,
-      } as React.CSSProperties;
-    }, [palette.hex, palette.glowShadow, isPlaying, palette]);
+      };
+    }, [palette, isPlaying]);
 
     return (
       <div
-        className="flex items-center gap-3"
+        className="flex items-center flex-nowrap gap-2 sm:gap-2.5 shrink-0"
         role="toolbar"
-        aria-label="Album controls"
+        aria-label="Điều khiển phát album"
       >
         <motion.button
           type="button"
           onClick={onPlay}
           disabled={!canPlay}
-          aria-label={isPlaying ? "Pause album" : "Play album"}
+          aria-label={isPlaying ? "Tạm dừng album" : "Phát album"}
           aria-pressed={isPlaying}
           className={cn(
             playSz,
-            "rounded-full flex items-center justify-center shrink-0 shadow-lg",
+            "rounded-full flex items-center justify-center shrink-0 shadow-brand border border-border/20",
             "transition-[box-shadow,transform] duration-300",
             "disabled:opacity-60 disabled:cursor-not-allowed",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
           )}
           style={playBtnStyle}
           whileHover={canPlay ? { scale: 1.06 } : undefined}
@@ -92,7 +96,7 @@ export const AlbumActionBar = memo<AlbumActionBarProps>(
                 transition={{ duration: 0.15 }}
               >
                 <Loader2
-                  className={cn(playIconSz, "text-white animate-spin")}
+                  className={cn(playIconSz, inkClass, "animate-spin")}
                   aria-hidden="true"
                 />
               </motion.span>
@@ -105,7 +109,7 @@ export const AlbumActionBar = memo<AlbumActionBarProps>(
                 transition={SP_SNAPPY}
               >
                 <Pause
-                  className={cn(playIconSz, "text-white fill-white")}
+                  className={cn(playIconSz, inkClass, "fill-current")}
                   aria-hidden="true"
                 />
               </motion.span>
@@ -118,7 +122,7 @@ export const AlbumActionBar = memo<AlbumActionBarProps>(
                 transition={SP_SNAPPY}
               >
                 <Play
-                  className={cn(playIconSz, "text-white fill-white ml-0.5")}
+                  className={cn(playIconSz, inkClass, "fill-current ml-0.5")}
                   aria-hidden="true"
                 />
               </motion.span>
@@ -130,15 +134,15 @@ export const AlbumActionBar = memo<AlbumActionBarProps>(
           type="button"
           onClick={onShuffle}
           disabled={!canShuffle}
-          aria-label="Shuffle album"
+          aria-label="Phát ngẫu nhiên"
           className={cn(
             ctrlSz,
-            "rounded-full flex items-center justify-center border border-border/50",
-            "bg-background/30 backdrop-blur-sm text-foreground/70",
-            "hover:text-foreground hover:bg-muted/60 hover:border-border",
+            "shrink-0 rounded-full flex items-center justify-center border border-border/60 shadow-raised",
+            "bg-card/85 backdrop-blur-sm text-foreground/80",
+            "hover:text-foreground hover:bg-surface-2 hover:border-border-strong",
             "transition-colors duration-150",
             "disabled:opacity-40 disabled:cursor-not-allowed",
-            "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           )}
           whileTap={canShuffle ? { scale: 0.9 } : undefined}
           transition={SP_SNAPPY}
@@ -153,13 +157,25 @@ export const AlbumActionBar = memo<AlbumActionBarProps>(
           )}
         </motion.button>
 
-        <AlbumLikeButton id={album?._id} variant="detail" />
+        <AlbumLikeButton
+          id={album?._id}
+          variant="detail"
+          className={cn("shrink-0", ctrlSz)}
+        />
+
         <button
-          className="rounded-full flex items-center justify-center border border-border/50  size-10  bg-background/30 backdrop-blur-sm text-foreground/70 hover:text-foreground hover:bg-muted/60 hover:border-border active:scale-90 transition-all"
-          aria-label="More options"
+          type="button"
+          className={cn(
+            ctrlSz,
+            "shrink-0 rounded-full flex items-center justify-center border border-border/60 shadow-raised",
+            "bg-card/85 backdrop-blur-sm text-foreground/80",
+            "hover:text-foreground hover:bg-surface-2 hover:border-border-strong active:scale-90 transition-all",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          )}
+          aria-label="Tùy chọn khác"
           onClick={handleMore}
         >
-          <MoreHorizontal className="size-6" strokeWidth={2} />
+          <MoreHorizontal className="size-4 sm:size-5" strokeWidth={2} />
         </button>
       </div>
     );

@@ -45,10 +45,7 @@ const SkeletonProgressLine = memo(() => (
     <div className="absolute inset-0 bg-foreground/[0.06]" />
     {/* Indeterminate shimmer sweep */}
     <div
-      className="absolute left-0 top-0 h-full w-1/3 bg-primary/30"
-      style={{
-        animation: "skeleton-sweep 1.6s ease-in-out infinite",
-      }}
+      className="absolute left-0 top-0 h-full w-1/3 bg-primary/30 animate-progress"
     />
   </div>
 ));
@@ -62,10 +59,7 @@ const SkeletonMobileProgressBar = memo(() => (
   <div className="absolute bottom-1 left-3 right-3 h-[2.5px] rounded-full overflow-hidden">
     <div className="absolute inset-0 bg-foreground/[0.08]" />
     <div
-      className="absolute left-0 top-0 h-full w-1/3 bg-primary/30"
-      style={{
-        animation: "skeleton-sweep 1.6s ease-in-out infinite",
-      }}
+      className="absolute left-0 top-0 h-full w-1/3 bg-primary/30 animate-progress"
     />
   </div>
 ));
@@ -89,7 +83,7 @@ const SkeletonVinyl = memo(({ size = 40 }: SkeletonVinylProps) => (
     />
     {/* Disc placeholder */}
     <div
-      className="rounded-full bg-foreground/[0.08] animate-pulse border border-black/10 dark:border-white/10"
+      className="rounded-full bg-foreground/[0.08] animate-pulse border border-border/70"
       style={{ width: size, height: size }}
     />
   </div>
@@ -228,17 +222,8 @@ export const MiniPlayerSkeleton = memo(
 
     return (
       <>
-        {/* Keyframe for the indeterminate sweep on progress lines */}
-        <style>{`
-          @keyframes skeleton-sweep {
-            0%   { transform: translateX(-100%); }
-            60%  { transform: translateX(400%); }
-            100% { transform: translateX(400%); }
-          }
-        `}</style>
-
         <div
-          className="fixed bottom-0 left-0 right-0 z-50 flex justify-center pointer-events-none md:pointer-events-auto"
+          className="fixed bottom-16 md:bottom-0 left-0 right-0 z-50 flex justify-center pointer-events-none md:pointer-events-auto"
           role="status"
           aria-label="Đang tải trình phát nhạc"
           aria-busy="true"
@@ -252,7 +237,7 @@ export const MiniPlayerSkeleton = memo(
               "pointer-events-auto relative overflow-hidden select-none",
               // Mobile: floating glass capsule
               "w-[calc(100%-1.25rem)] mb-3 h-[72px] rounded-2xl",
-              "shadow-brand glass-heavy",
+              "border border-border/70 md:border-0 shadow-floating md:shadow-none glass-heavy",
               // Desktop: full-width player bar
               "md:w-full md:mb-0 md:h-[76px] md:rounded-none md:player-bar",
             )}

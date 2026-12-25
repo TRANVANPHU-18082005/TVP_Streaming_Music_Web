@@ -132,9 +132,9 @@ const TrackCover = memo(
       {canPlay && (
         <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/cover:opacity-100 transition-opacity duration-200">
           {isActive && isPlaying ? (
-            <Pause className="size-3.5 text-white fill-white drop-shadow-md" />
+            <Pause className="size-3.5 text-media-fg fill-current drop-shadow-md" />
           ) : (
-            <Play className="size-3.5 text-white fill-white drop-shadow-md translate-x-0.5" />
+            <Play className="size-3.5 text-media-fg fill-current drop-shadow-md translate-x-0.5" />
           )}
         </div>
       )}

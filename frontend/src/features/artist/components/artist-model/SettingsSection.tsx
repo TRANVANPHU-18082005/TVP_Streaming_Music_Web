@@ -9,97 +9,98 @@ interface SettingsSectionProps {
 }
 
 const SettingsSection: React.FC<SettingsSectionProps> = ({ form }) => {
-  const isVerified = form.watch("isVerified");
+  const isVerified = Boolean(form.watch("isVerified"));
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Header Section */}
-      <div className="flex items-center gap-2 mb-4 pb-2 border-b border-border">
-        <ShieldAlert className="size-4 text-primary" />
+    <div className="space-y-4">
+      <div className="flex items-center gap-2 pb-2.5 border-b border-border/60">
+        <ShieldAlert className="size-4 text-primary" aria-hidden="true" />
         <h4 className="text-xs font-bold text-foreground uppercase tracking-widest">
-          Trạng thái & Bảo mật
+          Trạng thái xác minh
         </h4>
       </div>
 
-      {/* Verification Card */}
-      <div
-        // 🔥 FIX 1: Chuyển từ Label sang thẻ div onClick và ép shouldDirty
-        onClick={() => {
-          form.setValue("isVerified", !isVerified, { shouldDirty: true });
-        }}
+      <button
+        type="button"
+        aria-pressed={isVerified}
+        onClick={() =>
+          form.setValue("isVerified", !isVerified, { shouldDirty: true })
+        }
         className={cn(
-          "flex-1 flex flex-col gap-4 p-5 rounded-xl border-2 transition-all cursor-pointer group select-none relative overflow-hidden",
+          "w-full text-left flex flex-col gap-4 p-5 rounded-2xl border-2 transition-all cursor-pointer group select-none relative overflow-hidden",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           isVerified
-            ? "bg-blue-500/5 border-blue-500/50 shadow-sm"
-            : "bg-background border-input hover:border-foreground/30 hover:bg-muted/30",
+            ? "bg-info/10 border-info/45 shadow-raised"
+            : "bg-surface-1/60 border-border/70 hover:border-border-strong hover:bg-surface-2",
         )}
       >
         <div className="flex justify-between items-start w-full">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
             <div
               className={cn(
-                "size-9 rounded-full flex items-center justify-center transition-colors",
+                "size-10 rounded-xl flex items-center justify-center transition-colors",
                 isVerified
-                  ? "bg-blue-100 text-blue-600"
-                  : "bg-muted text-muted-foreground",
+                  ? "bg-info/15 text-info"
+                  : "bg-surface-2 text-muted-foreground",
               )}
             >
-              <ShieldCheck className="size-5" />
+              <ShieldCheck className="size-5" aria-hidden="true" />
             </div>
             <div>
               <span
                 className={cn(
-                  "font-bold text-sm block",
-                  isVerified ? "text-blue-700" : "text-foreground",
+                  "font-display font-bold text-sm block",
+                  isVerified ? "text-info" : "text-foreground",
                 )}
               >
-                Official Artist
+                Nghệ sĩ chính thức
               </span>
               <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">
-                Verification Status
+                Trạng thái xác minh
               </span>
             </div>
           </div>
 
-          {/* Custom Checkbox UI */}
           <div
             className={cn(
               "size-6 border-2 rounded-full flex items-center justify-center transition-all duration-300",
               isVerified
-                ? "bg-blue-500 border-blue-500 shadow-md scale-110"
+                ? "bg-info border-info shadow-raised scale-105"
                 : "bg-transparent border-muted-foreground/40",
             )}
           >
             <Check
               className={cn(
-                "size-3.5 text-white stroke-[4] transition-transform",
+                "size-3.5 text-primary-foreground stroke-[3] transition-transform",
                 isVerified ? "scale-100" : "scale-0",
               )}
+              aria-hidden="true"
             />
           </div>
         </div>
 
-        {/* Content Description */}
-        <div className="mt-2 space-y-2">
-          <p className="text-xs text-foreground/80 leading-relaxed font-medium">
+        <div className="space-y-2">
+          <p className="text-xs text-foreground/85 leading-relaxed font-medium">
             Kích hoạt huy hiệu{" "}
-            <span className="text-blue-600 font-bold">Tích xanh</span> cho hồ sơ
+            <span className="text-info font-bold">Tích xanh</span> cho hồ sơ
             nghệ sĩ này.
           </p>
-          <div className="text-[11px] text-muted-foreground bg-background/50 p-2 rounded-lg border border-border/50 z-10 relative">
+          <div className="text-[11px] text-muted-foreground bg-card/70 p-3 rounded-xl border border-border/60">
             <ul className="list-disc list-inside space-y-1">
-              <li>Tăng độ uy tín hiển thị.</li>
-              <li>Ưu tiên trong kết quả tìm kiếm.</li>
-              <li>Bảo vệ bản quyền nội dung.</li>
+              <li>Tăng độ uy tín hiển thị trên toàn hệ thống.</li>
+              <li>Ưu tiên trong kết quả tìm kiếm và gợi ý.</li>
+              <li>Bảo vệ bản quyền nội dung nghệ sĩ.</li>
             </ul>
           </div>
         </div>
 
-        {/* Decorative Background Element */}
         {isVerified && (
-          <div className="absolute -bottom-6 -right-6 size-24 bg-blue-500/10 rounded-full blur-2xl pointer-events-none" />
+          <div
+            aria-hidden="true"
+            className="absolute -bottom-6 -right-6 size-24 bg-info/15 rounded-full blur-2xl pointer-events-none"
+          />
         )}
-      </div>
+      </button>
     </div>
   );
 };

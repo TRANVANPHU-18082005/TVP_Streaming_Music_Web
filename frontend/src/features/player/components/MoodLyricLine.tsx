@@ -9,6 +9,7 @@ import {
   type CSSProperties,
 } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { calibrateAccentForSurface } from "@/utils/color";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CSS
@@ -18,12 +19,12 @@ const STYLE_ID = "__ml2-styles__";
 
 const CSS = `
 @keyframes ml-idle-pulse {
-  0%,100% { opacity: 0.15; transform: scale(1); filter: blur(1px); }
-  50%     { opacity: 0.6; transform: scale(1.15); filter: blur(0px); }
+  0%,100% { opacity: 0.25; transform: scale(1); filter: blur(0.5px); }
+  50%     { opacity: 0.85; transform: scale(1.18); filter: blur(0px); }
 }
 @keyframes ml-beat-glow {
-  0%   { filter: drop-shadow(0 0 12px var(--ml-accent-color, hsl(var(--foreground) / 0.8))) brightness(1.2); }
-  100% { filter: drop-shadow(0 0 0px transparent) brightness(1); }
+  0%   { filter: drop-shadow(0 0 14px color-mix(in srgb, var(--ml-accent-color, hsl(var(--primary))) 70%, transparent)) brightness(1.15); }
+  100% { filter: drop-shadow(0 2px 8px hsl(var(--media-bg) / 0.65)) brightness(1); }
 }
 .ml-idle-dot {
   animation: ml-idle-pulse 2.4s ease-in-out infinite;
@@ -32,7 +33,7 @@ const CSS = `
   animation: ml-beat-glow 0.4s ease-out;
 }
 
-/* Karaoke word fill */
+/* Karaoke word fill — always high-contrast media-fg over video */
 .ml-word {
   position: relative;
   display: inline-block;
@@ -40,57 +41,65 @@ const CSS = `
 }
 .ml-word__base {
   display: block;
-  color: hsl(var(--foreground) / 0.25);
+  color: hsl(var(--media-fg) / 0.50);
   white-space: pre;
   transition: color 0.15s ease, text-shadow 0.15s ease;
-  /* Multi-layered shadow cho base để chống chìm vào video sáng */
-  text-shadow: 0 2px 4px rgba(0,0,0,0.8), 0 4px 12px rgba(0,0,0,0.6), 0 0 20px rgba(0,0,0,0.4);
+  /* Multi-layered shadow để chống chìm vào khung hình video sáng */
+  text-shadow: 0 2px 4px hsl(var(--media-bg) / 0.85), 0 4px 12px hsl(var(--media-bg) / 0.65), 0 0 20px hsl(var(--media-bg) / 0.45);
 }
 .ml-word__fill {
   position: absolute; top: 0; left: 0;
   display: block; white-space: pre;
   pointer-events: none;
-  -webkit-background-clip: text; background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: hsl(var(--media-fg));
   clip-path: inset(0 calc(100% - var(--ml-fill, 0%)) 0 0);
   will-change: clip-path;
   transition: clip-path 0.05s linear;
-  /* Drop shadow xịn cho phần fill */
-  filter: drop-shadow(0 2px 8px rgba(0,0,0,0.5));
+  text-shadow:
+    0 2px 6px hsl(var(--media-bg) / 0.85),
+    0 0 20px color-mix(in srgb, var(--ml-accent-color, hsl(var(--primary))) 55%, transparent);
 }
 .ml-word--active .ml-word__base {
-  color: hsl(var(--foreground) / 0.4);
+  color: hsl(var(--media-fg) / 0.58);
 }
 .ml-word--done .ml-word__fill { clip-path: inset(0 0 0 0); }
 
 /* Degraded: no fill */
 .ml-degraded .ml-word__fill { display: none; }
-.ml-degraded .ml-line-active .ml-word__base { color: hsl(var(--foreground)); text-shadow: 0 2px 8px rgba(0,0,0,0.9), 0 0 24px rgba(0,0,0,0.7); }
+.ml-degraded .ml-line-active .ml-word__base {
+  color: hsl(var(--media-fg));
+  text-shadow: 0 2px 8px hsl(var(--media-bg) / 0.9), 0 0 24px hsl(var(--media-bg) / 0.7);
+}
 
-/* Synced mode: whole-line highlight */
+/* Synced mode: whole-line highlight — crisp media-fg + accent halo */
 .ml-synced-text {
   transition: color 0.3s ease, text-shadow 0.3s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
   display: inline-block;
-  text-shadow: 0 2px 6px rgba(0,0,0,0.8), 0 8px 16px rgba(0,0,0,0.6), 0 0 24px rgba(0,0,0,0.5);
+  text-shadow: 0 2px 6px hsl(var(--media-bg) / 0.85), 0 8px 16px hsl(var(--media-bg) / 0.65), 0 0 24px hsl(var(--media-bg) / 0.5);
 }
 .ml-synced-text--active {
-  color: var(--color-primary);  
+  color: hsl(var(--media-fg));
   transform: scale(1.02);
-  text-shadow: 0 2px 6px rgba(0,0,0,0.8), 0 8px 16px rgba(0,0,0,0.6), 0 0 32px var(--ml-accent-color, hsl(var(--foreground) / 0.4));
+  text-shadow:
+    0 2px 6px hsl(var(--media-bg) / 0.88),
+    0 8px 18px hsl(var(--media-bg) / 0.65),
+    0 0 28px color-mix(in srgb, var(--ml-accent-color, hsl(var(--primary))) 55%, transparent);
 }
 .ml-synced-text--inactive {
-  color: hsl(var(--foreground) / 0.3);
+  color: hsl(var(--media-fg) / 0.45);
   transform: scale(0.98);
 }
 `;
 
 function injectStyles() {
   if (typeof document === "undefined") return;
-  if (document.getElementById(STYLE_ID)) return;
-  const s = document.createElement("style");
-  s.id = STYLE_ID;
+  let s = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
+  if (!s) {
+    s = document.createElement("style");
+    s.id = STYLE_ID;
+    document.head.appendChild(s);
+  }
   s.textContent = CSS;
-  document.head.appendChild(s);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -115,7 +124,6 @@ const MoodKWord = memo(
     rafMs,
     active,
     fontSize,
-    accentColor,
   }: {
     word: string;
     startTime: number;
@@ -123,7 +131,6 @@ const MoodKWord = memo(
     rafMs: number;
     active: boolean;
     fontSize: string;
-    accentColor: string;
   }) => {
     const fillRef = useRef<HTMLSpanElement>(null);
 
@@ -145,9 +152,6 @@ const MoodKWord = memo(
     const isDone = progress >= 1;
     const isActive = active && progress > 0 && !isDone;
 
-    // Sử dụng accentColor để tạo gradient sáng đẹp mắt
-    const fillGradient = `linear-gradient(90deg, ${accentColor} 0%, hsl(var(--foreground)) 60%, hsl(var(--foreground)) 100%)`;
-
     return (
       <span
         className={`ml-word${isActive ? " ml-word--active" : ""}${isDone ? " ml-word--done" : ""}`}
@@ -158,7 +162,7 @@ const MoodKWord = memo(
         <span
           ref={fillRef}
           className="ml-word__fill"
-          style={{ fontSize, background: fillGradient }}
+          style={{ fontSize }}
           aria-hidden="true"
         >
           {word}
@@ -207,7 +211,7 @@ export const MoodLyricLine = memo(
     currentIndex,
     currentStartTimeMs,
     beatKey = -1,
-    accentColor = "primary",
+    accentColor = "hsl(var(--primary))",
     degraded = false,
     mode = "synced",
     onSeek,
@@ -246,6 +250,11 @@ export const MoodLyricLine = memo(
       return "clamp(11px, 1.65vw, 14px)";
     }, [currentText.length]);
 
+    const resolvedAccent = useMemo(
+      () => calibrateAccentForSurface(accentColor, "dark"),
+      [accentColor],
+    );
+
     const wrapperStyle: CSSProperties = {
       position: "absolute",
       bottom: 0,
@@ -253,7 +262,8 @@ export const MoodLyricLine = memo(
       right: 0,
       paddingBottom: 40,
       paddingTop: 80,
-      background: "transparent",
+      background:
+        "linear-gradient(to top, hsl(var(--media-bg) / 0.82) 0%, hsl(var(--media-bg) / 0.38) 55%, transparent 100%)",
       pointerEvents: "none",
       zIndex: 30,
       display: "flex",
@@ -318,9 +328,9 @@ export const MoodLyricLine = memo(
                   lineHeight: 1.1,
                   userSelect: "none",
                   textAlign: "center",
-                  // Set CSS variable cho accent color để xài trong animation
+                  // Set CSS variable cho accent glow (text luôn là --media-fg tương phản cao)
                   ...({
-                    "--ml-accent-color": accentColor,
+                    "--ml-accent-color": resolvedAccent,
                   } as React.CSSProperties),
                 }}
               >
@@ -345,7 +355,6 @@ export const MoodLyricLine = memo(
                           rafMs={rafMs}
                           active={true}
                           fontSize={fontSize}
-                          accentColor={accentColor}
                         />
                       ))}
                     </span>
@@ -382,14 +391,14 @@ export const MoodLyricLine = memo(
                 {[0, 1, 2].map((i) => (
                   <div
                     key={i}
-                    className="ml-idle-dot bg-primary"
+                    className="ml-idle-dot"
                     style={{
                       width: 6,
                       height: 6,
                       borderRadius: "50%",
-                      background: accentColor,
-                      opacity: 0.6,
-                      boxShadow: `0 0 12px ${accentColor}`,
+                      background: "hsl(var(--media-fg))",
+                      opacity: 0.75,
+                      boxShadow: `0 0 12px ${resolvedAccent}`,
                       animationDelay: `${i * 0.4}s`,
                     }}
                   />

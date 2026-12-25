@@ -13,7 +13,7 @@ const TrendingTagSkeleton = () => (
     {Array.from({ length: 8 }).map((_, i) => (
       <div
         key={i}
-        className="h-9 rounded-full dark:bg-white/[0.05] bg-black/[0.04] animate-pulse"
+        className="h-9 rounded-full skeleton"
         style={{ width: `${70 + (i % 3) * 30}px` }}
       />
     ))}
@@ -56,7 +56,7 @@ const SearchHomeState = memo(
       {recentSearches.length > 0 && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 dark:text-white/55 text-gray-600">
+            <div className="flex items-center gap-2 text-muted-foreground">
               <Clock className="size-4 text-primary" />
               <span className="text-[11px] font-black uppercase tracking-[0.2em]">
                 Lịch sử
@@ -64,7 +64,7 @@ const SearchHomeState = memo(
             </div>
             <button
               onClick={onClearAllHistory}
-              className="text-[11px] font-bold dark:text-white/28 text-gray-400 hover:text-destructive transition-colors"
+              className="text-[11px] font-bold text-muted-foreground/70 hover:text-destructive transition-colors"
             >
               Xóa tất cả
             </button>
@@ -79,17 +79,17 @@ const SearchHomeState = memo(
                 transition={{ ...SPRING_FAST, delay: i * 0.03 }}
                 className={cn(
                   "group flex items-center gap-1.5 px-3.5 py-1.5 rounded-full cursor-pointer",
-                  "dark:bg-white/[0.06] bg-white border dark:border-white/[0.08] border-black/[0.08]",
-                  "dark:hover:border-primary/30 hover:border-primary/25 transition-all duration-200",
-                  "text-[13px] dark:text-white/70 text-gray-700 font-medium",
+                  "bg-card border border-border",
+                  "hover:border-primary/40 transition-all duration-200",
+                  "text-[13px] text-foreground/85 font-medium shadow-raised",
                 )}
                 onClick={() => onTagClick(term)}
               >
-                <History className="size-3 dark:text-white/30 text-gray-400 shrink-0" />
+                <History className="size-3 text-muted-foreground shrink-0" />
                 <span>{term}</span>
                 <button
                   onClick={(e) => onRemoveHistory(e, term)}
-                  className="opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity ml-0.5 dark:hover:text-white hover:text-gray-900"
+                  className="opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity ml-0.5 text-muted-foreground hover:text-foreground"
                 >
                   <X className="size-3" />
                 </button>
@@ -101,7 +101,7 @@ const SearchHomeState = memo(
 
       {/* Trending */}
       <div className="space-y-4">
-        <div className="flex items-center gap-2 dark:text-white/55 text-gray-600">
+        <div className="flex items-center gap-2 text-muted-foreground">
           <Flame className="size-4 text-primary" />
           <span className="text-[11px] font-black uppercase tracking-[0.2em]">
             Đang thịnh hành
@@ -132,11 +132,10 @@ const SearchHomeState = memo(
                 onClick={() => onTagClick(term)}
                 className={cn(
                   "group flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-semibold",
-                  "dark:bg-white/[0.06] bg-white border dark:border-white/[0.08] border-black/[0.08]",
-                  "dark:text-white/65 text-gray-700",
-                  "dark:hover:border-primary/35 hover:border-primary/30",
-                  "dark:hover:text-white hover:text-primary",
-                  "transition-colors duration-200 shadow-sm",
+                  "bg-card border border-border",
+                  "text-foreground/85",
+                  "hover:border-primary/40 hover:text-primary",
+                  "transition-colors duration-200 shadow-raised",
                 )}
               >
                 <TrendingUp className="size-3 group-hover:opacity-100 transition-opacity text-primary" />

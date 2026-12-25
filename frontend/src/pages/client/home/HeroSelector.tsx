@@ -156,7 +156,7 @@ const toTrackItem = (t: ITrack): HeroItem => ({
   subtitlePrefix: "Trình bày bởi",
   description: t.description,
   coverImage: t.coverImage,
-  themeColor: "var(--primary)", // tracks don't have themeColor
+  themeColor: "", // falls back cleanly to hsl(var(--primary))
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -441,7 +441,16 @@ function TrackConnector() {
         }
         headerLabel="BÀI HÁT NỔI BẬT"
         badgeLabel="Track"
-        actionExtra={currentRaw && <TrackLikeButton id={currentRaw._id} />}
+        actionExtra={
+          currentRaw && (
+            <div className="size-12 rounded-2xl border border-border/70 bg-surface-1/80 backdrop-blur-md flex items-center justify-center shadow-xs hover:border-border-strong transition-colors">
+              <TrackLikeButton
+                id={currentRaw._id}
+                className="size-full justify-center"
+              />
+            </div>
+          )
+        }
       />
     </Suspense>
   );
@@ -488,7 +497,7 @@ function TabBar({
   );
 
   return (
-    <div className="flex justify-center lg:justify-end px-4 sm:px-6 lg:px-10 mb-3 mt-3 sm:mt-4 sm:mb-4">
+    <div className="section-container flex justify-center lg:justify-end pt-4 pb-2">
       <nav
         ref={containerRef}
         role="tablist"
@@ -496,9 +505,9 @@ function TabBar({
         onKeyDown={handleKeyDown}
         className={cn(
           "relative inline-flex items-center gap-0.5 p-1 rounded-2xl",
-          "bg-muted/20 dark:bg-white/5 backdrop-blur-sm",
-          "border border-white/8 dark:border-white/10",
-          "shadow-sm",
+          "bg-surface-1/85 backdrop-blur-md",
+          "border border-border/70",
+          "shadow-xs",
         )}
       >
         {TYPE_OPTIONS.map((opt) => {
@@ -506,33 +515,39 @@ function TabBar({
           return (
             <button
               key={opt.key}
+              type="button"
               role="tab"
               aria-selected={active}
               tabIndex={active ? 0 : -1}
               onClick={() => onChange(opt.key)}
               className={cn(
                 "relative flex items-center justify-center gap-1.5 rounded-xl",
-                "h-8 px-3 text-sm font-medium",
+                "h-8 px-3 text-sm",
                 "transition-colors duration-150",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 active
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:text-foreground/80",
+                  ? "text-foreground font-semibold"
+                  : "text-muted-foreground font-medium hover:text-foreground",
               )}
             >
               {/* Animated background pill */}
               {active && (
                 <motion.span
                   layoutId="hero-tab-indicator"
-                  className="absolute inset-0 rounded-xl bg-background/80 dark:bg-white/10 shadow-sm"
+                  className="absolute inset-0 rounded-xl bg-card border border-border/70 shadow-sm"
                   transition={{ type: "spring", stiffness: 400, damping: 34 }}
                 />
               )}
 
               <span className="relative z-10 flex items-center gap-1.5">
-                <opt.Icon className="size-3.5 shrink-0" />
-                {/* Full label on sm+; short on xs */}
-                <span className="hidden xs:hidden sm:inline leading-none whitespace-nowrap">
+                <opt.Icon
+                  className={cn(
+                    "size-3.5 shrink-0 transition-colors",
+                    active ? "text-primary" : "text-muted-foreground",
+                  )}
+                />
+                {/* Full label on sm+ */}
+                <span className="hidden sm:inline leading-none whitespace-nowrap">
                   {opt.label}
                 </span>
               </span>

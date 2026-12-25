@@ -34,18 +34,23 @@ import { useDebounce } from "@/hooks/useDebounce";
 interface UserFiltersProps {
   params: UserFilterParams;
   onSearch: (keyword: string) => void;
-  onFilterChange: (key: keyof UserFilterParams, value: any) => void;
+  onFilterChange: (key: keyof UserFilterParams, value: unknown) => void;
   onReset: () => void;
   onExport: () => void;
 }
 
-// Đồng bộ SORT_OPTIONS khớp chính xác với getUsersSchema của Zod
 const SORT_OPTIONS = [
   { label: "Mới nhất", value: "newest" },
   { label: "Cũ nhất", value: "oldest" },
   { label: "Phổ biến", value: "popular" },
   { label: "Tên (A-Z)", value: "name" },
 ] as const;
+
+const ROLE_LABELS: Record<string, string> = {
+  user: "Người dùng",
+  artist: "Nghệ sĩ",
+  admin: "Quản trị viên",
+};
 
 export const UserFilters: React.FC<UserFiltersProps> = ({
   params,
@@ -54,11 +59,9 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
   onReset,
   onExport,
 }) => {
-  // --- 1. UI STATE ---
   const [isExpanded, setIsExpanded] = useState(false);
   const [overflowVisible, setOverflowVisible] = useState(false);
 
-  // --- 2. SEARCH LOGIC ---
   const [localSearch, setLocalSearch] = useState(params.keyword || "");
   const debouncedSearch = useDebounce(localSearch, 400);
 
@@ -72,12 +75,10 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
     }
   }, [debouncedSearch, params.keyword, onSearch]);
 
-  // 🔥 FIX LỖI CLEAR SEARCH: Bỏ onSearch("") trực tiếp đi
   const handleClearSearch = () => {
-    setLocalSearch(""); // Debounce sẽ tự động gọi onSearch("") sau 400ms, đảm bảo UI mượt và không đụng state
+    setLocalSearch("");
   };
 
-  // --- 3. ANIMATION LOGIC (Overflow Fix) ---
   useEffect(() => {
     if (isExpanded) {
       const timer = setTimeout(() => setOverflowVisible(true), 300);
@@ -87,7 +88,6 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
     }
   }, [isExpanded]);
 
-  // --- 4. ACTIVE COUNT ---
   const activeFiltersCount = useMemo(() => {
     let count = 0;
     if (params.role && params.role !== "all") count++;
@@ -100,12 +100,72 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
     onFilterChange(key, undefined);
   };
 
+  const isAllActive =
+    !params.role &&
+    params.isActive === undefined &&
+    params.isVerified === undefined &&
+    !params.keyword;
+
+  const quickPills: {
+    id: string;
+    label: string;
+    active: boolean;
+    onClick: () => void;
+  }[] = [
+    {
+      id: "all",
+      label: "Tất cả",
+      active: isAllActive,
+      onClick: onReset,
+    },
+    {
+      id: "admin",
+      label: "Quản trị",
+      active: params.role === "admin",
+      onClick: () =>
+        onFilterChange("role", params.role === "admin" ? undefined : "admin"),
+    },
+    {
+      id: "artist",
+      label: "Nghệ sĩ",
+      active: params.role === "artist",
+      onClick: () =>
+        onFilterChange("role", params.role === "artist" ? undefined : "artist"),
+    },
+    {
+      id: "active",
+      label: "Hoạt động",
+      active: params.isActive === true,
+      onClick: () =>
+        onFilterChange("isActive", params.isActive === true ? undefined : true),
+    },
+    {
+      id: "blocked",
+      label: "Bị khóa",
+      active: params.isActive === false,
+      onClick: () =>
+        onFilterChange(
+          "isActive",
+          params.isActive === false ? undefined : false,
+        ),
+    },
+    {
+      id: "verified",
+      label: "Tích xanh",
+      active: params.isVerified === true,
+      onClick: () =>
+        onFilterChange(
+          "isVerified",
+          params.isVerified === true ? undefined : true,
+        ),
+    },
+  ];
+
   return (
-    <div className="w-full mb-8">
-      {/* CONTAINER CHÍNH */}
-      <div className="bg-card border border-border rounded-xl shadow-sm transition-all">
+    <div className="w-full">
+      <div className="bg-card border border-border rounded-2xl shadow-raised transition-all">
         {/* ================= HEADER SECTION ================= */}
-        <div className="p-4 flex flex-col md:flex-row gap-4 justify-between items-start md:items-center">
+        <div className="p-4 flex flex-col md:flex-row gap-3 justify-between items-stretch md:items-center">
           {/* Search Bar */}
           <div className="relative w-full md:flex-1 md:max-w-xl group">
             <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors">
@@ -117,11 +177,12 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
               placeholder="Tìm kiếm theo Tên, Username hoặc Email..."
               autoComplete="off"
               spellCheck="false"
-              className="pl-9 pr-9 h-10 bg-background border-input shadow-sm focus-visible:ring-1 focus-visible:ring-primary focus-visible:border-primary transition-all"
+              className="pl-9 pr-9 h-10 bg-background border-input focus-visible:ring-1 focus-visible:ring-primary focus-visible:border-primary transition-all"
             />
             {localSearch && (
               <button
-                type="button" // 🔥 FIX QUAN TRỌNG: Ngăn HTML tự hiểu đây là nút Submit form
+                type="button"
+                aria-label="Xóa từ khóa tìm kiếm"
                 onClick={handleClearSearch}
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
               >
@@ -131,15 +192,15 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
           </div>
 
           {/* Actions Group */}
-          <div className="flex items-center gap-3 w-full md:w-auto md:justify-end">
+          <div className="flex items-center gap-2.5 w-full md:w-auto md:justify-end">
             <Select
               value={params.sort || "newest"}
               onValueChange={(val) => onFilterChange("sort", val)}
             >
-              <SelectTrigger className="h-10 w-full md:w-[160px] bg-background border-input shadow-sm hover:bg-accent/50 transition-colors">
+              <SelectTrigger className="h-10 flex-1 sm:flex-none sm:w-[180px] bg-background border-input hover:bg-accent/50 transition-colors">
                 <div className="flex items-center gap-2 truncate">
-                  <ListFilter className="size-3.5 text-muted-foreground" />
-                  <span className="text-muted-foreground text-xs uppercase tracking-wide font-semibold">
+                  <ListFilter className="size-3.5 text-muted-foreground shrink-0" />
+                  <span className="text-muted-foreground text-xs font-medium shrink-0">
                     Sắp xếp:
                   </span>
                   <SelectValue />
@@ -157,44 +218,59 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
             <Separator orientation="vertical" className="h-6 hidden md:block" />
 
             <Button
+              type="button"
               variant="outline"
               onClick={onExport}
-              className="h-10 px-4 shadow-sm border-input hover:bg-accent/50 transition-all hidden sm:flex text-emerald-600 border-emerald-500/20 hover:bg-emerald-500/10"
+              className="h-10 px-4 hidden sm:flex text-success border-success/25 hover:bg-success/10 hover:text-success transition-all"
             >
               <DownloadCloud className="size-4 mr-2" />
-              Export
+              Xuất CSV
             </Button>
 
-            <Separator orientation="vertical" className="h-6 hidden md:block" />
-
             <Button
+              type="button"
               variant={isExpanded ? "secondary" : "outline"}
               onClick={() => setIsExpanded(!isExpanded)}
               className={cn(
-                "h-10 px-4 gap-2 shadow-sm border-input hover:bg-accent/50 transition-all min-w-[100px] justify-between",
+                "h-10 px-3.5 gap-2 border-input hover:bg-accent/50 transition-all shrink-0",
                 isExpanded &&
                   "bg-primary/10 text-primary border-primary/30 hover:bg-primary/15",
               )}
             >
-              <div className="flex items-center gap-2">
-                <SlidersHorizontal className="size-3.5" />
-                <span className="font-medium hidden md:flex">Filter</span>
-              </div>
-              <div className="flex items-center gap-1">
-                {activeFiltersCount > 0 && (
-                  <span className="ml-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
-                    {activeFiltersCount}
-                  </span>
+              <SlidersHorizontal className="size-3.5" />
+              <span className="font-medium hidden md:inline">Bộ lọc</span>
+              {activeFiltersCount > 0 && (
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+                  {activeFiltersCount}
+                </span>
+              )}
+              <ChevronDown
+                className={cn(
+                  "size-3.5 text-muted-foreground transition-transform duration-200",
+                  isExpanded && "rotate-180",
                 )}
-                <ChevronDown
-                  className={cn(
-                    "size-3.5 text-muted-foreground transition-transform duration-200",
-                    isExpanded && "rotate-180",
-                  )}
-                />
-              </div>
+              />
             </Button>
           </div>
+        </div>
+
+        {/* ================= QUICK FILTER PILLS ================= */}
+        <div className="px-4 pb-3.5 flex flex-wrap items-center gap-2">
+          {quickPills.map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={pill.onClick}
+              className={cn(
+                "h-7 px-3 rounded-full text-xs font-medium border transition-colors cursor-pointer",
+                pill.active
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-surface-1 text-muted-foreground border-border hover:text-foreground hover:border-primary/40",
+              )}
+            >
+              {pill.label}
+            </button>
+          ))}
         </div>
 
         {/* ================= EXPANDABLE PANEL ================= */}
@@ -213,7 +289,7 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
             <div className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-4 lg:gap-6">
               {/* 1. Role Filter */}
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold uppercase text-muted-foreground/80 tracking-widest flex items-center gap-1.5 ml-1">
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-widest flex items-center gap-1.5 ml-1">
                   <UserCog className="size-3" /> Phân quyền
                 </label>
                 <Select
@@ -222,21 +298,21 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
                     onFilterChange("role", val === "all" ? undefined : val)
                   }
                 >
-                  <SelectTrigger className="w-full bg-background h-10 text-sm shadow-sm focus:ring-1">
+                  <SelectTrigger className="w-full bg-background h-10 text-sm focus:ring-1">
                     <SelectValue placeholder="Tất cả phân quyền" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">Tất cả phân quyền</SelectItem>
-                    <SelectItem value="user">Người dùng (User)</SelectItem>
-                    <SelectItem value="artist">Nghệ sĩ (Artist)</SelectItem>
-                    <SelectItem value="admin">Quản trị viên (Admin)</SelectItem>
+                    <SelectItem value="user">Người dùng</SelectItem>
+                    <SelectItem value="artist">Nghệ sĩ</SelectItem>
+                    <SelectItem value="admin">Quản trị viên</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               {/* 2. Status Filter */}
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold uppercase text-muted-foreground/80 tracking-widest flex items-center gap-1.5 ml-1">
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-widest flex items-center gap-1.5 ml-1">
                   <LayoutGrid className="size-3" /> Trạng thái
                 </label>
                 <Select
@@ -250,21 +326,21 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
                     onFilterChange("isActive", value);
                   }}
                 >
-                  <SelectTrigger className="w-full bg-background h-10 text-sm shadow-sm focus:ring-1">
+                  <SelectTrigger className="w-full bg-background h-10 text-sm focus:ring-1">
                     <SelectValue placeholder="Tất cả trạng thái" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">Tất cả trạng thái</SelectItem>
                     <SelectItem value="true">
                       <div className="flex items-center gap-2">
-                        <div className="size-2 rounded-full bg-emerald-500" />
+                        <div className="size-2 rounded-full bg-success" />
                         Đang hoạt động
                       </div>
                     </SelectItem>
                     <SelectItem value="false">
                       <div className="flex items-center gap-2">
                         <div className="size-2 rounded-full bg-destructive" />
-                        Bị khóa (Banned)
+                        Bị khóa
                       </div>
                     </SelectItem>
                   </SelectContent>
@@ -273,7 +349,7 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
 
               {/* 3. Verification Filter */}
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold uppercase text-muted-foreground/80 tracking-widest flex items-center gap-1.5 ml-1">
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-widest flex items-center gap-1.5 ml-1">
                   <ShieldCheck className="size-3" /> Xác thực
                 </label>
                 <Select
@@ -287,7 +363,7 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
                     onFilterChange("isVerified", value);
                   }}
                 >
-                  <SelectTrigger className="w-full bg-background h-10 text-sm shadow-sm focus:ring-1">
+                  <SelectTrigger className="w-full bg-background h-10 text-sm focus:ring-1">
                     <SelectValue placeholder="Tất cả hồ sơ" />
                   </SelectTrigger>
                   <SelectContent>
@@ -305,22 +381,24 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
 
         {/* ================= ACTIVE TAGS FOOTER ================= */}
         {activeFiltersCount > 0 && (
-          <div className="p-3 bg-muted/20 border-t border-border flex flex-wrap items-center gap-2 rounded-b-xl">
+          <div className="px-4 py-3 bg-muted/20 border-t border-border flex flex-wrap items-center gap-2 rounded-b-2xl">
             <span className="text-xs font-semibold text-muted-foreground mr-1">
               Đang lọc:
             </span>
 
-            {/* Role Tag */}
             {params.role && params.role !== "all" && (
               <Badge
                 variant="secondary"
-                className="h-7 pl-2 pr-1 gap-1.5 bg-background border border-border hover:bg-accent cursor-default"
+                className="h-7 pl-2 pr-1 gap-1.5 bg-background border border-border cursor-default"
               >
-                <UserCog className="size-3 text-purple-500" />
+                <UserCog className="size-3 text-primary" />
                 <span className="text-muted-foreground">Quyền:</span>
-                <span className="font-medium capitalize">{params.role}</span>
+                <span className="font-medium">
+                  {ROLE_LABELS[params.role] || params.role}
+                </span>
                 <button
                   type="button"
+                  aria-label="Bỏ lọc phân quyền"
                   onClick={() => removeFilter("role")}
                   className="ml-1 p-0.5 rounded-full hover:bg-destructive/10 hover:text-destructive transition-colors"
                 >
@@ -329,14 +407,13 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
               </Badge>
             )}
 
-            {/* Status Tag */}
             {params.isActive !== undefined && (
               <Badge
                 variant="secondary"
-                className="h-7 pl-2 pr-1 gap-1.5 bg-background border border-border hover:bg-accent cursor-default"
+                className="h-7 pl-2 pr-1 gap-1.5 bg-background border border-border cursor-default"
               >
                 {params.isActive ? (
-                  <UserCheck className="size-3 text-emerald-500" />
+                  <UserCheck className="size-3 text-success" />
                 ) : (
                   <UserX className="size-3 text-destructive" />
                 )}
@@ -346,6 +423,7 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
                 </span>
                 <button
                   type="button"
+                  aria-label="Bỏ lọc trạng thái"
                   onClick={() => removeFilter("isActive")}
                   className="ml-1 p-0.5 rounded-full hover:bg-destructive/10 hover:text-destructive transition-colors"
                 >
@@ -354,18 +432,15 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
               </Badge>
             )}
 
-            {/* Verification Tag */}
             {params.isVerified !== undefined && (
               <Badge
                 variant="secondary"
-                className="h-7 pl-2 pr-1 gap-1.5 bg-background border border-border hover:bg-accent cursor-default"
+                className="h-7 pl-2 pr-1 gap-1.5 bg-background border border-border cursor-default"
               >
                 <ShieldCheck
                   className={cn(
                     "size-3",
-                    params.isVerified
-                      ? "text-blue-500"
-                      : "text-muted-foreground",
+                    params.isVerified ? "text-info" : "text-muted-foreground",
                   )}
                 />
                 <span className="font-medium">
@@ -373,6 +448,7 @@ export const UserFilters: React.FC<UserFiltersProps> = ({
                 </span>
                 <button
                   type="button"
+                  aria-label="Bỏ lọc xác thực"
                   onClick={() => removeFilter("isVerified")}
                   className="ml-1 p-0.5 rounded-full hover:bg-destructive/10 hover:text-destructive transition-colors"
                 >

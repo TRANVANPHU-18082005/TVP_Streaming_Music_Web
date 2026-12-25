@@ -17,11 +17,11 @@ const BATCH_SIZE = 10;
 
 // Shimmer placeholder khi load
 const ShortShimmer = () => (
-  <div className="w-full h-full bg-neutral-900 snap-start snap-always flex flex-col justify-end p-6 gap-3 animate-pulse">
-    <div className="h-4 w-36 rounded-full bg-white/10" />
-    <div className="h-6 w-56 rounded-full bg-white/10" />
-    <div className="h-3 w-48 rounded-full bg-white/10" />
-    <div className="h-1 w-full rounded-full bg-white/10 mt-4" />
+  <div className="w-full h-full bg-media-surface snap-start snap-always flex flex-col justify-end p-6 gap-3 animate-pulse">
+    <div className="h-4 w-36 rounded-full bg-media-border/10" />
+    <div className="h-6 w-56 rounded-full bg-media-border/10" />
+    <div className="h-3 w-48 rounded-full bg-media-border/10" />
+    <div className="h-1 w-full rounded-full bg-media-border/10 mt-4" />
   </div>
 );
 
@@ -180,17 +180,17 @@ export const ShortsPage = () => {
   }, [handlePrev, handleNext]);
 
   // ── Loading State (shimmer) ───────────────────────────────────────────────
-  if (isLoading) {
+  if (isLoading || (Boolean(pinnedId) && pinnedQuery.isLoading && !data)) {
     return (
-      <div className="w-full h-screen bg-black overflow-hidden flex items-center justify-center relative">
+      <div className="w-full h-dvh media-stage overflow-hidden flex items-center justify-center relative">
         <ForMeHeader />
-        <div className="relative z-10 w-full h-screen md:w-[390px] md:h-[min(844px,100svh)] md:rounded-2xl md:overflow-hidden md:shadow-[0_0_80px_rgba(0,0,0,0.8)]">
+        <div className="relative z-10 w-full h-dvh md:w-[390px] md:h-[min(844px,100svh)] md:rounded-2xl md:overflow-hidden md:shadow-[0_0_80px_hsl(var(--media-bg)/0.85)]">
           <ShortShimmer />
         </div>
         {/* Loading indicator */}
         <div className="absolute bottom-[50%] left-[50%] -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-2 z-20">
-          <Loader2 className="w-5 h-5 text-white/30 animate-spin" />
-          <p className="text-white/30 text-xs">Đang tải Shorts...</p>
+          <Loader2 className="w-5 h-5 text-media-fg-muted/60 animate-spin" />
+          <p className="text-media-fg-muted/60 text-xs">Đang tải Shorts...</p>
         </div>
       </div>
     );
@@ -199,7 +199,7 @@ export const ShortsPage = () => {
   // ── Error / Empty State ───────────────────────────────────────────────────
   if (isError) {
     return (
-      <div className="w-full h-screen bg-black flex flex-col items-center justify-center gap-6">
+      <div className="w-full h-dvh media-stage flex flex-col items-center justify-center gap-6 px-4">
         <ForMeHeader />
         <QueryErrorResult error={error} onRetry={() => void refetch()} />
       </div>
@@ -208,26 +208,36 @@ export const ShortsPage = () => {
 
   if (allShorts.length === 0) {
     return (
-      <div className="w-full h-screen bg-black flex flex-col items-center justify-center gap-6">
+      <div className="w-full h-dvh media-stage flex flex-col items-center justify-center gap-6 px-4">
         <ForMeHeader />
         <motion.div
           initial={{ opacity: 0, scale: 0.8 }}
           animate={{ opacity: 1, scale: 1 }}
           className="flex flex-col items-center gap-4"
         >
-          <div className="w-20 h-20 rounded-2xl bg-white/5 flex items-center justify-center border border-white/10">
-            <TvMinimalPlay className="w-10 h-10 text-white/20" />
+          <div className="w-20 h-20 rounded-2xl bg-media-border/5 flex items-center justify-center border border-media-border/10">
+            <TvMinimalPlay className="w-10 h-10 text-media-fg-muted/40" />
           </div>
           <div className="text-center">
-            <p className="text-white/70 font-semibold">Chưa có Short nào</p>
-            <p className="text-white/30 text-sm mt-1">Hãy quay lại sau nhé!</p>
+            <p className="text-media-fg/90 font-semibold">Chưa có Short nào</p>
+            <p className="text-media-fg-muted/70 text-sm mt-1">Hãy tạo Short đầu tiên hoặc quay lại sau nhé!</p>
           </div>
-          <button
-            onClick={() => navigate("/")}
-            className="px-5 py-2.5 bg-white/10 hover:bg-white/20 active:bg-white/25 rounded-full text-sm text-white/80 font-medium transition-all duration-200 border border-white/10"
-          >
-            Trở về trang chủ
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate(`/${CLIENT_PATHS.SHORTS_CREATE}`)}
+              className="px-5 py-2.5 rounded-full bg-primary text-primary-foreground text-sm font-semibold shadow-brand hover:bg-primary/90 transition-colors"
+            >
+              Tạo Short đầu tiên
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="px-5 py-2.5 media-control rounded-full text-sm font-medium transition-all duration-200"
+            >
+              Trở về trang chủ
+            </button>
+          </div>
         </motion.div>
       </div>
     );
@@ -239,27 +249,27 @@ export const ShortsPage = () => {
     : 100;
 
   return (
-    <div className="relative w-full h-screen bg-black overflow-hidden flex items-center justify-center">
+    <div className="relative w-full h-dvh media-stage overflow-hidden flex items-center justify-center">
       <ForMeHeader />
 
       {/* ── Desktop ambient backdrop ─────────────────────────────────────── */}
       <div
-        className="hidden md:block absolute inset-0 z-0 bg-gradient-to-br from-neutral-950 via-black to-neutral-900"
+        className="hidden md:block absolute inset-0 z-0 bg-gradient-to-br from-media-bg via-media-bg to-media-surface"
         aria-hidden="true"
       />
 
       {/* ── Phone Frame Wrapper ──────────────────────────────────────────── */}
       <div className="
         relative z-10
-        w-full h-screen
+        w-full h-dvh
         md:w-[390px] md:h-[min(844px,100svh)]
         md:rounded-2xl md:overflow-hidden
-        md:shadow-[0_0_80px_rgba(0,0,0,0.8),0_0_0_1px_rgba(255,255,255,0.06)]
+        md:shadow-[0_0_80px_hsl(var(--media-bg)/0.85),0_0_0_1px_hsl(var(--media-border)/0.08)]
       ">
         {/* ── Progress bar at top ─────────────────────────────────────── */}
-        <div className="absolute top-0 inset-x-0 z-30 h-[2px] bg-white/10">
+        <div className="absolute top-0 inset-x-0 z-30 h-[2px] bg-media-border/15">
           <motion.div
-            className="h-full bg-white/50 origin-left"
+            className="h-full bg-media-fg/60 origin-left"
             animate={{ scaleX: progressPercent / 100 }}
             transition={{ duration: 0.3, ease: "easeOut" }}
             style={{ transformOrigin: "left center" }}
@@ -281,9 +291,9 @@ export const ShortsPage = () => {
                 animate={{ y: [0, -6, 0] }}
                 transition={{ repeat: Infinity, duration: 1.2, ease: "easeInOut" }}
               >
-                <ChevronUp className="w-6 h-6 text-white/50" />
+                <ChevronUp className="w-6 h-6 text-media-fg/60" />
               </motion.div>
-              <span className="text-white/40 text-[11px] font-medium tracking-wide uppercase">
+              <span className="text-media-fg-muted/75 text-[11px] font-medium tracking-wide uppercase">
                 Vuốt lên để xem tiếp
               </span>
             </motion.div>
@@ -294,10 +304,8 @@ export const ShortsPage = () => {
         <div
           ref={containerRef}
           data-tour="shorts-viewport"
-          className="w-full h-full overflow-y-scroll snap-y snap-mandatory"
-          style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+          className="w-full h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar"
         >
-          <style>{`div::-webkit-scrollbar { display: none; }`}</style>
 
           {allShorts.map((short, index) => {
             const isVisible = Math.abs(index - activeIndex) <= 2;
@@ -306,7 +314,7 @@ export const ShortsPage = () => {
               return (
                 <div 
                   key={short._id} 
-                  className="w-full bg-black snap-start snap-always" 
+                  className="w-full bg-media-bg snap-start snap-always" 
                   style={{ height: "100%" }} 
                 />
               );
@@ -327,9 +335,9 @@ export const ShortsPage = () => {
 
           {/* Loading indicator khi fetch trang tiếp theo */}
           {isFetchingNextPage && (
-            <div className="w-full h-screen bg-black snap-start snap-always flex flex-col items-center justify-center gap-3">
-              <Loader2 className="w-8 h-8 text-white/40 animate-spin" />
-              <p className="text-white/30 text-xs">Đang tải thêm...</p>
+            <div className="w-full h-dvh bg-media-bg snap-start snap-always flex flex-col items-center justify-center gap-3">
+              <Loader2 className="w-8 h-8 text-media-fg-muted/70 animate-spin" />
+              <p className="text-media-fg-muted/70 text-xs">Đang tải thêm...</p>
             </div>
           )}
         </div>
@@ -344,15 +352,15 @@ export const ShortsPage = () => {
       ">
         <button
           id="shorts-nav-prev"
+          type="button"
           onClick={handlePrev}
           disabled={activeIndex === 0}
           aria-label="Short trước"
           className="
             w-12 h-12 rounded-full
-            bg-white/10 hover:bg-white/20 active:bg-white/30
-            backdrop-blur-md border border-white/10
+            media-control
             flex items-center justify-center
-            text-white transition-all duration-200
+            transition-all duration-200
             disabled:opacity-30 disabled:cursor-not-allowed
             hover:scale-110 active:scale-95
           "
@@ -373,7 +381,7 @@ export const ShortsPage = () => {
                   opacity: realIndex === activeIndex ? 1 : 0.3,
                 }}
                 transition={{ duration: 0.25 }}
-                className={`rounded-full bg-white`}
+                className={realIndex === activeIndex ? "rounded-full bg-primary" : "rounded-full bg-media-fg"}
               />
             );
           })}
@@ -381,15 +389,15 @@ export const ShortsPage = () => {
 
         <button
           id="shorts-nav-next"
+          type="button"
           onClick={handleNext}
           disabled={activeIndex === allShorts.length - 1 && !hasNextPage}
           aria-label="Short tiếp theo"
           className="
             w-12 h-12 rounded-full
-            bg-white/10 hover:bg-white/20 active:bg-white/30
-            backdrop-blur-md border border-white/10
+            media-control
             flex items-center justify-center
-            text-white transition-all duration-200
+            transition-all duration-200
             disabled:opacity-30 disabled:cursor-not-allowed
             hover:scale-110 active:scale-95
           "
@@ -399,16 +407,17 @@ export const ShortsPage = () => {
 
         {/* Create Short Button */}
         <button
+          type="button"
           data-tour="shorts-create-btn"
-          onClick={() => navigate(CLIENT_PATHS.SHORTS_CREATE)}
+          onClick={() => navigate(`/${CLIENT_PATHS.SHORTS_CREATE}`)}
           aria-label="Tạo video ngắn"
           title="Tạo video ngắn"
           className="
             w-12 h-12 rounded-full
-            bg-primary/20 hover:bg-primary/40 active:bg-primary/60
-            backdrop-blur-md border border-primary/30
+            bg-primary text-primary-foreground shadow-brand
+            border border-media-border/15
             flex items-center justify-center
-            text-primary transition-all duration-200
+            transition-all duration-200
             hover:scale-110 active:scale-95 mt-2
           "
         >
@@ -419,11 +428,12 @@ export const ShortsPage = () => {
       {/* ── Mobile Floating Action: Create Short ────────────────────────── */}
       <div className="md:hidden fixed right-3 bottom-24 z-30">
         <button
+          type="button"
           data-tour="shorts-create-btn-mobile"
-          onClick={() => navigate(CLIENT_PATHS.SHORTS_CREATE)}
+          onClick={() => navigate(`/${CLIENT_PATHS.SHORTS_CREATE}`)}
           aria-label="Tạo video ngắn"
           title="Tạo video ngắn"
-          className="size-11 rounded-full bg-primary/90 text-primary-foreground shadow-xl shadow-black/50 border border-white/20 flex items-center justify-center active:scale-90 transition-transform backdrop-blur-md"
+          className="size-11 rounded-full bg-primary text-primary-foreground shadow-brand border border-media-border/20 flex items-center justify-center active:scale-90 transition-transform"
         >
           <TvMinimalPlay className="size-5" />
         </button>
@@ -431,8 +441,8 @@ export const ShortsPage = () => {
 
       {/* ── Item counter (desktop only) ──────────────────────────────────── */}
       <div className="hidden md:flex absolute bottom-6 right-[calc(50%-195px-72px)] z-20 flex-col items-center gap-0.5">
-        <Music2 className="w-4 h-4 text-white/20" />
-        <span className="text-white/30 text-[10px] font-mono">
+        <Music2 className="w-4 h-4 text-media-fg-muted/50" />
+        <span className="text-media-fg-muted/70 text-[10px] font-mono">
           {activeIndex + 1}/{allShorts.length}
         </span>
       </div>

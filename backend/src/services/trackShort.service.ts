@@ -12,8 +12,19 @@ type Actor = { id: string; role?: string };
 
 const trackPopulate = {
   path: "track",
-  select: "title slug coverImage hlsUrl trackUrl artist duration isExplicit status isDeleted",
-  populate: { path: "artist", select: "name slug avatar" },
+  select: "title slug coverImage hlsUrl trackUrl artist featuringArtists duration isExplicit status isDeleted",
+  populate: [
+    { path: "artist", select: "name slug avatar" },
+    { path: "featuringArtists", select: "name slug" },
+  ],
+};
+const creatorPopulate = {
+  path: "createdBy",
+  select: "fullName username avatar",
+};
+const moodVideoPopulate = {
+  path: "moodVideo",
+  select: "title videoUrl thumbnailUrl",
 };
 
 function isAdmin(actor?: Actor) {
@@ -78,7 +89,7 @@ class TrackShortService {
       rejectionReason: undefined,
     });
     invalidateCachePrefixes(["short:feed:*"]);
-    return short.populate(["track", "moodVideo", "createdBy"]);
+    return short.populate([trackPopulate, moodVideoPopulate, creatorPopulate]);
   }
 
   async updateShort(id: string, data: Partial<ITrackShort>, actor: Actor): Promise<ITrackShort> {
@@ -119,7 +130,7 @@ class TrackShortService {
     }
 
     const short = await TrackShort.findByIdAndUpdate(id, patch, { new: true, runValidators: true })
-      .populate(["track", "moodVideo", "createdBy"]);
+      .populate([trackPopulate, moodVideoPopulate, creatorPopulate]);
     if (!short) {
       throw new ApiError(httpStatus.NOT_FOUND, "TrackShort not found");
     }
@@ -147,7 +158,7 @@ class TrackShortService {
     if (!mongoose.Types.ObjectId.isValid(id)) {
       throw new ApiError(httpStatus.NOT_FOUND, "TrackShort not found");
     }
-    const short = await TrackShort.findById(id).populate([trackPopulate, { path: "moodVideo" }]);
+    const short = await TrackShort.findById(id).populate([trackPopulate, moodVideoPopulate]);
     if (!short) {
       throw new ApiError(httpStatus.NOT_FOUND, "TrackShort not found");
     }
@@ -168,7 +179,7 @@ class TrackShortService {
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
-        .populate(["track", "moodVideo"]),
+        .populate([trackPopulate, moodVideoPopulate]),
       TrackShort.countDocuments(query),
     ]);
     return { data, total };
@@ -201,7 +212,7 @@ class TrackShortService {
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
-        .populate(["track", "moodVideo", "createdBy"]),
+        .populate([trackPopulate, moodVideoPopulate, creatorPopulate]),
       TrackShort.countDocuments(query),
     ]);
 
@@ -239,7 +250,7 @@ class TrackShortService {
         .sort({ priority: -1, createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
-        .populate([trackPopulate, { path: "moodVideo", select: "videoUrl thumbnailUrl" }]),
+        .populate([trackPopulate, moodVideoPopulate]),
       TrackShort.countDocuments(query),
     ]);
     return { data, total };
@@ -295,17 +306,7 @@ class TrackShortService {
     const shorts = await TrackShort.find(query)
       .sort({ priority: -1, createdAt: -1, _id: -1 })
       .limit(Number(limit))
-      .populate([
-        {
-          path: "track",
-          select: "title slug coverImage hlsUrl trackUrl artist duration isExplicit",
-          populate: { path: "artist", select: "name slug avatar" },
-        },
-        {
-          path: "moodVideo",
-          select: "videoUrl thumbnailUrl",
-        },
-      ])
+      .populate([trackPopulate, moodVideoPopulate, creatorPopulate])
       .lean();
 
     const nextCursor =
@@ -321,8 +322,9 @@ class TrackShortService {
       patch.rejectionReason = "";
     }
     const short = await TrackShort.findByIdAndUpdate(id, patch, { new: true }).populate([
-      "track",
-      "moodVideo",
+      trackPopulate,
+      moodVideoPopulate,
+      creatorPopulate,
     ]);
 
     if (!short) {
@@ -341,7 +343,7 @@ class TrackShortService {
         rejectionReason: reason ?? "",
       },
       { new: true },
-    ).populate(["track", "moodVideo"]);
+    ).populate([trackPopulate, moodVideoPopulate, creatorPopulate]);
     if (!short) {
       throw new ApiError(httpStatus.NOT_FOUND, "TrackShort not found");
     }

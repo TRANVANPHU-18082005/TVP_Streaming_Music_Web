@@ -2,6 +2,7 @@
 
 import mongoose from "mongoose";
 import httpStatus from "http-status";
+import escapeStringRegexp from "escape-string-regexp";
 import MusicRoom, { IMusicRoom, IQueueItem, QueueMode } from "../models/MusicRoom";
 import RoomMessage from "../models/RoomMessage";
 import Track from "../models/Track";
@@ -38,6 +39,21 @@ const redisKeys = {
   requests: (code: string) => `room:requests:${code}`,
   msgRateLimit: (userId: string) => `room:ratelimit:msg:${userId}`,
 };
+
+const ROOM_CURRENT_TRACK_SELECT =
+  "title coverImage duration artist featuringArtists hlsUrl trackUrl moodVideo";
+const ROOM_QUEUE_TRACK_SELECT =
+  "title coverImage duration artist featuringArtists";
+const ROOM_CURRENT_TRACK_POPULATE = [
+  { path: "artist", select: "name slug avatar" },
+  { path: "featuringArtists", select: "name slug" },
+  { path: "moodVideo" },
+];
+const ROOM_QUEUE_TRACK_POPULATE = [
+  { path: "artist", select: "name slug" },
+  { path: "featuringArtists", select: "name slug" },
+];
+const ROOM_USER_SELECT = "fullName username avatar";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PLAYBACK STATE HELPERS
@@ -174,8 +190,12 @@ export const createRoom = async (user: IUser, dto: CreateRoomDto) => {
 
 export const getMyActiveRoom = async (user: IUser) => {
   return MusicRoom.findOne({ host: user._id, isActive: true })
-    .populate("host", "fullName username avatar")
-    .populate("currentTrack", "title coverImage duration artist")
+    .populate("host", ROOM_USER_SELECT)
+    .populate({
+      path: "currentTrack",
+      select: ROOM_QUEUE_TRACK_SELECT,
+      populate: ROOM_QUEUE_TRACK_POPULATE,
+    })
     .select("-password")
     .lean();
 };
@@ -196,10 +216,12 @@ const loadPublicRooms = async (page = 1, limit = 20, search?: string) => {
   const skip = (page - 1) * limit;
 
   const filter: any = { isPublic: true, isActive: true };
-  if (search) {
+  const trimmedSearch = search?.trim();
+  if (trimmedSearch) {
+    const escapedSearch = escapeStringRegexp(trimmedSearch);
     filter.$or = [
-      { name: { $regex: search, $options: "i" } },
-      { roomCode: { $regex: search, $options: "i" } },
+      { name: { $regex: escapedSearch, $options: "i" } },
+      { roomCode: { $regex: escapedSearch, $options: "i" } },
     ];
   }
 
@@ -208,8 +230,12 @@ const loadPublicRooms = async (page = 1, limit = 20, search?: string) => {
       .sort({ memberCount: -1, lastActivityAt: -1 })
       .skip(skip)
       .limit(limit)
-      .populate("host", "fullName username avatar")
-      .populate("currentTrack", "title coverImage duration")
+      .populate("host", ROOM_USER_SELECT)
+      .populate({
+        path: "currentTrack",
+        select: ROOM_QUEUE_TRACK_SELECT,
+        populate: ROOM_QUEUE_TRACK_POPULATE,
+      })
       .lean(),
     MusicRoom.countDocuments(filter),
   ]);
@@ -227,20 +253,19 @@ const loadPublicRooms = async (page = 1, limit = 20, search?: string) => {
  */
 export const getRoomByCode = async (roomCode: string, password?: string) => {
   const room = await MusicRoom.findOne({ roomCode, isActive: true })
-    .populate("host", "fullName username avatar")
+    .populate("host", ROOM_USER_SELECT)
     .populate({
       path: "currentTrack",
-      select: "title coverImage duration artist hlsUrl trackUrl moodVideo",
-      populate: [
-        { path: "artist", select: "name" },
-        { path: "moodVideo" }
-      ],
+      select: ROOM_CURRENT_TRACK_SELECT,
+      populate: ROOM_CURRENT_TRACK_POPULATE,
     })
     .populate({
       path: "queue.track",
-      select: "title coverImage duration artist",
-      populate: { path: "artist", select: "name" },
+      select: ROOM_QUEUE_TRACK_SELECT,
+      populate: ROOM_QUEUE_TRACK_POPULATE,
     })
+    .populate("karaokeQueue.user", ROOM_USER_SELECT)
+    .populate("currentSinger", ROOM_USER_SELECT)
     .populate("currentMoodVideo")
     .select("+password");
 
@@ -332,7 +357,10 @@ export const requestTrack = async (roomCode: string, trackId: string, user: IUse
   const room = await MusicRoom.findOne({ roomCode, isActive: true });
   if (!room) throw new ApiError(httpStatus.NOT_FOUND, "Phòng không tồn tại");
 
-  const track = await Track.findOne({ _id: trackId, isPublic: true, status: "ready" }).populate("artist", "name").lean();
+  const track = await Track.findOne({ _id: trackId, isPublic: true, status: "ready" })
+    .populate("artist", "name")
+    .populate("featuringArtists", "name")
+    .lean();
   if (!track) throw new ApiError(httpStatus.NOT_FOUND, "Bài hát không tồn tại");
 
   // Cập nhật hoạt động phòng
@@ -350,11 +378,22 @@ export const requestTrack = async (roomCode: string, trackId: string, user: IUse
     }
     requestData.lastRequestedAt = Date.now();
   } else {
+    const primaryArtist = track.artist as { _id?: unknown; name?: string } | null | undefined;
+    const primaryName = primaryArtist?.name?.trim();
+    const featNames = ((track.featuringArtists as Array<{ _id?: unknown; name?: string }> | undefined) ?? [])
+      .filter((f) => f?.name && String(f._id ?? "") !== String(primaryArtist?._id ?? ""))
+      .map((f) => f.name!.trim());
+    const artistName = primaryName
+      ? featNames.length > 0
+        ? `${primaryName} feat. ${featNames.join(", ")}`
+        : primaryName
+      : "Nghệ sĩ ẩn danh";
+
     requestData = {
       trackId: track._id?.toString() ?? "",
       trackTitle: track.title,
       coverImage: track.coverImage,
-      artistName: (track.artist as any)?.name ?? "Unknown",
+      artistName,
       count: 1,
       requestedBy: [user._id?.toString() ?? ""],
       lastRequestedAt: Date.now(),
@@ -458,8 +497,8 @@ export const addToQueue = async (
 
   await room.populate({
     path: "queue.track",
-    select: "title coverImage duration artist",
-    populate: { path: "artist", select: "name" },
+    select: ROOM_QUEUE_TRACK_SELECT,
+    populate: ROOM_QUEUE_TRACK_POPULATE,
   });
 
   try {
@@ -497,8 +536,8 @@ export const removeFromQueue = async (
 
   await room.populate({
     path: "queue.track",
-    select: "title coverImage duration artist",
-    populate: { path: "artist", select: "name" },
+    select: ROOM_QUEUE_TRACK_SELECT,
+    populate: ROOM_QUEUE_TRACK_POPULATE,
   });
 
   try {
@@ -547,8 +586,8 @@ export const voteTrack = async (
 
   await room.populate({
     path: "queue.track",
-    select: "title coverImage duration artist",
-    populate: { path: "artist", select: "name" },
+    select: ROOM_QUEUE_TRACK_SELECT,
+    populate: ROOM_QUEUE_TRACK_POPULATE,
   });
 
   // Sort queue theo votes (bài nhiều vote lên trên)
@@ -636,16 +675,13 @@ export const playNext = async (roomCode: string, user: IUser | null) => {
     await room.populate([
       {
         path: "queue.track",
-        select: "title coverImage duration artist",
-        populate: { path: "artist", select: "name" },
+        select: ROOM_QUEUE_TRACK_SELECT,
+        populate: ROOM_QUEUE_TRACK_POPULATE,
       },
       {
         path: "currentTrack",
-        select: "title coverImage duration artist hlsUrl trackUrl moodVideo",
-        populate: [
-          { path: "artist", select: "name" },
-          { path: "moodVideo" },
-        ],
+        select: ROOM_CURRENT_TRACK_SELECT,
+        populate: ROOM_CURRENT_TRACK_POPULATE,
       },
     ]);
 
@@ -653,6 +689,7 @@ export const playNext = async (roomCode: string, user: IUser | null) => {
     const endsAt = endsAtFrom(now.getTime(), duration);
     room.endsAt = endsAt ? new Date(endsAt) : null;
     await room.save();
+    if (room.isPublic) invalidateCachePrefixes(["room:public:*"]);
 
     emitRoom(roomCode, "room:queue_update", {
       queue: room.queue,
@@ -869,6 +906,17 @@ export const assignHost = async (roomCode: string, user: IUser, newHostId: strin
   if (!present) throw new ApiError(httpStatus.BAD_REQUEST, "Người này chưa ở trong phòng");
   await transferHost(roomCode, newHostId);
   emitRoom(roomCode, "room:host_changed", { newHostId });
+  try {
+    const requests = await getTrackRequests(roomCode);
+    const sockets = await getIO().in(`music_room:${roomCode}`).fetchSockets();
+    for (const s of sockets) {
+      if (String(s.data?.userId ?? "") === newHostId) {
+        s.emit("room:request_list", requests);
+      }
+    }
+  } catch (err) {
+    console.error("[Socket] assignHost request_list error:", err);
+  }
   return { newHostId };
 };
 
@@ -1007,15 +1055,34 @@ export const toggleKaraokeMode = async (roomCode: string, user: IUser, enabled: 
   }
 
   room.karaokeMode = enabled;
+  let pausedPlaybackState: Record<string, unknown> | null = null;
+  if (enabled && room.currentTrack && !room.isPaused) {
+    const nowMs = Date.now();
+    room.isPaused = true;
+    room.pausedAt = pausePosition(nowMs, room.startedAt?.getTime() ?? null);
+    room.endsAt = null;
+    pausedPlaybackState = stampServerNow({
+      currentTrackId: room.currentTrack.toString(),
+      startedAt: room.startedAt?.getTime() ?? null,
+      isPaused: true,
+      pausedAt: room.pausedAt ?? 0,
+      endsAt: null,
+    });
+  }
   if (!enabled) {
     room.currentKaraokeVideoId = "";
     room.currentSinger = undefined;
     room.karaokeQueue = [];
   }
+  room.lastActivityAt = new Date();
   await room.save();
 
-  const io = getIO();
-  io.to(`music_room:${roomCode}`).emit("room:karaoke_toggled", { enabled });
+  if (pausedPlaybackState) {
+    await savePlaybackStateToRedis(roomCode, pausedPlaybackState as any);
+    emitRoom(roomCode, "room:playback_update", pausedPlaybackState);
+  }
+
+  emitRoom(roomCode, "room:karaoke_toggled", { enabled });
 
   return room;
 };
@@ -1030,20 +1097,43 @@ export const addKaraokeQueue = async (
   if (!room) throw new ApiError(httpStatus.NOT_FOUND, "Phòng không tồn tại");
   if (!room.karaokeMode) throw new ApiError(httpStatus.BAD_REQUEST, "Phòng chưa bật Karaoke Mode");
 
+  // Nếu sân khấu đang trống, đưa người đăng ký lên hát ngay thay vì kẹt trong queue.
+  if (!room.currentKaraokeVideoId) {
+    room.currentKaraokeVideoId = youtubeVideoId;
+    room.currentSinger = user._id as mongoose.Types.ObjectId;
+    room.lastActivityAt = new Date();
+    await room.save();
+
+    const populatedRoom = await MusicRoom.findById(room._id)
+      .populate("currentSinger", ROOM_USER_SELECT)
+      .populate("karaokeQueue.user", ROOM_USER_SELECT);
+
+    const payload = {
+      videoId: youtubeVideoId,
+      singer: populatedRoom!.currentSinger,
+      karaokeQueue: populatedRoom!.karaokeQueue,
+    };
+    emitRoom(roomCode, "room:karaoke_next", payload);
+    return { startedImmediately: true, ...payload };
+  }
+
   room.karaokeQueue.push({
     user: user._id,
     youtubeVideoId,
     youtubeTitle,
     addedAt: new Date(),
   } as any);
+  room.lastActivityAt = new Date();
 
   await room.save();
 
-  const populatedRoom = await MusicRoom.findById(room._id).populate("karaokeQueue.user", "username fullName avatar");
+  const populatedRoom = await MusicRoom.findById(room._id).populate("karaokeQueue.user", ROOM_USER_SELECT);
   const newlyAdded = populatedRoom!.karaokeQueue[populatedRoom!.karaokeQueue.length - 1];
 
-  const io = getIO();
-  io.to(`music_room:${roomCode}`).emit("room:karaoke_queue_added", { queueItem: newlyAdded });
+  emitRoom(roomCode, "room:karaoke_queue_added", {
+    queueItem: newlyAdded,
+    karaokeQueue: populatedRoom!.karaokeQueue,
+  });
 
   return newlyAdded;
 };
@@ -1051,29 +1141,34 @@ export const addKaraokeQueue = async (
 export const nextKaraokeSinger = async (roomCode: string, user: IUser) => {
   const room = await MusicRoom.findOne({ roomCode, isActive: true });
   if (!room) throw new ApiError(httpStatus.NOT_FOUND, "Phòng không tồn tại");
-  if (room.host.toString() !== user._id.toString()) {
-    throw new ApiError(httpStatus.FORBIDDEN, "Chỉ Host mới có quyền chuyển bài hát");
+  if (!canControlPlayback(room, userIdOf(user))) {
+    throw new ApiError(httpStatus.FORBIDDEN, "Chỉ Host hoặc Co-host mới có quyền chuyển bài hát");
   }
   if (!room.karaokeMode) throw new ApiError(httpStatus.BAD_REQUEST, "Phòng chưa bật Karaoke Mode");
 
   if (room.karaokeQueue.length === 0) {
     room.currentKaraokeVideoId = "";
     room.currentSinger = undefined;
+    room.lastActivityAt = new Date();
     await room.save();
-    getIO().to(`music_room:${roomCode}`).emit("room:karaoke_ended");
+    emitRoom(roomCode, "room:karaoke_ended", {});
     return null;
   }
 
   const nextItem = room.karaokeQueue.shift()!;
   room.currentKaraokeVideoId = nextItem.youtubeVideoId;
   room.currentSinger = nextItem.user;
+  room.lastActivityAt = new Date();
   await room.save();
 
-  const populatedRoom = await MusicRoom.findById(room._id).populate("currentSinger", "username fullName avatar");
-  
-  getIO().to(`music_room:${roomCode}`).emit("room:karaoke_next", {
+  const populatedRoom = await MusicRoom.findById(room._id)
+    .populate("currentSinger", ROOM_USER_SELECT)
+    .populate("karaokeQueue.user", ROOM_USER_SELECT);
+
+  emitRoom(roomCode, "room:karaoke_next", {
     videoId: nextItem.youtubeVideoId,
     singer: populatedRoom!.currentSinger,
+    karaokeQueue: populatedRoom!.karaokeQueue,
   });
 
   return nextItem;
@@ -1091,22 +1186,16 @@ export const shareKaraokeRecording = async (roomCode: string, user: IUser, recor
     title
   });
   
-  const msg = new RoomMessage({
-    roomCode,
+  const msg = await RoomMessage.create({
+    room: room._id,
     sender: user._id,
-    content: `Đã chia sẻ bản thu âm Karaoke: ${title}`,
-    isSystemMsg: true,
+    senderName: user.fullName || user.username || "Hệ thống",
+    senderAvatar: user.avatar || "",
+    content: `🎤 ${user.fullName || user.username} vừa chia sẻ một bản thu âm Karaoke: ${title}`.slice(0, 300),
+    type: "system",
   });
-  await msg.save();
 
-  getIO().to(`music_room:${roomCode}`).emit("room:message", {
-    _id: msg._id,
-    sender: { _id: "system", fullName: "Hệ thống", username: "system", avatar: "" },
-    content: `🎤 ${user.fullName} vừa chia sẻ một bản thu âm Karaoke: ${title}. Nhấn Play để cùng nghe nhé!`,
-    isSystemMsg: true,
-    createdAt: msg.createdAt,
-    metadata: { recordingId, audioUrl, title }
-  });
+  getIO().to(`music_room:${roomCode}`).emit("room:new_message", msg);
 
   return true;
 };
@@ -1179,8 +1268,8 @@ export const addCollectionToQueue = async (
   await room.save();
   await room.populate({
     path: "queue.track",
-    select: "title coverImage duration artist",
-    populate: { path: "artist", select: "name" },
+    select: ROOM_QUEUE_TRACK_SELECT,
+    populate: ROOM_QUEUE_TRACK_POPULATE,
   });
   emitRoom(roomCode, "room:queue_update", { queue: room.queue });
   return { queue: room.queue, added };

@@ -6,6 +6,28 @@ import Track from "../models/Track";
 import ApiError from "../utils/ApiError";
 import httpStatus from "http-status";
 import { invalidateCachePrefixes, rememberJson } from "../utils/cacheHelper";
+
+const MASHUP_CREATOR_POPULATE = {
+  path: "createdBy",
+  select: "fullName username avatar",
+};
+const MASHUP_SHORT_TRACK_POPULATE = {
+  path: "track",
+  select:
+    "title slug coverImage hlsUrl trackUrl duration artist featuringArtists aiMetadata genres",
+  populate: [
+    { path: "artist", select: "name slug avatar" },
+    { path: "featuringArtists", select: "name slug" },
+  ],
+};
+const MASHUP_SHORTS_POPULATE = {
+  path: "shorts.short",
+  populate: [
+    MASHUP_SHORT_TRACK_POPULATE,
+    { path: "moodVideo", select: "videoUrl thumbnailUrl" },
+  ],
+};
+
 interface CompatibilityResult {
   score: number;
   tempoScore: number;
@@ -192,17 +214,17 @@ class MashupService {
     invalidateCachePrefixes(["mashup:feed:*"]);
 
     return mashup.populate([
-      { path: 'createdBy', select: 'name avatar' },
-      { path: 'shorts.short', populate: { path: 'track', populate: { path: 'artist' } } },
-      { path: 'dominantGenres' }
+      MASHUP_CREATOR_POPULATE,
+      MASHUP_SHORTS_POPULATE,
+      { path: "dominantGenres" },
     ]);
   }
 
   async getMashupById(id: string): Promise<IMashup> {
     const mashup = await Mashup.findById(id).populate([
-      { path: 'createdBy', select: 'name avatar' },
-      { path: 'shorts.short', populate: [{ path: 'track', populate: { path: 'artist' } }, { path: 'moodVideo' }] },
-      { path: 'dominantGenres' }
+      MASHUP_CREATOR_POPULATE,
+      MASHUP_SHORTS_POPULATE,
+      { path: "dominantGenres" },
     ]);
     if (!mashup) {
       throw new ApiError(httpStatus.NOT_FOUND, "Mashup not found");
@@ -247,10 +269,7 @@ class MashupService {
     const mashups = await Mashup.find(query)
       .sort({ compatibilityScore: -1, _id: -1 })
       .limit(Number(limit))
-      .populate([
-        { path: "createdBy", select: "name avatar" },
-        { path: "shorts.short", populate: [{ path: "track", populate: { path: "artist", select: "name slug" } }, { path: "moodVideo", select: "videoUrl thumbnailUrl" }] },
-      ])
+      .populate([MASHUP_CREATOR_POPULATE, MASHUP_SHORTS_POPULATE])
       .lean();
 
     const last = mashups[mashups.length - 1];
@@ -270,7 +289,10 @@ class MashupService {
     if (!lastShort || !lastShort.track) return [];
 
     const candidates = await TrackShort.find({ _id: { $nin: currentShortIds }, isPublished: true })
-      .populate('track')
+      .populate([
+        MASHUP_SHORT_TRACK_POPULATE,
+        { path: "moodVideo", select: "videoUrl thumbnailUrl" },
+      ])
       .limit(50)
       .lean();
 
@@ -296,9 +318,7 @@ class MashupService {
         .sort({ updatedAt: -1 })
         .skip(skip)
         .limit(Number(limit))
-        .populate([
-          { path: 'shorts.short', populate: { path: 'track', select: 'title coverImage artist', populate: { path: 'artist', select: 'name' } } },
-        ])
+        .populate([MASHUP_CREATOR_POPULATE, MASHUP_SHORTS_POPULATE])
         .lean(),
       Mashup.countDocuments(query),
     ]);
@@ -332,7 +352,12 @@ class MashupService {
 
     Object.assign(mashup, data);
     invalidateCachePrefixes(["mashup:feed:*"]);
-    return mashup.save();
+    const saved = await mashup.save();
+    return saved.populate([
+      MASHUP_CREATOR_POPULATE,
+      MASHUP_SHORTS_POPULATE,
+      { path: "dominantGenres" },
+    ]);
   }
 
   async deleteMashup(id: string, userId: string, role?: string): Promise<void> {
@@ -405,10 +430,7 @@ class MashupService {
         .sort({ updatedAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
-        .populate([
-          { path: "createdBy", select: "name avatar" },
-          { path: "shorts.short", populate: { path: "track", select: "title coverImage" } },
-        ])
+        .populate([MASHUP_CREATOR_POPULATE, MASHUP_SHORTS_POPULATE])
         .lean(),
       Mashup.countDocuments(query),
     ]);

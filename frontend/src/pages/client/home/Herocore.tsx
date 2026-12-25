@@ -46,9 +46,34 @@ import {
   WaveformBars,
 } from "../../../components/MusicVisualizer";
 import { VinylLoader } from "../../../components/ui/MusicLoadingEffects";
-import MusicResult from "../../../components/ui/Result";
 import { QueryErrorResult } from "@/components/ui/QueryState";
 import { HeroSkeleton } from "./HeroSkeleton";
+import { useTheme } from "@/hooks/useTheme";
+import { calibrateAccentForSurface } from "@/utils/color";
+
+function resolveHeroAccent(themeColor?: string): string {
+  const trimmed = themeColor?.trim();
+  if (!trimmed || trimmed === "var(--primary)") {
+    return "hsl(var(--primary))";
+  }
+  if (
+    trimmed.startsWith("#") ||
+    trimmed.startsWith("rgb") ||
+    trimmed.startsWith("hsl") ||
+    trimmed.startsWith("oklch") ||
+    trimmed.startsWith("var(")
+  ) {
+    return trimmed;
+  }
+  return `hsl(${trimmed})`;
+}
+
+function getReadableAccent(accent: string, mode: "dark" | "light"): string {
+  if (accent.startsWith("hsl(var(")) {
+    return accent;
+  }
+  return calibrateAccentForSurface(accent, mode);
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SHARED TYPES — exported so connectors can build items
@@ -202,23 +227,24 @@ const SlideDots = memo(
       {Array.from({ length: count }, (_, i) => (
         <button
           key={i}
+          type="button"
           role="tab"
           aria-selected={i === current}
           aria-label={`Slide ${i + 1}`}
           onClick={() => onChange(i)}
-          className="p-2 -m-2 group outline-none"
+          className="p-2 -m-2 group outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
         >
           <motion.div
             className={cn(
-              "h-[3px] rounded-full",
-              "dark:bg-white bg-foreground",
+              "h-[3px] rounded-full transition-colors",
+              i === current ? "bg-primary" : "bg-foreground/25",
             )}
             animate={{
               width: i === current ? 28 : 8,
-              opacity: i === current ? 1 : 0.2,
+              opacity: i === current ? 1 : 0.45,
             }}
             transition={SPRING_SNAPPY}
-            whileHover={{ opacity: i === current ? 1 : 0.45 }}
+            whileHover={{ opacity: 1 }}
           />
         </button>
       ))}
@@ -231,25 +257,31 @@ SlideDots.displayName = "SlideDots";
 // MOOD BADGE
 // ─────────────────────────────────────────────────────────────────────────────
 const MoodBadge = memo(
-  ({ themeColor, label }: { themeColor: string; label: string }) => (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.85 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={SPRING_SNAPPY}
-      className="badge"
-      style={{
-        background: `hsl(${themeColor} / 0.12)`,
-        borderColor: `hsl(${themeColor} / 0.28)`,
-        color: `hsl(${themeColor})`,
-        border: "1px solid",
-      }}
-    >
-      <Music2 className="size-2.5 shrink-0" />
-      <span className="text-label" style={{ fontSize: "9px" }}>
-        {label}
-      </span>
-    </motion.div>
-  ),
+  ({ themeColor, label }: { themeColor: string; label: string }) => {
+    const { resolvedTheme } = useTheme();
+    const accent = getReadableAccent(
+      resolveHeroAccent(themeColor),
+      resolvedTheme,
+    );
+    return (
+      <motion.div
+        initial={{ opacity: 0, scale: 0.85 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={SPRING_SNAPPY}
+        className="badge border"
+        style={{
+          background: `color-mix(in srgb, ${accent} 12%, transparent)`,
+          borderColor: `color-mix(in srgb, ${accent} 28%, transparent)`,
+          color: accent,
+        }}
+      >
+        <Music2 className="size-2.5 shrink-0" />
+        <span className="text-[10px] font-bold uppercase tracking-wider">
+          {label}
+        </span>
+      </motion.div>
+    );
+  },
 );
 MoodBadge.displayName = "MoodBadge";
 
@@ -311,7 +343,7 @@ const ArtworkOverlay = memo(
     <motion.div
       className={cn(
         "absolute inset-0 flex flex-col items-center justify-center gap-3",
-        "bg-black/55 backdrop-blur-[4px] rounded-[inherit]",
+        "bg-media-bg/60 backdrop-blur-[4px] rounded-[inherit]",
       )}
       animate={{ opacity: isLoading || isPlaying ? 1 : 0 }}
       whileHover={{ opacity: 1 }}
@@ -331,7 +363,7 @@ const ArtworkOverlay = memo(
             exit={{ scale: 0.6, opacity: 0 }}
             transition={{ duration: 0.14 }}
           >
-            <Loader2 className="size-14 text-white animate-spin drop-shadow-lg" />
+            <Loader2 className="size-12 text-media-fg animate-spin drop-shadow-lg" />
           </motion.div>
         ) : isPlaying ? (
           <motion.div
@@ -343,10 +375,7 @@ const ArtworkOverlay = memo(
             className="flex flex-col items-center gap-2"
           >
             <EqVisualizer size="lg" />
-            <span
-              className="text-overline text-white/60 mt-1"
-              style={{ fontSize: "9px" }}
-            >
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-media-fg-muted mt-1">
               Đang phát
             </span>
           </motion.div>
@@ -361,18 +390,18 @@ const ArtworkOverlay = memo(
           >
             <motion.div
               className="absolute inset-0 rounded-full"
-              style={{ background: "rgba(255,255,255,0.2)" }}
+              style={{ background: "hsl(var(--media-fg) / 0.22)" }}
               animate={{ scale: [1, 1.6], opacity: [0.5, 0] }}
               transition={{ duration: 1.3, repeat: Infinity, ease: "easeOut" }}
             />
             <div
               className={cn(
                 "relative size-16 rounded-full flex items-center justify-center",
-                "bg-white/15 backdrop-blur-sm border border-white/25",
-                "shadow-glow-md",
+                "bg-media-surface/65 backdrop-blur-md border border-media-border/25",
+                "text-media-fg shadow-floating",
               )}
             >
-              <Play className="size-7 text-white fill-white ml-1" />
+              <Play className="size-7 fill-current ml-1" />
             </div>
           </motion.div>
         )}
@@ -414,6 +443,7 @@ const ArtworkCard = memo(
     onNavigate: () => void;
     onPlay: (e?: React.MouseEvent) => void;
   }) => {
+    const accent = resolveHeroAccent(item.themeColor);
     const mx = useMotionValue(0);
     const my = useMotionValue(0);
 
@@ -424,7 +454,7 @@ const ArtworkCard = memo(
     const boxShadow = useTransform(
       [shadowX, shadowY],
       ([sx, sy]) =>
-        `${sx} ${sy} 48px hsl(${item.themeColor} / 0.35), 0 24px 64px rgba(0,0,0,0.45)`,
+        `${sx} ${sy} 48px color-mix(in srgb, ${accent} 32%, transparent), 0 24px 64px hsl(var(--shadow-color) / 0.32)`,
     );
 
     const handleMouseMove = useCallback(
@@ -457,11 +487,11 @@ const ArtworkCard = memo(
           <motion.div
             className="absolute inset-[-5%] rounded-full pointer-events-none -z-10"
             style={{
-              background: `radial-gradient(circle, hsl(${item.themeColor} / 0.7) 0%, transparent 70%)`,
+              background: `radial-gradient(circle, color-mix(in srgb, ${accent} 62%, transparent) 0%, transparent 70%)`,
               filter: "blur(55px)",
               willChange: "opacity",
             }}
-            animate={{ opacity: isPlaying ? [0.35, 0.72, 0.35] : 0.28 }}
+            animate={{ opacity: isPlaying ? [0.35, 0.7, 0.35] : 0.25 }}
             transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
           />
 
@@ -469,14 +499,14 @@ const ArtworkCard = memo(
           <div
             className={cn(
               "relative overflow-hidden cursor-pointer",
-              "rounded-[2.8rem] border border-white/10",
-              "w-[220px] sm:w-[280px] md:w-[340px] lg:w-[380px] xl:w-[440px] aspect-square",
-              "transition-shadow duration-700 ease-out",
-              isPlaying && "ring-[6px] ring-primary/30",
+              "rounded-3xl border border-border/70 dark:border-media-border/15",
+              "w-[220px] sm:w-[280px] md:w-[320px] lg:w-[360px] xl:w-[400px] aspect-square",
+              "shadow-floating transition-shadow duration-700 ease-out",
+              isPlaying && "ring-[4px] ring-primary/35",
             )}
             style={{
               boxShadow: isPlaying
-                ? "0 0 0 6px hsl(var(--primary) / 0.3), 0 32px 80px rgba(0,0,0,0.55)"
+                ? "0 0 0 4px hsl(var(--primary) / 0.3), 0 32px 72px hsl(var(--media-bg) / 0.52)"
                 : undefined,
             }}
             onClick={onNavigate}
@@ -487,7 +517,7 @@ const ArtworkCard = memo(
               style={{
                 rotateX: coverRotateX,
                 rotateY: coverRotateY,
-                scale: 1.08,
+                scale: 1.06,
                 transformStyle: "preserve-3d",
                 willChange: "transform",
               }}
@@ -498,40 +528,40 @@ const ArtworkCard = memo(
                 className={cn(
                   "w-full h-full object-cover transition-all duration-1000",
                   isPlaying &&
-                    "blur-[6px] saturate-[1.5] brightness-50 scale-110",
+                    "blur-[5px] saturate-[1.35] brightness-[0.55] scale-110",
                 )}
               />
             </motion.div>
 
-            {/* Visualizer bars — mirrored for DOM efficiency */}
-            <div
-              className="absolute inset-x-0 bottom-0 h-1/2 z-20 pointer-events-none flex items-end justify-center pb-10"
-              style={{
-                background:
-                  "linear-gradient(to top, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.4) 50%, transparent 100%)",
-              }}
-            >
-              <div className="flex items-end gap-[2px]">
-                <PremiumMusicVisualizer
-                  active={isPlaying}
-                  size="md"
-                  barCount={10}
-                  className="drop-shadow-brand-glow"
-                />
-              </div>
+            {/* Visualizer bars — shown only while playing so artwork stays clean when idle */}
+            {isPlaying && (
               <div
-                className="flex items-end gap-[2px]"
-                style={{ transform: "scaleX(-1)" }}
-                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 h-2/5 z-20 pointer-events-none flex items-end justify-center pb-8"
+                style={{
+                  background:
+                    "linear-gradient(to top, hsl(var(--media-bg) / 0.85) 0%, hsl(var(--media-bg) / 0.32) 52%, transparent 100%)",
+                }}
               >
-                <PremiumMusicVisualizer
-                  active={isPlaying}
-                  size="md"
-                  barCount={10}
-                  className="drop-shadow-brand-glow"
-                />
+                <div className="flex items-end gap-[2px]">
+                  <PremiumMusicVisualizer
+                    active={isPlaying}
+                    size="md"
+                    barCount={10}
+                  />
+                </div>
+                <div
+                  className="flex items-end gap-[2px]"
+                  style={{ transform: "scaleX(-1)" }}
+                  aria-hidden="true"
+                >
+                  <PremiumMusicVisualizer
+                    active={isPlaying}
+                    size="md"
+                    barCount={10}
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             <ArtworkOverlay
               isPlaying={isPlaying}
@@ -542,8 +572,11 @@ const ArtworkCard = memo(
 
           {/* Shadow parallax — outside card */}
           <motion.div
-            className="absolute inset-x-[5%] -bottom-6 h-12 rounded-full pointer-events-none -z-10 blur-2xl"
-            style={{ background: `hsl(${item.themeColor} / 0.45)`, boxShadow }}
+            className="absolute inset-x-[6%] -bottom-5 h-10 rounded-full pointer-events-none -z-10 blur-2xl"
+            style={{
+              background: `color-mix(in srgb, ${accent} 38%, transparent)`,
+              boxShadow,
+            }}
           />
         </motion.div>
       </AnimatePresence>
@@ -600,10 +633,7 @@ const ContentText = memo(
                   : "text-muted-foreground",
               )}
             />
-            <span
-              className="text-overline text-primary/80 font-bold tracking-[0.15em]"
-              style={{ fontSize: "10px" }}
-            >
+            <span className="text-overline text-primary font-bold tracking-[0.14em] text-[11px]">
               {headerLabel}
             </span>
           </div>
@@ -616,10 +646,10 @@ const ContentText = memo(
                 initial={{ opacity: 0, x: -10 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, scale: 0.8 }}
-                className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20 backdrop-blur-md"
+                className="badge-playing inline-flex items-center gap-2 px-2.5 py-1 rounded-full border backdrop-blur-md"
               >
                 <WaveformBars active={isPlaying ?? false} bars={3} />
-                <span className="text-[9px] font-black text-primary uppercase tracking-widest">
+                <span className="text-[10px] font-bold uppercase tracking-widest">
                   {isPlaying ? "Đang phát" : "Tạm dừng"}
                 </span>
               </motion.div>
@@ -635,15 +665,15 @@ const ContentText = memo(
             animate={stagger.center(1)}
             onClick={onNavigate}
             className={cn(
-              "cursor-pointer transition-all duration-500",
+              "font-display font-bold tracking-tight cursor-pointer transition-colors duration-300",
               "text-center lg:text-left flex-1 line-clamp-2",
-              "group-hover/title:text-primary group-hover/title:translate-x-1",
-              isActive && "text-brand drop-shadow-brand-glow",
+              "group-hover/title:text-primary",
+              isActive ? "text-primary" : "text-foreground",
             )}
             style={{
-              fontSize: "clamp(2.2rem, 6vw, 4.5rem)",
-              lineHeight: 1.15,
-              paddingBottom: "0.12em",
+              fontSize: "clamp(2rem, 5vw, 4rem)",
+              lineHeight: 1.12,
+              paddingBottom: "0.08em",
             }}
           >
             {item.title}
@@ -674,8 +704,9 @@ const ContentText = memo(
               </span>
             )}
             <button
+              type="button"
               onClick={onNavigateSubtitle}
-              className="font-bold text-foreground transition-all duration-300 relative group/sub hover:text-primary"
+              className="font-bold text-foreground transition-colors duration-200 relative group/sub hover:text-primary disabled:cursor-default disabled:hover:text-foreground"
               disabled={!onNavigateSubtitle}
             >
               {item.subtitle}
@@ -691,13 +722,7 @@ const ContentText = memo(
           custom={direction}
           variants={stagger}
           animate={stagger.center(3)}
-          className={cn(
-            "text-muted-foreground/80 leading-relaxed font-medium",
-            "line-clamp-2 sm:line-clamp-3 text-center lg:text-left",
-            "max-w-[42ch] sm:max-w-[50ch]",
-            "text-[14px] sm:text-base border-l-2 border-transparent",
-            "lg:hover:border-primary/30 lg:pl-0 lg:hover:pl-4 transition-all duration-500",
-          )}
+          className="text-sm sm:text-base text-muted-foreground leading-relaxed line-clamp-2 sm:line-clamp-3 text-center lg:text-left max-w-[48ch]"
         >
           {item.description ||
             "Khám phá những giai điệu tuyệt vời nhất trong bộ sưu tập đặc biệt này từ Soundwave."}
@@ -725,6 +750,7 @@ const ActionBar = memo(
   }) => (
     <div className="flex items-center flex-wrap gap-3 pt-1 justify-center lg:justify-start">
       <motion.button
+        type="button"
         onClick={onPlay}
         disabled={isLoading}
         whileHover={!isLoading ? { scale: 1.03, y: -1 } : {}}
@@ -733,8 +759,8 @@ const ActionBar = memo(
         aria-label={isPlaying ? "Tạm dừng" : "Phát ngay"}
         aria-pressed={isPlaying}
         className={cn(
-          "btn-primary btn-lg relative overflow-hidden",
-          "min-w-[148px] h-12 rounded-2xl",
+          "btn-primary h-12 min-w-[152px] px-6 rounded-2xl shadow-brand",
+          "relative overflow-hidden inline-flex items-center justify-center gap-2",
           "disabled:opacity-50 disabled:pointer-events-none",
         )}
       >
@@ -743,7 +769,7 @@ const ActionBar = memo(
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              "linear-gradient(105deg, transparent 30%, hsl(0 0% 100% / 0.12) 50%, transparent 70%)",
+              "linear-gradient(105deg, transparent 30%, hsl(var(--primary-foreground) / 0.18) 50%, transparent 70%)",
             backgroundSize: "200% 100%",
           }}
           initial={{ backgroundPosition: "-100% center" }}
@@ -775,97 +801,82 @@ ActionBar.displayName = "ActionBar";
 // ─────────────────────────────────────────────────────────────────────────────
 // HERO BACKGROUND — GPU-composited, paint-isolated
 // ─────────────────────────────────────────────────────────────────────────────
-const HeroBackground = memo(({ item }: { item: HeroItem }) => (
-  <>
-    <div
-      className="absolute inset-0 z-0 overflow-hidden"
-      style={{
-        contain: "strict",
-        transform: "translateZ(0)",
-        willChange: "transform",
-      }}
-    >
-      {/* Dark mode: blurred cover */}
-      <AnimatePresence mode="popLayout">
-        <motion.div
-          key={`bg-cover-${item.id}`}
-          className="absolute inset-0 hidden dark:block"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 1.2, ease: "easeInOut" }}
-          style={{ willChange: "opacity" }}
-        >
-          <img
-            src={item.coverImage}
-            alt=""
-            aria-hidden
-            loading="eager"
-            decoding="async"
-            className="absolute inset-0 w-full h-full object-cover"
+const HeroBackground = memo(({ item }: { item: HeroItem }) => {
+  const accent = resolveHeroAccent(item.themeColor);
+  return (
+    <>
+      <div
+        className="absolute inset-0 z-0 overflow-hidden"
+        style={{
+          contain: "strict",
+          transform: "translateZ(0)",
+          willChange: "transform",
+        }}
+      >
+        {/* Single unified blurred cover layer adapting cleanly to Light & Dark */}
+        <AnimatePresence mode="popLayout">
+          <motion.div
+            key={`bg-cover-${item.id}`}
+            className="absolute inset-0"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 1.1, ease: "easeInOut" }}
+            style={{ willChange: "opacity" }}
+          >
+            <img
+              src={item.coverImage}
+              alt=""
+              aria-hidden
+              loading="eager"
+              decoding="async"
+              className="absolute inset-0 w-full h-full object-cover opacity-[0.13] dark:opacity-[0.28] blur-[68px] saturate-[1.45] brightness-105 dark:brightness-50"
+              style={{
+                transform: "scale(1.16) translateZ(0)",
+                willChange: "transform",
+              }}
+            />
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Soft accent ambient radial */}
+        <AnimatePresence>
+          <motion.div
+            key={`ambient-${item.id}`}
+            className="absolute inset-0 z-[1] pointer-events-none"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 1.2 }}
             style={{
-              transform: "scale(1.14) translateZ(0)",
-              filter: "blur(72px) saturate(1.7) brightness(0.16)",
-              willChange: "transform",
+              background: `radial-gradient(ellipse 68% 58% at 30% 42%, color-mix(in srgb, ${accent} 14%, transparent) 0%, transparent 65%)`,
+              willChange: "opacity",
             }}
           />
-          <div className="absolute inset-0 bg-background/55" />
-        </motion.div>
-      </AnimatePresence>
+        </AnimatePresence>
+      </div>
 
-      {/* Light mode: mood tint */}
-      <AnimatePresence>
-        <motion.div
-          key={`bg-tint-${item.id}`}
-          className="absolute inset-0 dark:hidden pointer-events-none"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.9 }}
-          style={{
-            background: `radial-gradient(ellipse 140% 80% at 50% 0%, hsl(${item.themeColor} / 0.07) 0%, transparent 55%)`,
-            willChange: "opacity",
-          }}
-        />
-      </AnimatePresence>
+      {/* Seamless edge vignette fading into bg-background */}
+      <div className="absolute inset-0 z-[2] pointer-events-none">
+        <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-background/75 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-background via-background/60 to-transparent" />
+        <div className="absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-background/35 to-transparent hidden lg:block" />
+        <div className="absolute inset-y-0 right-0 w-20 bg-gradient-to-l from-background/25 to-transparent hidden lg:block" />
+      </div>
 
-      {/* Ambient radial */}
-      <AnimatePresence>
-        <motion.div
-          key={`ambient-${item.id}`}
-          className="absolute inset-0 z-[1] pointer-events-none"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 1.4 }}
-          style={{
-            background: `radial-gradient(ellipse 65% 55% at 32% 42%, hsl(${item.themeColor} / 0.1) 0%, transparent 60%)`,
-            willChange: "opacity",
-          }}
-        />
-      </AnimatePresence>
-    </div>
-
-    {/* Vignette — outside contain:strict so it isn't clipped */}
-    <div className="absolute inset-0 z-[2] pointer-events-none">
-      <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-background/70 dark:from-background/80 to-transparent" />
-      <div className="absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-background dark:from-background/95 via-background/60 to-transparent" />
-      <div className="absolute inset-y-0 left-0 w-28 bg-gradient-to-r from-background/20 to-transparent hidden lg:block" />
-      <div className="absolute inset-y-0 right-0 w-20 bg-gradient-to-l from-background/15 to-transparent hidden lg:block" />
-    </div>
-
-    {/* Static noise grain */}
-    <div
-      className="absolute inset-0 z-[2] pointer-events-none opacity-[0.025]"
-      style={{
-        backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
-        backgroundSize: "200px 200px",
-        transform: "translateZ(0)",
-        willChange: "transform",
-      }}
-    />
-  </>
-));
+      {/* Subtle static noise grain */}
+      <div
+        className="absolute inset-0 z-[2] pointer-events-none opacity-[0.022]"
+        style={{
+          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
+          backgroundSize: "200px 200px",
+          transform: "translateZ(0)",
+          willChange: "transform",
+        }}
+      />
+    </>
+  );
+});
 HeroBackground.displayName = "HeroBackground";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -882,6 +893,7 @@ const NavArrow = memo(
     icon: typeof ChevronLeft;
   }) => (
     <motion.button
+      type="button"
       onClick={onClick}
       aria-label={label}
       whileHover={{ scale: 1.1 }}
@@ -890,8 +902,8 @@ const NavArrow = memo(
       className={cn(
         "pointer-events-auto flex items-center justify-center",
         "size-11 xl:size-12 rounded-full",
-        "glass-frosted border border-border text-brand",
-        "hover:border-border-brand shadow-elevated",
+        "glass-frosted border border-border/75 text-foreground",
+        "hover:text-primary hover:border-primary/45 shadow-elevated",
         "transition-colors duration-200",
         "focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-3",
       )}
@@ -1016,7 +1028,7 @@ export function HeroCore({
   return (
     <section
       className={cn(
-        "relative min-h-[88dvh] lg:min-h-[92vh] flex flex-col overflow-hidden",
+        "relative min-h-[540px] sm:min-h-[580px] lg:min-h-[620px] flex flex-col overflow-hidden",
         "bg-background",
       )}
       style={{ "--hero-mood": currentItem.themeColor } as React.CSSProperties}
@@ -1026,11 +1038,11 @@ export function HeroCore({
 
       <div className="relative z-[3] flex flex-col flex-1">
         <div className="flex-1 flex items-center">
-          <div className="container mx-auto px-4 sm:px-6 lg:px-10 py-14 lg:py-20 w-full">
+          <div className="section-container py-10 sm:py-12 lg:py-16 w-full">
             <div className="max-w-7xl mx-auto flex flex-col lg:grid lg:grid-cols-12 lg:gap-12 xl:gap-20 items-center">
               {/* Artwork column */}
               <div
-                className="lg:col-span-5 flex justify-center mb-14 lg:mb-0 touch-pan-y"
+                className="lg:col-span-5 flex justify-center mb-10 lg:mb-0 touch-pan-y"
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
@@ -1041,7 +1053,7 @@ export function HeroCore({
               >
                 <motion.div
                   style={{ x: dragOffsetX, opacity: dragOpacity }}
-                  className="will-change-t"
+                  className="will-change-transform"
                 >
                   <ArtworkCard
                     item={currentItem}
@@ -1086,11 +1098,11 @@ export function HeroCore({
                     current={currentIndex}
                     onChange={onGoTo}
                   />
-                  <span className="text-duration text-section-subtitle select-none">
+                  <span className="text-duration text-muted-foreground select-none">
                     {String(currentIndex + 1).padStart(2, "0")} /{" "}
                     {String(items.length).padStart(2, "0")}
                   </span>
-                  <span className="text-[10px] text-section-subtitle select-none hidden xl:block">
+                  <span className="text-[11px] text-muted-foreground select-none hidden xl:block">
                     · Dùng ← → để điều hướng
                   </span>
                 </motion.div>

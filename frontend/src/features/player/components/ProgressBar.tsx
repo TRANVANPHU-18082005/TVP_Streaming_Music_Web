@@ -175,7 +175,7 @@ export const ProgressBar = memo(
             style={{
               height: showThumb ? 5 : 3,
               transition: "height 0.15s ease",
-              background: "hsl(var(--muted) / 0.35)",
+              background: "hsl(var(--foreground) / 0.16)",
             }}
           >
             {/* Buffered (subtle) — optional visual */}

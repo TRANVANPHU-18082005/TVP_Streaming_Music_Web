@@ -7,12 +7,14 @@ import { IGenre } from "../types";
 
 export type GenreFormValues = GenreCreateFormValues | GenreEditFormValues;
 
+export const GENRE_DEFAULT_COLOR = "#7c3aed";
+
 export const GENRE_DEFAULT_VALUES: GenreCreateFormValues = {
   name: "",
   description: "",
-  color: "#1db954", // match schema default
+  color: GENRE_DEFAULT_COLOR,
   gradient: "",
-  parentId: undefined,
+  parentId: "root",
   image: undefined,
   priority: 0,
   isTrending: false,
@@ -24,7 +26,7 @@ export const mapEntityToForm = (genre?: IGenre | null): GenreFormValues => {
   return {
     name: genre.name,
     description: genre.description ?? "",
-    color: genre.color ?? "#1db954",
+    color: genre.color ?? GENRE_DEFAULT_COLOR,
     gradient: genre.gradient ?? "",
     image: genre.image ?? undefined,
     parentId:

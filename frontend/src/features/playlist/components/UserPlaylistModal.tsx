@@ -7,6 +7,7 @@ import {
   Loader2,
   Globe,
   Lock,
+  Link as LinkIcon,
   CheckCircle2,
   Type,
   Music2,
@@ -14,60 +15,51 @@ import {
 import { useForm } from "react-hook-form";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
+import { acquireScrollLock } from "@/utils/scrollLock";
 import React from "react";
 import { usePlaylistMutations } from "../hooks/usePlaylistMutations";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MODULE-SCOPE CONSTANTS
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * LABEL_CLASS — uses .text-overline from design system.
- * Replaces the inline text-[11px] font-bold uppercase tracking-widest pattern.
- */
 const LABEL_CLASS =
-  "text-overline text-muted-foreground/60 flex items-center gap-1.5 w-fit mb-2";
+  "text-overline text-muted-foreground flex items-center gap-1.5 w-fit mb-2";
 
-/** Aligned with --ease-spring + --duration-slow from design system */
 const MODAL_SPRING = {
   type: "spring",
   stiffness: 400,
   damping: 32,
 } as const;
 
-/**
- * VISIBILITY_OPTIONS
- *
- * BEFORE: hardcoded Tailwind color classes (text-emerald-400, bg-rose-500/10…)
- * AFTER:  CSS token vars — skin-aware, light/dark adaptive.
- *
- * activeTokens.color   → hsl(var(--success)) or hsl(var(--error))
- * activeTokens.bg      → hsl(var(--success) / 0.08)
- * activeTokens.border  → hsl(var(--success) / 0.35)
- * activeTokens.glow    → shadow-[0_0_16px_hsl(var(--success)/0.2)]
- */
+const TITLE_SUGGESTIONS = [
+  "Chill đêm khuya",
+  "Tập trung làm việc",
+  "Nhạc đi đường",
+  "Ballad buồn",
+] as const;
+
 const VISIBILITY_OPTIONS = [
   {
     id: "public",
     label: "Công khai",
-    desc: "Bất kỳ ai cũng có thể nghe và khám phá",
+    desc: "Mọi người đều có thể nghe",
     icon: Globe,
-    token: "--success", // maps to hsl(var(--success))
+    token: "--success",
   },
   {
     id: "private",
     label: "Riêng tư",
-    desc: "Chỉ mình bạn có thể nghe",
+    desc: "Chỉ mình bạn xem được",
     icon: Lock,
-    token: "--error", // maps to hsl(var(--error))
+    token: "--warning",
+  },
+  {
+    id: "unlisted",
+    label: "Bảo mật link",
+    desc: "Chỉ ai có link mới xem",
+    icon: LinkIcon,
+    token: "--info",
   },
 ] as const;
 
 type VisibilityId = (typeof VISIBILITY_OPTIONS)[number]["id"];
-
-// ─────────────────────────────────────────────────────────────────────────────
-// TYPES
-// ─────────────────────────────────────────────────────────────────────────────
 
 interface UserPlaylistModalProps {
   isOpen: boolean;
@@ -81,24 +73,15 @@ interface FormValues {
   visibility: VisibilityId;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SECTION BLOCK
-// ─────────────────────────────────────────────────────────────────────────────
-
 const SectionBlock = memo(
   ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <div className="space-y-4">
-      <h4 className="text-overline text-muted-foreground/50">{title}</h4>
+    <div className="space-y-3">
+      <h4 className="text-overline text-muted-foreground">{title}</h4>
       {children}
     </div>
   ),
 );
 SectionBlock.displayName = "SectionBlock";
-
-// ─────────────────────────────────────────────────────────────────────────────
-// VISIBILITY CARD
-// Token-safe active state via CSS custom properties in inline style.
-// ─────────────────────────────────────────────────────────────────────────────
 
 const VisibilityCard = memo(
   ({
@@ -119,77 +102,68 @@ const VisibilityCard = memo(
         aria-checked={isSelected}
         onClick={() => onSelect(option.id)}
         className={cn(
-          // Base — .pressable geometry + glass surface
-          "relative flex flex-col gap-3 p-4 rounded-2xl border-2 text-left w-full",
-          "pressable transition-all duration-200 select-none",
-          "focus-visible:outline-2 focus-visible:outline-offset-2",
-          "focus-visible:outline-[hsl(var(--ring))]",
+          "relative flex flex-col gap-2.5 p-3 rounded-2xl border-2 text-left w-full",
+          "transition-all duration-200 select-none",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           isSelected
             ? "shadow-raised"
-            : [
-              "border-border/50 bg-surface-1/60",
-              "hover:border-border-strong hover:bg-surface-2/60",
-            ],
+            : "border-border/60 bg-surface-1/60 hover:border-border-strong hover:bg-surface-2",
         )}
         style={
           isSelected
             ? {
-              // All colors via token → skin + light/dark adaptive
-              background: `hsl(var(${option.token}) / 0.07)`,
-              borderColor: `hsl(var(${option.token}) / 0.40)`,
-              boxShadow: `0 0 16px hsl(var(${option.token}) / 0.12)`,
-            }
+                background: `hsl(var(${option.token}) / 0.10)`,
+                borderColor: `hsl(var(${option.token}) / 0.45)`,
+              }
             : undefined
         }
       >
-        {/* Top row: icon + radio indicator */}
         <div className="flex items-center justify-between w-full">
-          {/* Icon pill */}
           <div
             className={cn(
-              "p-2.5 rounded-xl transition-all duration-200",
-              !isSelected && "bg-muted/40 text-muted-foreground",
+              "p-2 rounded-xl transition-all duration-200",
+              !isSelected && "bg-surface-2 text-muted-foreground",
             )}
             style={
               isSelected
                 ? {
-                  background: `hsl(var(${option.token}) / 0.14)`,
-                  color: `hsl(var(${option.token}))`,
-                }
+                    background: `hsl(var(${option.token}) / 0.16)`,
+                    color: `hsl(var(${option.token}))`,
+                  }
                 : undefined
             }
           >
             <Icon className="size-4" aria-hidden="true" />
           </div>
 
-          {/* Radio dot */}
           <div
             className={cn(
-              "size-5 rounded-full border-2 flex items-center justify-center",
-              "transition-all duration-200 shrink-0",
-              !isSelected && "border-muted-foreground/25",
+              "size-5 rounded-full border-2 flex items-center justify-center transition-all shrink-0",
+              !isSelected && "border-muted-foreground/30",
             )}
             style={
               isSelected
                 ? {
-                  borderColor: `hsl(var(${option.token}))`,
-                  background: `hsl(var(${option.token}))`,
-                }
+                    borderColor: `hsl(var(${option.token}))`,
+                    background: `hsl(var(${option.token}))`,
+                  }
                 : undefined
             }
           >
             {isSelected && (
-              <CheckCircle2 className="size-3 text-white" aria-hidden="true" />
+              <CheckCircle2
+                className="size-3 text-primary-foreground"
+                aria-hidden="true"
+              />
             )}
           </div>
         </div>
 
-        {/* Labels */}
         <div className="space-y-0.5">
           <span
             className={cn(
-              "text-sm font-semibold block leading-tight transition-colors",
-              !isSelected && "text-muted-foreground",
+              "text-xs font-bold block leading-tight transition-colors",
+              !isSelected && "text-foreground",
             )}
             style={
               isSelected ? { color: `hsl(var(${option.token}))` } : undefined
@@ -197,7 +171,7 @@ const VisibilityCard = memo(
           >
             {option.label}
           </span>
-          <span className="text-[11px] text-muted-foreground/60 font-medium block leading-snug">
+          <span className="text-[10px] text-muted-foreground font-medium block leading-snug">
             {option.desc}
           </span>
         </div>
@@ -206,10 +180,6 @@ const VisibilityCard = memo(
   },
 );
 VisibilityCard.displayName = "VisibilityCard";
-
-// ─────────────────────────────────────────────────────────────────────────────
-// MAIN COMPONENT
-// ─────────────────────────────────────────────────────────────────────────────
 
 const UserPlaylistModal = memo<UserPlaylistModalProps>(
   ({ isOpen, onClose, onSubmit, isPending }) => {
@@ -226,7 +196,6 @@ const UserPlaylistModal = memo<UserPlaylistModalProps>(
       defaultValues: { title: "", visibility: "public" },
     });
 
-    // FIX 10: single useMemo for derived loading state
     const isWorking = useMemo(
       () => isPending || isCreating || isSubmitting,
       [isPending, isCreating, isSubmitting],
@@ -234,24 +203,17 @@ const UserPlaylistModal = memo<UserPlaylistModalProps>(
 
     const currentVisibility = watch("visibility");
 
-    // Reset on close
     useEffect(() => {
       if (!isOpen) reset();
     }, [isOpen, reset]);
 
-    // FIX 1+2: scroll lock + scrollbar-width compensation (no layout shift)
     useEffect(() => {
       if (!isOpen) return;
-      const sbw = window.innerWidth - document.documentElement.clientWidth;
-      document.body.style.overflow = "hidden";
-      document.body.style.paddingRight = `${sbw}px`;
-      return () => {
-        document.body.style.overflow = "";
-        document.body.style.paddingRight = "";
-      };
+      return acquireScrollLock("user-playlist-modal", {
+        compensateScrollbar: true,
+      });
     }, [isOpen]);
 
-    // Escape key close
     useEffect(() => {
       if (!isOpen) return;
       const handler = (e: KeyboardEvent) => {
@@ -282,14 +244,13 @@ const UserPlaylistModal = memo<UserPlaylistModalProps>(
             });
           }
           onClose();
-        } catch (error) {
-          console.error("Failed to create playlist:", error);
+        } catch {
+          // Handled globally
         }
       },
       [onSubmit, onClose, createQuickPlaylistAsync],
     );
 
-    // FIX 5: SSR guard
     if (typeof document === "undefined") return null;
 
     return createPortal(
@@ -299,25 +260,17 @@ const UserPlaylistModal = memo<UserPlaylistModalProps>(
             className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6"
             role="presentation"
           >
-            {/* ── Backdrop — hsl(var(--overlay)) is theme-aware ── */}
             <motion.div
               key="upm-backdrop"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
-              className="fixed inset-0 backdrop-blur-md"
-              style={{ background: "hsl(var(--overlay) / 0.75)" }}
+              className="fixed inset-0 bg-overlay/75 backdrop-blur-sm"
               onClick={!isWorking ? onClose : undefined}
               aria-hidden="true"
             />
 
-            {/*
-             * ── Modal shell ──
-             * .glass-frosted: auto bg/blur/border/shadow per theme
-             * Bottom-sheet on mobile (rounded-t-3xl, full-width)
-             * Centered card on sm+ (rounded-2xl, max-w-md)
-             */}
             <motion.div
               key="upm-content"
               initial={{ opacity: 0, scale: 0.97, y: 16 }}
@@ -327,115 +280,95 @@ const UserPlaylistModal = memo<UserPlaylistModalProps>(
               onClick={(e) => e.stopPropagation()}
               role="dialog"
               aria-modal="true"
-              aria-labelledby="upm-title"
+              aria-labelledby="upm-heading"
               className={cn(
-                "relative z-[101] w-full sm:max-w-md",
+                "relative z-[101] w-full sm:max-w-lg",
                 "flex flex-col max-h-[92dvh] sm:max-h-[88vh]",
-                // Bottom-sheet radius on mobile, card radius on sm+
                 "rounded-t-3xl sm:rounded-2xl",
-                // .glass-frosted handles all bg/blur/shadow per light/dark
-                "glass-frosted overflow-hidden",
+                "bg-card border border-border/70 shadow-floating overflow-hidden",
               )}
             >
-              {/* ── Drag handle (mobile only) ── */}
+              {/* Drag handle (mobile) */}
               <div
                 className="sm:hidden flex justify-center pt-3 pb-1 shrink-0"
                 aria-hidden="true"
               >
-                <div className="w-10 h-1 rounded-full bg-border/60" />
+                <div className="w-10 h-1 rounded-full bg-border" />
               </div>
 
-              {/* ══════ HEADER ══════ */}
-              <header className="flex items-center justify-between px-5 sm:px-6 py-4 sm:py-5 border-b border-border/40 shrink-0">
+              <header className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-border/60 shrink-0">
                 <div className="flex items-center gap-3">
-                  {/* Icon — token bg + .shadow-glow-xs */}
-                  <div
-                    className="p-2.5 rounded-xl shadow-glow-xs shrink-0"
-                    style={{
-                      background: "hsl(var(--primary) / 0.12)",
-                      color: "hsl(var(--primary))",
-                      border: "1px solid hsl(var(--primary) / 0.18)",
-                    }}
-                    aria-hidden="true"
-                  >
-                    <Music2 className="size-5" />
+                  <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20 text-primary shrink-0">
+                    <Music2 className="size-5" aria-hidden="true" />
                   </div>
-
                   <div>
                     <h3
-                      id="upm-title"
-                      className="text-base font-bold text-foreground leading-tight"
+                      id="upm-heading"
+                      className="font-display text-base font-bold text-foreground leading-tight"
                     >
-                      Tạo playlist
+                      Tạo playlist nhanh
                     </h3>
-                    <p className="text-track-meta mt-0.5">
-                      Bắt đầu xây dựng âm thanh của riêng bạn.
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Bắt đầu xây dựng không gian âm nhạc của riêng bạn.
                     </p>
                   </div>
                 </div>
 
-                {/* Close — .control-btn--ghost pattern */}
                 <button
                   type="button"
                   onClick={onClose}
                   disabled={isWorking}
-                  aria-label="Close modal"
-                  className={cn(
-                    "size-8 flex items-center justify-center rounded-full shrink-0",
-                    "text-muted-foreground/60",
-                    "hover:bg-muted/60 hover:text-foreground",
-                    "transition-colors duration-150",
-                    "focus-visible:outline-2 focus-visible:outline-offset-2",
-                    "focus-visible:outline-[hsl(var(--ring))]",
-                    "disabled:opacity-40 disabled:pointer-events-none",
-                  )}
+                  aria-label="Đóng cửa sổ"
+                  className="size-8 flex items-center justify-center rounded-full shrink-0 text-muted-foreground hover:bg-surface-2 hover:text-foreground transition-colors disabled:opacity-40"
                 >
                   <X className="size-4.5" aria-hidden="true" />
                 </button>
               </header>
 
-              {/* ══════ SCROLLABLE BODY ══════ */}
               <div className="flex-1 overflow-y-auto scrollbar-thin p-5 sm:p-6">
                 <form
                   id="upm-form"
                   onSubmit={handleSubmit(onInternalSubmit)}
                   noValidate
-                  className="space-y-7"
+                  className="space-y-6"
                 >
-                  {/* ── Title ── */}
-                  <SectionBlock title="Playlist Info">
-                    <div className="space-y-2">
-                      <label htmlFor="upm-title" className={LABEL_CLASS}>
+                  <SectionBlock title="Thông tin playlist">
+                    <div className="space-y-2.5">
+                      <label htmlFor="upm-title-input" className={LABEL_CLASS}>
                         <Type className="size-3" aria-hidden="true" />
-                        Tên Playlist
+                        Tên playlist
                       </label>
                       <Input
-                        id="upm-title"
+                        id="upm-title-input"
                         {...register("title")}
-                        placeholder="Để trống để tự động tạo…"
+                        placeholder="Để trống để hệ thống tự đặt tên…"
                         autoComplete="off"
-                        // .input-base from design system
-                        className="input-base h-11 text-sm"
+                        className="h-11 text-sm rounded-xl bg-surface-1/60 border-border/70 font-medium"
                       />
-                      <p className="text-track-meta text-muted-foreground/50 pl-0.5">
-                        Hệ thống sẽ tự động tạo tên nếu để trống.
-                      </p>
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {TITLE_SUGGESTIONS.map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() =>
+                              setValue("title", s, { shouldDirty: true })
+                            }
+                            className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-surface-1 border border-border/60 text-muted-foreground hover:bg-primary/10 hover:text-primary hover:border-primary/30 transition-colors"
+                          >
+                            + {s}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </SectionBlock>
 
-                  {/* Divider — .divider-fade token */}
-                  <div
-                    className="divider-fade"
-                    role="separator"
-                    aria-hidden="true"
-                  />
+                  <div className="h-px bg-border/60" role="separator" />
 
-                  {/* ── Visibility ── */}
-                  <SectionBlock title="Khả năng hiển thị">
+                  <SectionBlock title="Chế độ hiển thị">
                     <div
                       role="radiogroup"
-                      aria-label="Select playlist visibility"
-                      className="grid grid-cols-2 gap-3"
+                      aria-label="Chọn chế độ hiển thị"
+                      className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
                     >
                       {VISIBILITY_OPTIONS.map((opt) => (
                         <VisibilityCard
@@ -450,14 +383,12 @@ const UserPlaylistModal = memo<UserPlaylistModalProps>(
                 </form>
               </div>
 
-              {/* ══════ STICKY FOOTER ══════ */}
-              <footer className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-t border-border/40 shrink-0">
-                <p className="text-track-meta text-muted-foreground/45 hidden sm:block">
-                  Bạn có thể chỉnh sửa sau.
+              <footer className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-t border-border/60 bg-surface-1/40 shrink-0">
+                <p className="text-xs text-muted-foreground hidden sm:block">
+                  Bạn có thể chỉnh sửa chi tiết sau.
                 </p>
 
                 <div className="flex items-center gap-2.5 w-full sm:w-auto">
-                  {/* Cancel — .btn-ghost from design system */}
                   <button
                     type="button"
                     onClick={onClose}
@@ -467,7 +398,6 @@ const UserPlaylistModal = memo<UserPlaylistModalProps>(
                     Hủy
                   </button>
 
-                  {/* Submit — .btn-primary from design system (gradient + glow) */}
                   <button
                     type="submit"
                     form="upm-form"
@@ -477,10 +407,10 @@ const UserPlaylistModal = memo<UserPlaylistModalProps>(
                     {isWorking ? (
                       <>
                         <Loader2
-                          className="size-3.5 animate-[spin_0.7s_linear_infinite]"
+                          className="size-3.5 animate-spin"
                           aria-hidden="true"
                         />
-                        Đang tạo...
+                        Đang tạo…
                       </>
                     ) : (
                       <>

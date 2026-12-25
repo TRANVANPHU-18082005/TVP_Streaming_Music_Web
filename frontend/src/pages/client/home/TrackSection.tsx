@@ -31,41 +31,31 @@ const TABS: TabConfig[] = [
   {
     id: "recommended",
     label: "Gợi ý",
-    shortLabel: "",
+    shortLabel: "Gợi ý",
     icon: <Sparkles className="size-3.5" aria-hidden="true" />,
-    wave: "--wave-1",
+    wave: "--primary",
     viewAllHref: "/for-me",
     viewAllLabel: "Xem tất cả bài hát gợi ý",
   },
   {
     id: "top_hot",
     label: "Thịnh hành",
-    shortLabel: "",
+    shortLabel: "Thịnh hành",
     icon: <Flame className="size-3.5" aria-hidden="true" />,
-    wave: "--wave-4",
+    wave: "--primary",
     viewAllHref: "/chart-top",
     viewAllLabel: "Xem tất cả bài hát thịnh hành",
   },
   {
     id: "top_favourite",
     label: "Yêu thích nhất",
-    shortLabel: "",
+    shortLabel: "Yêu thích",
     icon: <Heart className="size-3.5" aria-hidden="true" />,
-    wave: "--wave-3",
+    wave: "--primary",
     viewAllHref: "/chart-top",
     viewAllLabel: "Xem tất cả bài hát yêu thích nhất",
   },
 ];
-// ─────────────────────────────────────────────────────────────────────────────
-// AMBIENT STYLE MAP
-// ─────────────────────────────────────────────────────────────────────────────
-
-const AMBIENT_STYLE: Record<TrackTab, "wave-1" | "wave-4" | "wave-3"> = {
-  recommended: "wave-1",
-  top_hot: "wave-4",
-  top_favourite: "wave-3",
-};
-
 // ─────────────────────────────────────────────────────────────────────────────
 // MAIN COMPONENT
 // ─────────────────────────────────────────────────────────────────────────────
@@ -198,18 +188,11 @@ export function TrackSection() {
 
   return (
     <>
-      {/* Wave-tinted section divider */}
       <div
-        className="block h-px transition-all duration-500"
+        className="h-px"
         style={{
-          background: `linear-gradient(
-            to right,
-            transparent,
-            hsl(var(${activeTabConfig.wave}) / 0.3) 30%,
-            hsl(var(${activeTabConfig.wave}) / 0.28) 70%,
-            transparent
-          )`,
-          boxShadow: `0 0 8px hsl(var(${activeTabConfig.wave}) / 0.1)`,
+          background:
+            "linear-gradient(to right, transparent, hsl(var(--primary) / 0.25) 30%, hsl(var(--primary) / 0.22) 70%, transparent)",
         }}
       />
 
@@ -217,7 +200,7 @@ export function TrackSection() {
         className="section-block section-block--alt relative overflow-hidden transition-colors duration-300"
         aria-labelledby="track-section-heading"
       >
-        <SectionAmbient key={resolvedTab} style={AMBIENT_STYLE[resolvedTab]} />
+        <SectionAmbient style="brand" />
 
         <div className="section-container relative z-[1]">
           <TrackSectionHeader

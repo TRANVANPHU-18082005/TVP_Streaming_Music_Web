@@ -263,7 +263,7 @@ const MobileProgressBar = memo(
               transition={TOOLTIP_TRANSITION}
             >
               <div
-                className="px-[7px] py-[2px] rounded-md text-[10px] font-mono font-semibold whitespace-nowrap shadow-md"
+                className="px-[7px] py-[2px] rounded-md text-[10px] font-mono tabular-nums font-semibold whitespace-nowrap shadow-md"
                 style={{
                   background: "hsl(var(--foreground) / 0.92)",
                   color: "hsl(var(--background))",
@@ -322,7 +322,7 @@ const MobileProgressBar = memo(
                 borderRadius: "50%",
                 background: "hsl(var(--primary))",
                 boxShadow:
-                  "0 0 0 4px hsl(var(--primary) / 0.2), 0 2px 6px rgba(0,0,0,0.25)",
+                  "0 0 0 4px hsl(var(--primary) / 0.2), 0 2px 6px hsl(var(--overlay) / 0.28)",
                 left: `calc(${dragPctRef.current * 100}% - 6.5px)`,
                 translateY: "-50%",
               }}
@@ -415,8 +415,8 @@ const VinylArtwork = memo(
       <div
         className={cn(
           "relative rounded-full overflow-hidden",
-          "border border-black/10 dark:border-white/10",
-          "shadow-raised dark:shadow-[0_2px_8px_hsl(0_0%_0%/0.5)]",
+          "border border-border/80",
+          "shadow-raised",
           isPlaying ? "animate-vinyl-slow" : "pause-animation",
         )}
         style={{ width: size, height: size }}
@@ -573,8 +573,8 @@ const DesktopRight = memo(
             title={`Hẹn giờ ngủ — còn ${Math.ceil(sleep.remainingMs / 60000)} phút`}
             className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary/15 border border-primary/30 text-primary hover:bg-primary/25 text-xs font-semibold transition-all hover:scale-105 active:scale-95 animate-in fade-in"
           >
-            <Moon className="size-3 text-primary animate-pulse" />
-            <span className="font-mono text-[11px] font-bold">
+            <Moon className="size-3 text-primary" />
+            <span className="font-mono tabular-nums text-[11px] font-bold">
               {Math.ceil(sleep.remainingMs / 60000)}m
             </span>
           </button>
@@ -608,7 +608,7 @@ const DesktopRight = memo(
             variant="ghost"
             size="icon"
             data-tour="mini-player-expand"
-            className="h-8 w-8 rounded-full text-muted-foreground hover:bg-muted/70 transition-all duration-150"
+            className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-all duration-150"
             onClick={onExpand}
             onMouseEnter={() => onPrefetch?.()}
             onFocus={() => onPrefetch?.()}
@@ -764,7 +764,7 @@ export const MiniPlayer = memo(
             "pointer-events-auto relative overflow-hidden select-none",
             // Mobile: floating glass capsule
             "w-[calc(100%-1.25rem)] mb-3 h-[72px] rounded-2xl",
-            "shadow-brand glass-heavy",
+            "border border-border/70 md:border-0 shadow-floating md:shadow-none glass-heavy",
             // Desktop: full-width player bar
             "md:w-full md:mb-0 md:h-[76px] md:rounded-none md:player-bar",
           )}
@@ -839,8 +839,8 @@ export const MiniPlayer = memo(
                   title={`Hẹn giờ ngủ — còn ${Math.ceil(sleep.remainingMs / 60000)} phút`}
                   className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/15 border border-primary/30 text-primary text-[10.5px] font-bold transition-colors hover:bg-primary/25"
                 >
-                  <Moon className="size-3 text-primary animate-pulse" />
-                  <span>{Math.ceil(sleep.remainingMs / 60000)}m</span>
+                  <Moon className="size-3 text-primary" />
+                  <span className="font-mono tabular-nums">{Math.ceil(sleep.remainingMs / 60000)}m</span>
                 </button>
               ) : (
                 <button
@@ -893,6 +893,7 @@ export const MiniPlayer = memo(
   // currentTime is intentionally excluded — progress is handled imperatively.
   (prev, next) =>
     prev.track._id === next.track._id &&
+    prev.isLoading === next.isLoading &&
     prev.isPlaying === next.isPlaying &&
     prev.duration === next.duration &&
     prev.onExpand === next.onExpand &&

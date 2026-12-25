@@ -59,22 +59,17 @@ const FeaturedHeader = memo(({ viewAllHref }: { viewAllHref: string }) => (
     <div className="flex flex-col gap-2">
       {/* Eyebrow */}
       <div className="flex items-center gap-2">
-        <div
-          className="flex items-center justify-center size-6 rounded-md"
-          style={{
-            background: "hsl(var(--wave-7) / 0.14)",
-            color: "hsl(var(--wave-7))",
-          }}
-        >
-          <Disc3 className="size-3.5" />
+        <div className="flex items-center justify-center size-6 rounded-md bg-primary/12 text-primary border border-primary/20">
+          <Disc3 className="size-3.5" aria-hidden="true" />
         </div>
-        <span className="text-overline" style={{ color: "hsl(var(--wave-7))" }}>
-          Lựa chọn
-        </span>
+        <span className="text-overline text-primary">Lựa chọn</span>
       </div>
 
       {/* Title */}
-      <h2 className="text-section-title text-foreground leading-tight">
+      <h2
+        id="featured-albums-heading"
+        className="text-section-title font-display text-foreground leading-tight"
+      >
         Album nổi bật
       </h2>
 
@@ -87,15 +82,11 @@ const FeaturedHeader = memo(({ viewAllHref }: { viewAllHref: string }) => (
     {/* Right — View all link */}
     <Link
       to={viewAllHref}
-      className={cn(
-        "group flex items-center gap-1.5 shrink-0 mt-1",
-        "text-sm font-medium text-wave-7 opacity-70",
-        "hover:text-wave-7 transition-colors duration-200 hover:opacity-100",
-      )}
+      className="group inline-flex items-center gap-1.5 shrink-0 mt-1 rounded-full px-3 py-1.5 text-xs sm:text-sm font-semibold text-primary bg-primary/[0.06] border border-primary/15 hover:bg-primary/12 hover:border-primary/30 transition-colors"
       aria-label="Xem tất cả album nổi bật"
     >
       <span>Xem tất cả</span>
-      <ChevronRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+      <ChevronRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
     </Link>
   </div>
 ));
@@ -216,7 +207,7 @@ export function FeaturedAlbums() {
 
   const renderContent = () => {
     if (isLoading && !hasResults) {
-      return <SkeletonGrid count={3} />;
+      return <SkeletonGrid count={6} />;
     }
     // Switching
     if (isLoading && hasResults) {
@@ -253,24 +244,17 @@ export function FeaturedAlbums() {
   return (
     <>
       <div
-        className="lg:block h-px"
+        className="h-px"
         style={{
-          background: `linear-gradient(
-              to right,
-              transparent,
-              hsl(var(--wave-7) / 0.3) 30%,
-              hsl(var(--wave-7) / 0.28) 70%,
-              transparent
-            )`,
-          boxShadow: "0 0 8px hsl(var(--wave-7) / 0.1)",
+          background:
+            "linear-gradient(to right, transparent, hsl(var(--primary) / 0.25) 30%, hsl(var(--primary) / 0.22) 70%, transparent)",
         }}
       />
       <section
         className="section-block section-block--base"
         aria-labelledby="featured-albums-heading"
       >
-        {/* <SectionAmbient /> */}
-        <SectionAmbient style="wave-7" />
+        <SectionAmbient style="brand" />
         <div className="section-container">
           <FeaturedHeader viewAllHref="/albums" />
 

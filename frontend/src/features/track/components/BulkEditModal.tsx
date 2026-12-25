@@ -1,6 +1,6 @@
-import React, { lazy, Suspense } from "react";
+import React, { lazy, Suspense, useEffect, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -12,7 +12,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Switch } from "@/components/ui/switch";
 import {
   Loader2,
   Disc,
@@ -25,14 +24,21 @@ import {
   CheckCircle2,
   FileText,
   Info,
+  ShieldAlert,
+  RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// UI Components
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
+import { TagInput } from "@/components/ui/tag-input";
+import { MoodVideoPicker } from "@/features/mood-video/components/MoodVideoPicker";
+import {
+  BulkTrackUpdateFormValues,
+  bulkTrackUpdateFormSchema,
+} from "../schemas/track.schema";
+import { WaveformBars } from "@/components/MusicVisualizer";
 
-// Components Selector
 const AlbumSelector = lazy(() =>
   import("@/features/album/components/AlbumSelector").then((m) => ({
     default: m.AlbumSelector,
@@ -43,13 +49,19 @@ const GenreSelector = lazy(() =>
     default: m.GenreSelector,
   })),
 );
-import { TagInput } from "@/components/ui/tag-input";
-import { MoodVideoPicker } from "@/features/mood-video/components/MoodVideoPicker";
-import {
-  BulkTrackUpdateFormValues,
-  bulkTrackUpdateSchema,
-} from "../schemas/track.schema";
-import { WaveformBars } from "@/components/MusicVisualizer";
+
+const BULK_TAG_SUGGESTIONS = [
+  "pop",
+  "ballad",
+  "chill",
+  "lofi",
+  "sad",
+  "remix",
+  "acoustic",
+  "vpop",
+] as const;
+
+type BulkTab = "metadata" | "album" | "mood" | "legal";
 
 interface BulkEditModalProps {
   isOpen: boolean;
@@ -57,8 +69,58 @@ interface BulkEditModalProps {
   selectedCount: number;
   onSubmit: (data: BulkTrackUpdateFormValues) => void;
   isPending: boolean;
-  initialTab?: "metadata" | "album" | "mood" | "legal";
+  initialTab?: BulkTab;
 }
+
+interface TriStateOption<T extends boolean | undefined> {
+  label: string;
+  value: T;
+  activeClass: string;
+}
+
+function TriStatePills({
+  value,
+  onChange,
+  options,
+}: {
+  value: boolean | undefined;
+  onChange: (next: boolean | undefined) => void;
+  options: TriStateOption<boolean | undefined>[];
+}) {
+  return (
+    <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-surface-1 border border-border/60">
+      {options.map((opt) => {
+        const active = value === opt.value;
+        return (
+          <button
+            key={String(opt.value)}
+            type="button"
+            onClick={() => onChange(opt.value)}
+            className={cn(
+              "h-9 px-3 rounded-lg text-xs font-bold transition-all",
+              active
+                ? opt.activeClass
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/60",
+            )}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const DEFAULT_VALUES: BulkTrackUpdateFormValues = {
+  tags: undefined,
+  genreIds: undefined,
+  isPublic: undefined,
+  isExplicit: undefined,
+  albumId: undefined,
+  moodVideoId: undefined,
+  copyright: undefined,
+  isrc: undefined,
+};
 
 export const BulkEditModal: React.FC<BulkEditModalProps> = ({
   isOpen,
@@ -68,38 +130,73 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
   isPending,
   initialTab = "metadata",
 }) => {
-  const { control, handleSubmit, setValue, watch } =
+  const [activeTab, setActiveTab] = useState<BulkTab>(initialTab);
+
+  const { control, handleSubmit, setValue, watch, reset } =
     useForm<BulkTrackUpdateFormValues>({
-      resolver: zodResolver(bulkTrackUpdateSchema) as any,
-      defaultValues: {
-        tags: [],
-        isPublic: undefined, // undefined = không thay đổi
-        albumId: undefined,
-      },
+      defaultValues: DEFAULT_VALUES,
     });
 
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+      reset(DEFAULT_VALUES);
+    }
+  }, [isOpen, initialTab, reset]);
+
   const isPublic = watch("isPublic");
-  // moodVideo selection will use the shared MoodVideoPicker component
+  const isExplicit = watch("isExplicit");
+  const moodVideoId = watch("moodVideoId");
+  const albumId = watch("albumId");
+
+  const handleCleanSubmit = handleSubmit((rawValues) => {
+    const cleaned: Record<string, unknown> = {};
+
+    Object.entries(rawValues).forEach(([key, val]) => {
+      if (val === undefined) return;
+      if (Array.isArray(val) && val.length === 0) return;
+      if (typeof val === "string" && val.trim() === "") return;
+      cleaned[key] = val;
+    });
+
+    const parsed = bulkTrackUpdateFormSchema.safeParse(cleaned);
+    if (!parsed.success) {
+      const msg =
+        parsed.error.issues[0]?.message ||
+        "Vui lòng chọn ít nhất một thông tin để cập nhật";
+      toast.info(msg);
+      return;
+    }
+
+    onSubmit(parsed.data);
+  });
+
+  const moodStatusLabel =
+    moodVideoId === undefined
+      ? "Giữ nguyên video nền hiện tại"
+      : moodVideoId === null
+        ? "Gỡ video nền (chuyển về AI tự động)"
+        : "Đã chọn video nền cụ thể để áp dụng";
 
   return (
     <Dialog
       open={isOpen}
       onOpenChange={(open) => !isPending && !open && onClose()}
     >
-      <DialogContent className="w-[95vw] sm:max-w-[550px] max-h-[85vh] flex flex-col gap-0 p-0 overflow-hidden border-border shadow-2xl ring-1 ring-black/5 rounded-2xl z-[100]">
+      <DialogContent className="w-[95vw] sm:max-w-[780px] max-h-[88vh] flex flex-col gap-0 p-0 overflow-hidden bg-background border-border/70 shadow-floating rounded-2xl z-[100]">
         {/* HEADER */}
-        <DialogHeader className="px-6 py-5 border-b bg-muted/10 shrink-0">
+        <DialogHeader className="px-6 py-4 border-b border-border/60 bg-card shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-primary/10 rounded-xl text-primary border border-primary/20 hidden sm:block">
-              <Layers className="size-5" />
+            <div className="p-2.5 bg-primary/10 rounded-xl text-primary border border-primary/20 shrink-0">
+              <Layers className="size-5" aria-hidden="true" />
             </div>
-            <div className="space-y-0.5">
-              <DialogTitle className="text-lg sm:text-xl font-bold text-foreground">
+            <div className="space-y-0.5 text-left">
+              <DialogTitle className="font-display text-lg sm:text-xl font-extrabold text-foreground">
                 Chỉnh sửa hàng loạt
               </DialogTitle>
-              <DialogDescription className="text-foreground/70 font-medium flex items-center gap-1.5 text-xs sm:text-sm">
-                Áp dụng cho
-                <span className="text-primary font-bold px-1.5 py-0.5 bg-primary/10 rounded border border-primary/20 text-xs">
+              <DialogDescription className="text-muted-foreground font-medium flex items-center gap-1.5 text-xs sm:text-sm">
+                Áp dụng thay đổi cho
+                <span className="text-primary font-bold px-2 py-0.5 bg-primary/10 rounded-full border border-primary/25 text-xs font-mono tabular-nums">
                   {selectedCount} bài hát
                 </span>
               </DialogDescription>
@@ -108,360 +205,402 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
         </DialogHeader>
 
         <form
-          onSubmit={handleSubmit(onSubmit)}
+          onSubmit={handleCleanSubmit}
           className="flex flex-col flex-1 min-h-0"
         >
           <Tabs
-            defaultValue={initialTab}
+            value={activeTab}
+            onValueChange={(v) => setActiveTab(v as BulkTab)}
             className="flex flex-col flex-1 min-h-0"
           >
             {/* TABS LIST */}
-            <div className="px-5 pt-5 pb-2 shrink-0">
-              <TabsList className="grid w-full grid-cols-4 bg-muted h-11 p-1 rounded-lg">
+            <div className="px-5 pt-4 pb-2 shrink-0">
+              <TabsList className="grid w-full grid-cols-4 bg-surface-1 border border-border/60 h-11 p-1 rounded-xl">
                 <TabsTrigger
                   value="metadata"
-                  className="gap-2 text-xs sm:text-sm font-bold data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-md transition-all"
+                  className="gap-1.5 text-xs font-bold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm rounded-lg transition-all"
                 >
-                  <Tags className="size-3.5 sm:size-4" /> Metadata
+                  <Tags className="size-3.5 shrink-0" />
+                  <span className="truncate">Metadata</span>
                 </TabsTrigger>
                 <TabsTrigger
                   value="mood"
-                  className="gap-2 text-xs sm:text-sm font-bold data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-md transition-all"
+                  className="gap-1.5 text-xs font-bold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm rounded-lg transition-all"
                 >
-                  <Layers className="size-3.5 sm:size-4" /> Mood Video
+                  <Video className="size-3.5 shrink-0" />
+                  <span className="truncate">Video nền</span>
                 </TabsTrigger>
                 <TabsTrigger
                   value="album"
-                  className="gap-2 text-xs sm:text-sm font-bold data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-md transition-all"
+                  className="gap-1.5 text-xs font-bold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm rounded-lg transition-all"
                 >
-                  <Disc className="size-3.5 sm:size-4" /> Album
+                  <Disc className="size-3.5 shrink-0" />
+                  <span className="truncate">Album</span>
                 </TabsTrigger>
                 <TabsTrigger
                   value="legal"
-                  className="gap-2 text-xs sm:text-sm font-bold data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-md transition-all"
+                  className="gap-1.5 text-xs font-bold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm rounded-lg transition-all"
                 >
-                  <FileText className="size-3.5 sm:size-4" /> Legal
+                  <FileText className="size-3.5 shrink-0" />
+                  <span className="truncate">Bản quyền</span>
                 </TabsTrigger>
               </TabsList>
             </div>
 
             {/* SCROLLABLE CONTENT */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar px-5 py-2">
-              <div className="py-2">
-                {/* --- TAB: METADATA --- */}
-                <TabsContent
-                  value="metadata"
-                  className="space-y-6 mt-0 animate-in fade-in slide-in-from-right-4 duration-300 outline-none"
-                >
-                  {/* Genre */}
-                  <div className="space-y-3">
-                    <Label className="text-xs font-bold uppercase tracking-wider text-foreground/80">
-                      Cập nhật Thể loại
-                    </Label>
-                    <div className="bg-background p-2 border border-input rounded-xl shadow-sm focus-within:ring-2 focus-within:ring-primary/20 transition-all">
-                      <Controller
-                        control={control}
-                        name="genreIds"
-                        render={({ field }) => (
-                          <Suspense fallback={<WaveformBars active />}>
-                            <GenreSelector
-                              value={field.value}
-                              onChange={field.onChange}
-                              className="border-none"
-                            />
-                          </Suspense>
-                        )}
-                      />
-                    </div>
-                    {/* Warning */}
-                    <div className="flex items-center gap-2 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400">
-                      <AlertTriangle className="size-4 shrink-0" />
-                      <p className="text-[11px] font-medium leading-tight">
-                        Sẽ <strong>thay thế</strong> toàn bộ thể loại cũ.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Tags */}
-                  <div className="space-y-3">
-                    <Label className="text-xs font-bold uppercase tracking-wider text-foreground/80">
-                      Thêm từ khóa (Tags)
-                    </Label>
+            <div className="flex-1 overflow-y-auto scrollbar-thin px-5 py-3">
+              {/* --- TAB: METADATA --- */}
+              <TabsContent
+                value="metadata"
+                className="space-y-5 mt-0 animate-fade-up animation-fill-both outline-none"
+              >
+                {/* Genre */}
+                <div className="space-y-2">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Cập nhật thể loại
+                  </Label>
+                  <div className="bg-surface-1/60 p-2 border border-border/70 rounded-xl focus-within:border-primary/60 transition-colors">
                     <Controller
                       control={control}
-                      name="tags"
+                      name="genreIds"
                       render={({ field }) => (
-                        <TagInput
-                          value={field.value || []}
-                          onChange={field.onChange}
-                          placeholder="Nhập tags..."
-                          className="bg-background border-input min-h-[42px]"
-                        />
+                        <Suspense fallback={<WaveformBars active />}>
+                          <GenreSelector
+                            value={field.value || []}
+                            onChange={(ids) =>
+                              field.onChange(ids.length > 0 ? ids : undefined)
+                            }
+                            className="border-none"
+                          />
+                        </Suspense>
                       )}
                     />
                   </div>
+                  <div className="flex items-center gap-2 p-2.5 rounded-xl bg-warning/10 border border-warning/25 text-warning">
+                    <AlertTriangle className="size-4 shrink-0" />
+                    <p className="text-xs font-medium leading-tight">
+                      Sẽ <strong>thay thế</strong> toàn bộ thể loại cũ của các
+                      bài hát đã chọn.
+                    </p>
+                  </div>
+                </div>
 
-                  {/* Mood Video (Canvas) */}
-                  <div className="space-y-3">
-                    <Label className="text-xs font-bold uppercase tracking-wider text-foreground/80">
-                      Gán Mood Video (Canvas)
-                    </Label>
-                    <div className="p-3 rounded-md bg-muted/5 text-sm text-muted-foreground">
-                      Sử dụng tab <strong>“Mood Video”</strong> để gán, chọn
-                      hoặc gỡ Mood Video cho các bài hát một cách trực quan.
+                {/* Tags */}
+                <div className="space-y-2">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Cập nhật thẻ cảm xúc (Tags)
+                  </Label>
+                  <Controller
+                    control={control}
+                    name="tags"
+                    render={({ field }) => (
+                      <TagInput
+                        value={field.value || []}
+                        onChange={(tags) =>
+                          field.onChange(tags.length > 0 ? tags : undefined)
+                        }
+                        suggestions={BULK_TAG_SUGGESTIONS}
+                        lowercase
+                        placeholder="Nhập thẻ mới rồi nhấn Enter..."
+                      />
+                    )}
+                  />
+                </div>
+
+                {/* Visibility 3-state */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                  <div className="space-y-2 p-4 rounded-2xl border border-border/60 bg-card">
+                    <div className="flex items-center gap-2">
+                      <Globe className="size-4 text-primary" />
+                      <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                        Hiển thị
+                      </span>
                     </div>
+                    <TriStatePills
+                      value={isPublic}
+                      onChange={(val) =>
+                        setValue("isPublic", val, { shouldDirty: true })
+                      }
+                      options={[
+                        {
+                          label: "Giữ nguyên",
+                          value: undefined,
+                          activeClass:
+                            "bg-background text-foreground shadow-sm border border-border/70",
+                        },
+                        {
+                          label: "Công khai",
+                          value: true,
+                          activeClass:
+                            "bg-success/15 text-success border border-success/35",
+                        },
+                        {
+                          label: "Riêng tư",
+                          value: false,
+                          activeClass:
+                            "bg-warning/15 text-warning border border-warning/35",
+                        },
+                      ]}
+                    />
                   </div>
 
-                  {/* Visibility - Fixed Click Handler */}
-                  <div
-                    className={cn(
-                      "flex items-center justify-between p-4 border rounded-xl transition-all cursor-pointer select-none group",
-                      isPublic !== undefined
-                        ? "border-primary bg-primary/5 shadow-sm ring-1 ring-primary/20"
-                        : "border-border bg-background hover:bg-muted/40 hover:border-foreground/20",
-                    )}
-                    // Click vào cả khối để toggle
-                    onClick={() => {
-                      if (isPublic === undefined)
-                        setValue("isPublic", true, { shouldDirty: true });
-                      else if (isPublic === true)
-                        setValue("isPublic", false, { shouldDirty: true });
-                      else
-                        setValue("isPublic", undefined, { shouldDirty: true });
-                    }}
-                  >
-                    <div className="flex gap-4 items-center">
-                      <div
+                  <div className="space-y-2 p-4 rounded-2xl border border-border/60 bg-card">
+                    <div className="flex items-center gap-2">
+                      <ShieldAlert className="size-4 text-warning" />
+                      <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                        Nội dung 18+
+                      </span>
+                    </div>
+                    <TriStatePills
+                      value={isExplicit}
+                      onChange={(val) =>
+                        setValue("isExplicit", val, { shouldDirty: true })
+                      }
+                      options={[
+                        {
+                          label: "Giữ nguyên",
+                          value: undefined,
+                          activeClass:
+                            "bg-background text-foreground shadow-sm border border-border/70",
+                        },
+                        {
+                          label: "Phổ thông",
+                          value: false,
+                          activeClass:
+                            "bg-success/15 text-success border border-success/35",
+                        },
+                        {
+                          label: "Gắn 18+",
+                          value: true,
+                          activeClass:
+                            "bg-destructive/15 text-destructive border border-destructive/35",
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
+              </TabsContent>
+
+              {/* --- TAB: MOOD VIDEO --- */}
+              <TabsContent
+                value="mood"
+                className="space-y-4 mt-0 animate-fade-up animation-fill-both outline-none"
+              >
+                <div className="rounded-2xl border border-border/60 bg-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <Sparkles className="size-4 text-primary shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wider text-foreground">
+                        Trạng thái thay đổi
+                      </p>
+                      <p
                         className={cn(
-                          "p-2.5 rounded-lg border shrink-0 transition-colors",
-                          isPublic !== undefined
-                            ? "bg-background border-primary/20 text-primary"
-                            : "bg-muted border-transparent text-muted-foreground group-hover:bg-muted/80",
+                          "text-xs font-medium mt-0.5",
+                          moodVideoId === undefined
+                            ? "text-muted-foreground"
+                            : moodVideoId === null
+                              ? "text-warning"
+                              : "text-success",
                         )}
                       >
-                        <Globe className="size-5" />
-                      </div>
-                      <div>
-                        <Label className="text-sm font-bold text-foreground cursor-pointer block">
-                          Trạng thái hiển thị
-                        </Label>
-                        <p
-                          className={cn(
-                            "text-xs font-medium mt-0.5 transition-colors",
-                            isPublic !== undefined
-                              ? "text-primary"
-                              : "text-muted-foreground",
-                          )}
-                        >
-                          {isPublic === undefined
-                            ? "Giữ nguyên (Không đổi)"
-                            : isPublic
-                              ? "Đặt thành Công khai (Public)"
-                              : "Đặt thành Riêng tư (Private)"}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div
-                      className="pl-2 shrink-0"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <Controller
-                        control={control}
-                        name="isPublic"
-                        render={({ field }) => (
-                          <Switch
-                            checked={!!field.value}
-                            onCheckedChange={(val) => field.onChange(val)}
-                            className="data-[state=checked]:bg-primary scale-110"
-                          />
-                        )}
-                      />
-                    </div>
-                  </div>
-                </TabsContent>
-
-                {/* --- TAB: MOOD VIDEO (Visual Canvas) --- */}
-                <TabsContent
-                  value="mood"
-                  className="space-y-6 mt-0 animate-in fade-in slide-in-from-right-4 duration-300 outline-none"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-start gap-3">
-                      <div className="p-2 rounded-lg bg-primary/10 text-primary border border-primary/20 shrink-0">
-                        <Video className="size-4" />
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-bold text-foreground uppercase">
-                          Visual Canvas
-                        </h4>
-                        <p className="text-[11px] text-muted-foreground mt-1">
-                          Background video experience for selected tracks.
-                          Manual selection here overrides any automatic
-                          assignment.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div
-                      className={cn(
-                        "card-base p-4 space-y-2 rounded-lg",
-                        "bg-gradient-to-r from-primary/8 via-transparent to-transparent",
-                      )}
-                    >
-                      <div className="flex items-center gap-2 text-primary">
-                        <Sparkles className="size-4" aria-hidden="true" />
-                        <h5 className="text-xs font-black uppercase tracking-widest">
-                          Smart Selection
-                        </h5>
-                      </div>
-                      <p className="text-[11px] text-muted-foreground leading-relaxed">
-                        Leave blank to keep existing assignments. Use the picker
-                        below to assign or remove a Mood Video for all selected
-                        tracks.
+                        {moodStatusLabel}
                       </p>
                     </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={moodVideoId === undefined ? "secondary" : "outline"}
+                      onClick={() =>
+                        setValue("moodVideoId", undefined, {
+                          shouldDirty: true,
+                        })
+                      }
+                      className="h-8 rounded-lg text-xs font-semibold"
+                    >
+                      <RotateCcw className="size-3.5 mr-1" />
+                      Giữ nguyên
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={moodVideoId === null ? "destructive" : "outline"}
+                      onClick={() =>
+                        setValue("moodVideoId", null, { shouldDirty: true })
+                      }
+                      className="h-8 rounded-lg text-xs font-semibold"
+                    >
+                      Gỡ về Tự động
+                    </Button>
+                  </div>
+                </div>
 
+                <Controller
+                  name="moodVideoId"
+                  control={control}
+                  render={({ field }) => (
+                    <MoodVideoPicker
+                      value={field.value ?? null}
+                      onChange={(id) =>
+                        field.onChange(id === null ? undefined : id)
+                      }
+                    />
+                  )}
+                />
+              </TabsContent>
+
+              {/* --- TAB: ALBUM --- */}
+              <TabsContent
+                value="album"
+                className="space-y-4 mt-0 animate-fade-up animation-fill-both outline-none"
+              >
+                <div className="space-y-2">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Gán vào Album
+                  </Label>
+                  <div className="p-2 bg-surface-1/60 border border-border/70 rounded-xl focus-within:border-primary/60 transition-colors">
                     <Controller
-                      name="moodVideoId"
                       control={control}
+                      name="albumId"
                       render={({ field }) => (
-                        <MoodVideoPicker
-                          value={field.value ?? null}
-                          onChange={field.onChange}
-                        />
+                        <Suspense fallback={<WaveformBars active />}>
+                          <AlbumSelector
+                            value={field.value || ""}
+                            onChange={(val) =>
+                              field.onChange(val ? val : undefined)
+                            }
+                          />
+                        </Suspense>
                       )}
                     />
                   </div>
-                </TabsContent>
 
-                {/* --- TAB: ALBUM --- */}
-                <TabsContent
-                  value="album"
-                  className="space-y-5 mt-0 animate-in fade-in slide-in-from-right-4 duration-300 outline-none"
-                >
-                  <div className="space-y-3">
-                    <Label className="text-xs font-bold uppercase tracking-wider text-foreground/80">
-                      Gán vào Album
-                    </Label>
-                    <div className="p-2 bg-background border border-input rounded-xl focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20 transition-all shadow-sm">
-                      <Controller
-                        control={control}
-                        name="albumId"
-                        render={({ field }) => (
-                          <Suspense fallback={<WaveformBars active />}>
-                            <AlbumSelector
-                              value={field.value || ""}
-                              onChange={field.onChange}
-                            />
-                          </Suspense>
-                        )}
-                      />
-                    </div>
-
-                    <div className="flex justify-end">
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="text-xs text-muted-foreground">
+                      {albumId === undefined
+                        ? "Giữ nguyên album hiện tại"
+                        : albumId === null
+                          ? "Sẽ gỡ các bài hát khỏi album hiện tại"
+                          : "Sẽ chuyển các bài hát sang album đã chọn"}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {albumId !== undefined && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs"
+                          onClick={() =>
+                            setValue("albumId", undefined, {
+                              shouldDirty: true,
+                            })
+                          }
+                        >
+                          Giữ nguyên
+                        </Button>
+                      )}
                       <Button
                         type="button"
-                        variant="link"
+                        variant="ghost"
                         size="sm"
-                        className="text-destructive font-bold h-auto p-0 hover:underline text-xs"
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive font-bold h-7 text-xs"
                         onClick={() =>
                           setValue("albumId", null, { shouldDirty: true })
                         }
                       >
-                        Gỡ khỏi album hiện tại
+                        Gỡ khỏi album
                       </Button>
                     </div>
-
-                    <div className="p-4 rounded-xl bg-blue-500/5 border border-blue-500/20 text-blue-700 dark:text-blue-300 text-xs font-medium leading-relaxed flex gap-3 items-start">
-                      <Disc className="size-4 shrink-0 mt-0.5" />
-                      <p>
-                        Các bài hát sẽ được di chuyển vào Album mới. <br />
-                        <span className="opacity-70">
-                          Lưu ý: Track Number có thể cần sắp xếp lại thủ công.
-                        </span>
-                      </p>
-                    </div>
                   </div>
-                </TabsContent>
+                </div>
 
-                {/* --- TAB: LEGAL --- */}
-                <TabsContent
-                  value="legal"
-                  className="space-y-6 mt-0 animate-in fade-in slide-in-from-right-4 duration-300 outline-none"
-                >
-                  <div className="space-y-3">
-                    <Label className="text-xs font-bold uppercase tracking-wider text-foreground/80">
-                      Copyright Notice
-                    </Label>
-                    <div className="bg-background p-2 border border-input rounded-xl focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20 transition-all shadow-sm">
-                      <Controller
-                        control={control}
-                        name="copyright"
-                        render={({ field }) => (
-                          <Textarea
-                            {...field}
-                            value={field.value || ""}
-                            placeholder="© 2024 Artist Name. All rights reserved."
-                            className="min-h-[80px] bg-transparent border-none resize-none"
-                          />
-                        )}
-                      />
-                    </div>
-                    <div className="flex items-start gap-2 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400">
-                      <AlertTriangle className="size-4 shrink-0" />
-                      <p className="text-[11px] font-medium leading-tight">
-                        Sẽ <strong>thay thế</strong> bản quyền cũ.
-                      </p>
-                    </div>
-                  </div>
+                <div className="p-4 rounded-xl bg-info/10 border border-info/25 text-info text-xs font-medium leading-relaxed flex gap-3 items-start">
+                  <Disc className="size-4 shrink-0 mt-0.5" />
+                  <p>
+                    Các bài hát sẽ được di chuyển vào Album mới. Lưu ý: số thứ
+                    tự bài (Track Number) có thể cần sắp xếp lại thủ công.
+                  </p>
+                </div>
+              </TabsContent>
 
-                  <div className="space-y-3">
-                    <Label className="text-xs font-bold uppercase tracking-wider text-foreground/80">
-                      ISRC Code
-                    </Label>
-                    <div className="bg-background p-2 border border-input rounded-xl focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20 transition-all shadow-sm">
-                      <Controller
-                        control={control}
-                        name="isrc"
-                        render={({ field }) => (
-                          <Input
-                            {...field}
-                            placeholder="USRC17607839"
-                            className="bg-transparent border-none font-mono uppercase"
-                          />
-                        )}
+              {/* --- TAB: LEGAL --- */}
+              <TabsContent
+                value="legal"
+                className="space-y-5 mt-0 animate-fade-up animation-fill-both outline-none"
+              >
+                <div className="space-y-2">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Thông tin bản quyền
+                  </Label>
+                  <Controller
+                    control={control}
+                    name="copyright"
+                    render={({ field }) => (
+                      <Textarea
+                        {...field}
+                        value={field.value || ""}
+                        onChange={(e) =>
+                          field.onChange(e.target.value || undefined)
+                        }
+                        placeholder="© 2026 Tên nghệ sĩ. Bảo lưu mọi quyền."
+                        className="min-h-[96px] bg-surface-1/60 border-border/70 rounded-xl resize-none"
                       />
-                    </div>
-                    <div className="flex items-start gap-2 text-muted-foreground/55 px-1">
-                      <Info
-                        className="size-3 mt-0.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <p className="text-[10px] leading-relaxed">
-                        International Standard Recording Code (optional).
-                      </p>
-                    </div>
+                    )}
+                  />
+                  <div className="flex items-center gap-2 p-2.5 rounded-xl bg-warning/10 border border-warning/25 text-warning">
+                    <AlertTriangle className="size-4 shrink-0" />
+                    <p className="text-xs font-medium leading-tight">
+                      Sẽ <strong>thay thế</strong> thông tin bản quyền cũ nếu
+                      được nhập.
+                    </p>
                   </div>
-                </TabsContent>
-              </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Mã ISRC
+                  </Label>
+                  <Controller
+                    control={control}
+                    name="isrc"
+                    render={({ field }) => (
+                      <Input
+                        {...field}
+                        value={field.value || ""}
+                        onChange={(e) =>
+                          field.onChange(e.target.value || undefined)
+                        }
+                        placeholder="USRC17607839"
+                        className="h-11 bg-surface-1/60 border-border/70 rounded-xl font-mono uppercase"
+                      />
+                    )}
+                  />
+                  <div className="flex items-start gap-1.5 text-muted-foreground px-0.5">
+                    <Info className="size-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+                    <p className="text-[11px] leading-relaxed">
+                      Mã định danh bản ghi quốc tế (không bắt buộc).
+                    </p>
+                  </div>
+                </div>
+              </TabsContent>
             </div>
 
             {/* FOOTER */}
-            <DialogFooter className="px-5 py-4 border-t bg-muted/10 gap-3 shrink-0 flex-col-reverse sm:flex-row">
+            <DialogFooter className="px-6 py-4 border-t border-border/60 bg-card gap-2.5 shrink-0 flex-col-reverse sm:flex-row">
               <Button
                 type="button"
                 variant="outline"
                 onClick={onClose}
                 disabled={isPending}
-                className="font-bold border-input bg-background hover:bg-accent hover:text-foreground w-full sm:w-auto h-10 shadow-sm"
+                className="font-bold rounded-xl w-full sm:w-auto h-10"
               >
                 Hủy bỏ
               </Button>
               <Button
                 type="submit"
                 disabled={isPending}
-                className="font-bold shadow-md px-6 transition-all active:scale-95 w-full sm:w-auto h-10 bg-primary text-primary-foreground hover:bg-primary/90"
+                className="font-bold rounded-xl shadow-brand px-6 w-full sm:w-auto h-10 bg-primary text-primary-foreground hover:bg-primary/90"
               >
                 {isPending ? (
                   <Loader2 className="mr-2 size-4 animate-spin" />

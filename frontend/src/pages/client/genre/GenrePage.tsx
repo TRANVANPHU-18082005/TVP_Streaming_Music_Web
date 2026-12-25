@@ -1,4 +1,5 @@
 import React, { memo, useMemo } from "react";
+import { KeyboardMusic } from "lucide-react";
 
 import { GenreCard } from "@/features/genre/components/GenreCard";
 import MusicResult from "@/components/ui/Result";
@@ -14,61 +15,50 @@ import {
 } from "@/config/constants";
 import { cn } from "@/lib/utils";
 import SectionAmbient from "@/components/SectionAmbient";
-
 import { useSmartBack } from "@/hooks/useSmartBack";
-import { KeyboardMusic } from "lucide-react";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { Genrepageskeleton, useGenresByUserQuery } from "@/features/genre";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// PAGE HERO — eyebrow (Tag) + gradient wave title + divider + stat badges
-// Genre identity: Tag eyebrow icon + text-gradient-wave (cyan sweep)
-// ─────────────────────────────────────────────────────────────────────────────
-const PageHero = memo(() => (
-  <header className="section-container pt-10 pb-5 sm:pt-14 sm:pb-10">
-    {/* Eyebrow */}
+const PageHero = memo(({ totalItems }: { totalItems: number }) => (
+  <header className="section-container pt-10 pb-5 sm:pt-14 sm:pb-8">
     <div
       className="flex items-center gap-2 mb-3 animate-fade-up animation-fill-both"
       style={{ animationDelay: "40ms" }}
     >
-      <div
-        className="flex items-center justify-center size-6 rounded-md"
-        style={{
-          background: "hsl(var(--brand-glow) / 0.12)",
-          color: "hsl(var(--brand-glow))",
-        }}
-      >
+      <div className="flex items-center justify-center size-7 rounded-lg bg-primary/10 border border-primary/20 text-primary">
         <KeyboardMusic className="size-4" aria-hidden="true" />
       </div>
-      <span
-        className="text-overline"
-        style={{ color: "hsl(var(--brand-glow))" }}
-      >
-        Genres
-      </span>
+      <span className="text-overline text-primary">Thể loại</span>
     </div>
 
-    {/* Title — text-gradient-wave: cyan → pink → purple sweep */}
     <h1
-      className="text-display-xl text-primary mb-2 animate-fade-up animation-fill-both"
+      className="font-display text-display-xl text-foreground mb-2 animate-fade-up animation-fill-both"
       style={{ animationDelay: "60ms" }}
       id="genre-page-heading"
     >
       Thể loại & Tâm trạng
     </h1>
 
-    {/* Animated divider — .divider-glow token */}
+    <p
+      className="text-section-subtitle mb-5 animate-fade-up animation-fill-both"
+      style={{ animationDelay: "80ms" }}
+    >
+      Khám phá không gian âm nhạc theo từng dòng nhạc và cảm xúc.
+      {totalItems > 0 && (
+        <span className="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-mono tabular-nums font-semibold bg-primary/10 text-primary border border-primary/20">
+          {totalItems.toLocaleString("vi-VN")} thể loại
+        </span>
+      )}
+    </p>
+
     <div
-      className="divider-glow  animate-fade-up animation-fill-both"
+      className="divider-glow animate-fade-up animation-fill-both"
       style={{ animationDelay: "100ms", maxWidth: "32rem" }}
     />
   </header>
 ));
 PageHero.displayName = "PageHero";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// GENRE PAGE
-// ─────────────────────────────────────────────────────────────────────────────
 const GenrePage: React.FC = () => {
   const {
     filterParams,
@@ -77,16 +67,16 @@ const GenrePage: React.FC = () => {
     handlePageChange,
     clearFilters,
   } = useGenreParams();
-  const { data, isLoading, isError, error, refetch } =
+
+  const { data, isLoading, isFetching, isError, error, refetch } =
     useGenresByUserQuery(filterParams);
-  // Granular derived slices — avoids full object diff
+
   const genres = useMemo(() => data?.genres ?? [], [data?.genres]);
   const meta = useMemo(
     () => ({ ...DEFAULT_GRID_META, ...data?.meta }),
     [data?.meta],
   );
 
-  /** Stable handler object — prevents GenreFilters re-render on grid updates */
   const stableFilterHandlers = useMemo(
     () => ({
       onSearch: handleSearch,
@@ -95,32 +85,18 @@ const GenrePage: React.FC = () => {
     }),
     [handleSearch, handleFilterChange, clearFilters],
   );
+
   const onBack = useSmartBack();
   const hasResults = genres.length > 0;
-  const isFiltering = Boolean(filterParams.keyword);
-
+  const isFiltering = Boolean(
+    filterParams.keyword ||
+      filterParams.parentId ||
+      filterParams.isTrending !== undefined ||
+      (filterParams.sort && filterParams.sort !== "priority"),
+  );
   const isOffline = !useOnlineStatus();
-  // ── Error state ─────────────────────────────────────────────────────────
-  // Initial Load
-  if (isLoading && !hasResults) {
-    return (
-      <Genrepageskeleton
-        cardCount={meta.pageSize || DEFAULT_GRID_META.pageSize}
-      />
-    );
-  }
 
-  // Deep Error
-  if (isError && !hasResults) {
-    return (
-      <>
-        <div className="section-container space-y-6 sm:space-y-8 pt-4 pb-4">
-          <QueryErrorResult error={error} onRetry={refetch} />
-        </div>
-      </>
-    );
-  }
-  // Offline
+  // Offline check FIRST
   if (isOffline) {
     return (
       <div className="section-container space-y-6 sm:space-y-8 pt-4 pb-4">
@@ -133,64 +109,76 @@ const GenrePage: React.FC = () => {
     );
   }
 
+  // Initial Load
+  if (isLoading && !hasResults && !isFiltering) {
+    return (
+      <Genrepageskeleton
+        cardCount={meta.pageSize || DEFAULT_GRID_META.pageSize}
+      />
+    );
+  }
+
+  // Deep Error
+  if (isError && !hasResults) {
+    return (
+      <div className="section-container space-y-6 sm:space-y-8 pt-4 pb-4">
+        <QueryErrorResult error={error} onRetry={refetch} />
+      </div>
+    );
+  }
+
   return (
     <div className="relative min-h-screen pb-28">
       <SectionAmbient />
 
-      {/* ══ HERO HEADER ══ */}
-      <PageHero />
+      <PageHero totalItems={meta.totalItems || 0} />
 
-      {/* ══ MAIN CONTENT ══ */}
       <main
         className="section-container space-y-6 sm:space-y-8"
         aria-labelledby="genre-page-heading"
       >
-        {/* ── Filter bar */}
+        {/* Filter bar */}
         <div
-          className={cn(
-            "rounded-2xl",
-            "border border-border/50 dark:border-primary/15",
-            "shadow-brand ",
-            "animate-fade-up animation-fill-both",
-          )}
+          className="animate-fade-up animation-fill-both"
           style={{ animationDelay: "80ms" }}
         >
-          <div
-            className="animate-fade-up animation-fill-both"
-            style={{ animationDelay: "80ms" }}
-          >
-            <GenreFilters params={filterParams} {...stableFilterHandlers} />
-          </div>
+          <GenreFilters params={filterParams} {...stableFilterHandlers} />
         </div>
 
-        {/* ── Genre grid — aria-busy signals loading to AT */}
+        {/* Genre grid */}
         <section
           className="min-h-[50vh]"
           aria-label="Danh sách thể loại"
-          aria-busy={isLoading}
+          aria-busy={isLoading || isFetching}
         >
           {isLoading ? (
-            <div className={cn(GRID_LAYOUT, "animate-pulse")}>
+            <div className={GRID_LAYOUT}>
               <CardSkeleton
                 count={meta.pageSize || DEFAULT_GRID_META.pageSize}
               />
             </div>
           ) : !hasResults ? (
-            !isLoading && !isFiltering ? (
+            !isFiltering ? (
               <MusicResult
                 variant="empty-genres"
-                description="Genre hiện đang trống"
+                description="Chưa có thể loại nào"
               />
             ) : (
               <MusicResult
                 variant="empty-genres"
-                description="Không có kết quả! Thử bộ lọc khác "
+                description="Không có kết quả! Thử bộ lọc khác."
                 onClearFilters={clearFilters}
                 onBack={onBack}
               />
             )
           ) : (
-            <div className={GRID_LAYOUT}>
+            <div
+              className={cn(
+                GRID_LAYOUT,
+                "transition-opacity duration-200",
+                isFetching && "opacity-75",
+              )}
+            >
               {genres.map((genre, index) => (
                 <div
                   key={genre._id}
@@ -204,7 +192,7 @@ const GenrePage: React.FC = () => {
           )}
         </section>
 
-        {/* ── Pagination */}
+        {/* Pagination */}
         {!isLoading && hasResults && (
           <PaginationStrip
             currentPage={meta.page || DEFAULT_GRID_META.page}

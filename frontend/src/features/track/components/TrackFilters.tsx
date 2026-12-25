@@ -622,7 +622,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
               />
               <span className="hidden sm:block">Bộ lọc</span>
               {activeCount > 0 && (
-                <span className="inline-flex items-center justify-center h-5 min-w-5 px-1 rounded-full text-[10px] font-black text-white bg-primary shadow-glow-xs">
+                <span className="inline-flex items-center justify-center h-5 min-w-5 px-1 rounded-full text-[10px] font-bold text-primary-foreground bg-primary">
                   {activeCount}
                 </span>
               )}

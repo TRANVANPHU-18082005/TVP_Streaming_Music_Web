@@ -13,12 +13,14 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Lock,
   Globe,
+  Link as LinkIcon,
   PenSquare,
   ListMusic,
   ChevronLeft,
   Clock,
   Users,
   Sparkles,
+  Tag,
 } from "lucide-react";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
@@ -39,15 +41,19 @@ import { useSyncInteractions } from "@/features/interaction/hooks/useSyncInterac
 import PlaylistDetailSkeleton from "@/features/playlist/components/PlaylistDetailSkeleton";
 import { usePlaylistPlayback } from "@/features/player/hooks/usePlaylistPlayback";
 import { formatDuration } from "@/utils/track-helper";
-import { buildPalette } from "@/utils/color";
+import { buildPalette, calibrateAccentForSurface } from "@/utils/color";
 import { useScrollY } from "@/hooks/useScrollY";
 import { useTitleStyle } from "@/hooks/useTitleStyle";
+import { useTheme } from "@/hooks/useTheme";
 import MusicResult from "@/components/ui/Result";
 import { QueryErrorResult } from "@/components/ui/QueryState";
 import { APP_CONFIG, SP_GENTLE, SP_HERO, SP_SNAPPY } from "@/config/constants";
 import { useContextSheet } from "@/app/provider/SheetProvider";
-import { PlaylistActionBarProps } from "./components/PlaylistActionBar";
-import { PlaylistCoverProps } from "./components/PlaylistCover";
+import {
+  PlaylistActionBar,
+  type PlaylistActionBarProps,
+} from "./components/PlaylistActionBar";
+import { PlaylistCover } from "./components/PlaylistCover";
 import { useSmartBack } from "@/hooks/useSmartBack";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { WaveformBars } from "@/components/MusicVisualizer";
@@ -56,7 +62,6 @@ import type { QueueSourceType } from "@/features/player/slice/playerSlice";
 
 dayjs.extend(relativeTime);
 
-// ─── Lazy loads ───────────────────────────────────────────────────────────────
 const LazyTrackList = React.lazy(() =>
   import("@/features/track/components/TrackList").then((m) => ({
     default: m.TrackList,
@@ -75,46 +80,43 @@ const LazyEditPlaylistTracksModal = React.lazy(() =>
   ),
 );
 
-// Lightweight wrappers — single Suspense boundary per lazy component
-const LazyPlaylistCover = React.lazy(() =>
-  import("./components/PlaylistCover").then((m) => ({
-    default: m.PlaylistCover,
-  })),
-);
-const PlaylistCover = (props: PlaylistCoverProps) => (
-  <Suspense fallback={null}>
-    <LazyPlaylistCover {...props} />
-  </Suspense>
-);
+function isUnusableThemeColor(color?: string): boolean {
+  const c = color?.trim().toLowerCase();
+  return !c || c === "#fff" || c === "#ffffff";
+}
 
-const LazyPlaylistActionBar = React.lazy(() =>
-  import("./components/PlaylistActionBar").then((m) => ({
-    default: m.PlaylistActionBar,
-  })),
-);
-const PlaylistActionBar = (props: PlaylistActionBarProps) => (
-  <Suspense fallback={null}>
-    <LazyPlaylistActionBar {...props} />
-  </Suspense>
-);
+function getCSSVar(name: string, fallback: string): string {
+  if (typeof window === "undefined") return fallback;
+  return (
+    getComputedStyle(document.documentElement).getPropertyValue(name).trim() ||
+    fallback
+  );
+}
 
-// ─── Types ────────────────────────────────────────────────────────────────────
 export interface PlaylistDetailPageProps {
   variant?: "page" | "embedded";
   slugOverride?: string;
   onClose?: () => void;
 }
 
-// ─── Sub-components ───────────────────────────────────────────────────────────
-
 const VisibilityBadge = memo<{ visibility?: string }>(({ visibility }) => {
   if (visibility === "private") {
     return (
       <Badge
-        variant="destructive"
-        className="uppercase text-[9px] font-black tracking-widest px-2 py-0.5 gap-1 shrink-0"
+        variant="outline"
+        className="uppercase text-[9px] font-bold tracking-widest px-2.5 py-0.5 gap-1 shrink-0 bg-destructive/12 text-destructive border-destructive/30 rounded-full"
       >
-        <Lock className="size-2.5" aria-hidden /> Riêng tư
+        <Lock className="size-2.5" aria-hidden="true" /> Riêng tư
+      </Badge>
+    );
+  }
+  if (visibility === "unlisted") {
+    return (
+      <Badge
+        variant="outline"
+        className="uppercase text-[9px] font-bold tracking-widest px-2.5 py-0.5 gap-1 shrink-0 bg-info/12 text-info border-info/30 rounded-full"
+      >
+        <LinkIcon className="size-2.5" aria-hidden="true" /> Bảo mật link
       </Badge>
     );
   }
@@ -122,9 +124,9 @@ const VisibilityBadge = memo<{ visibility?: string }>(({ visibility }) => {
     return (
       <Badge
         variant="outline"
-        className="uppercase text-[9px] font-black tracking-widest px-2 py-0.5 gap-1 border-border/40 shrink-0"
+        className="uppercase text-[9px] font-bold tracking-widest px-2.5 py-0.5 gap-1 shrink-0 bg-success/12 text-success border-success/30 rounded-full"
       >
-        <Globe className="size-2.5" aria-hidden /> Công khai
+        <Globe className="size-2.5" aria-hidden="true" /> Công khai
       </Badge>
     );
   }
@@ -146,18 +148,20 @@ const PlaylistMeta = memo<{
       className,
     )}
   >
-    <span className="font-bold text-foreground/80">{trackCount} bài hát</span>
+    <span className="font-mono tabular-nums font-bold text-foreground">
+      {trackCount} <span className="font-sans font-medium text-muted-foreground">bài hát</span>
+    </span>
     {durationSec > 0 && (
       <>
-        <span className="opacity-40 hidden sm:inline" aria-hidden>
+        <span className="opacity-40 hidden sm:inline" aria-hidden="true">
           ·
         </span>
-        <span>{formatDuration(durationSec)}</span>
+        <span className="font-mono tabular-nums">{formatDuration(durationSec)}</span>
       </>
     )}
     {createdAt && !compact && (
       <>
-        <span className="opacity-40 hidden sm:inline" aria-hidden>
+        <span className="opacity-40 hidden sm:inline" aria-hidden="true">
           ·
         </span>
         <span>{dayjs(createdAt).fromNow()}</span>
@@ -167,7 +171,6 @@ const PlaylistMeta = memo<{
 ));
 PlaylistMeta.displayName = "PlaylistMeta";
 
-// Modals kept in one lazy boundary group — avoids 3 separate Suspense nodes
 const PlaylistModals = memo<{
   playlist?: IPlaylist;
   isEditMetaOpen: boolean;
@@ -193,7 +196,6 @@ const PlaylistModals = memo<{
     onConfirmDelete,
   }) => (
     <>
-      {/* Only mount lazily when actually open — avoid rendering closed modals */}
       {isEditMetaOpen && (
         <Suspense fallback={null}>
           <LazyPlaylistModal
@@ -220,24 +222,18 @@ const PlaylistModals = memo<{
         onConfirm={onConfirmDelete}
         isLoading={isMutating}
         title="Xóa danh sách phát?"
-        description={`Hành động này không thể hoàn tác. "${playlist?.title}" sẽ bị xóa vĩnh viễn.`}
-        confirmLabel="Xóa vĩnh viễn"
+        description={`Hành động này không thể hoàn tác. "${playlist?.title}" sẽ bị xóa khỏi thư viện.`}
+        confirmLabel="Xóa danh sách phát"
         isDestructive
       />
-
     </>
   ),
 );
 PlaylistModals.displayName = "PlaylistModals";
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-/** Sum track durations — extracted so it isn't inlined in render */
 function sumDuration(tracks: ITrack[]): number {
   return tracks.reduce((s, t) => s + (t.duration ?? 0), 0);
 }
-
-// ─── Main component ───────────────────────────────────────────────────────────
 
 const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
   variant = "page",
@@ -250,6 +246,7 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
 
   const isEmbedded = variant === "embedded";
   const user = useAppSelector((s) => s.auth.user);
+  const isOnline = useOnlineStatus();
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollY = useScrollY(scrollRef, !isEmbedded);
@@ -259,9 +256,8 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
   const [isManageTracksOpen, setIsManageTracksOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
-  // ── Data ──────────────────────────────────────────────────────────────────
-
-  const { data: playlist, isLoading, isError, error, refetch } = usePlaylistDetail(id);
+  const { data: playlist, isLoading, isError, error, refetch } =
+    usePlaylistDetail(id);
 
   const {
     data: tracksData,
@@ -281,27 +277,38 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
     isFetching,
   } = usePlaylistPlayback(playlist);
 
-  // ── Derived ───────────────────────────────────────────────────────────────
-
-  // Stable reference only changes when the actual track list changes
   const allTracks = useMemo<ITrack[]>(
     () => tracksData?.allTracks ?? [],
     [tracksData?.allTracks],
   );
 
-  // Prefer authoritative length from playlist doc; fall back to paged count
   const totalItems = playlist?.trackIds.length ?? tracksData?.totalItems ?? 0;
 
-  // totalDurationSec — only recalculate when allTracks changes
-  const totalDurationSec = useMemo(() => sumDuration(allTracks), [allTracks]);
+  const totalDurationSec = useMemo(() => {
+    if (playlist?.totalDuration && playlist.totalDuration > 0) {
+      return playlist.totalDuration;
+    }
+    return sumDuration(allTracks);
+  }, [playlist?.totalDuration, allTracks]);
 
-  // Palette — derive once from themeColor
-  const palette = useMemo(
-    () => buildPalette(playlist?.themeColor ?? "#8b5cf6"),
-    [playlist?.themeColor],
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
+
+  const palette = useMemo(() => {
+    const raw = isUnusableThemeColor(playlist?.themeColor)
+      ? getCSSVar("--primary", "258 90% 56%")
+      : playlist!.themeColor;
+    return buildPalette(raw);
+  }, [playlist?.themeColor]);
+
+  const accentTextColor = useMemo(
+    () =>
+      calibrateAccentForSurface(palette.hex, isDark ? "dark" : "light", {
+        fallback: "hsl(var(--primary))",
+      }),
+    [palette.hex, isDark],
   );
 
-  // Stable style objects — only rebuild when palette changes
   const heroStyle = useMemo(
     () => ({ background: palette.heroGradient }),
     [palette.heroGradient],
@@ -309,13 +316,11 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
   const stickyStyle = useMemo(
     () =>
       ({
-        animationDelay: "80ms",
         "--local-shadow-color": palette.hslChannels || "var(--primary)",
       }) as React.CSSProperties,
     [palette.hslChannels],
   );
 
-  // Sync interaction hooks
   const playlistIds = useMemo(
     () => (playlist?._id ? [playlist._id] : []),
     [playlist?._id],
@@ -329,31 +334,25 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
   const { updatePlaylistAsync, deletePlaylistAsync, isMutating } =
     usePlaylistMutations();
 
-  const isOwner = useMemo(
-    () => playlist?.user?._id === user?._id || user?.role === "admin",
-    [playlist?.user?._id, user?._id, user?.role],
-  );
+  const isOwner = useMemo(() => {
+    const userId = user?._id || user?.id;
+    return Boolean(
+      (userId && playlist?.user?._id && playlist.user._id === userId) ||
+        user?.role === "admin",
+    );
+  }, [playlist?.user?._id, user?._id, user?.id, user?.role]);
 
-  // Prefetch heavy chunks early — fire once on mount
   useEffect(() => {
     void import("@/features/track/components/TrackList");
-    void import("./components/PlaylistActionBar");
-    void import("./components/PlaylistCover");
   }, []);
-
-  // ── Stable callbacks ──────────────────────────────────────────────────────
 
   const handleBack = useSmartBack();
 
   const handleSubmitForm = useCallback(
     async (formData: FormData) => {
       if (!playlist) return;
-      try {
-        await updatePlaylistAsync(playlist._id, formData);
-        setIsEditMetaOpen(false);
-      } catch {
-        // Keep modal open so user can fix errors
-      }
+      await updatePlaylistAsync(playlist._id, formData);
+      setIsEditMetaOpen(false);
     },
     [playlist, updatePlaylistAsync],
   );
@@ -365,8 +364,8 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
       setIsDeleteOpen(false);
       if (isEmbedded && onClose) onClose();
       else navigate("/playlists");
-    } catch (error) {
-      // Error is handled globally by mutation
+    } catch {
+      // Handled by mutation
     }
   }, [playlist, deletePlaylistAsync, isEmbedded, onClose, navigate]);
 
@@ -375,14 +374,13 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
   const closeDelete = useCallback(() => setIsDeleteOpen(false), []);
   const openEditMeta = useCallback(() => setIsEditMetaOpen(true), []);
   const openManageTracks = useCallback(() => setIsManageTracksOpen(true), []);
+  const openDelete = useCallback(() => setIsDeleteOpen(true), []);
 
   const { openPlaylistSheet } = useContextSheet();
   const handleMoreOptions = useCallback(
     (p: IPlaylistDetail) => openPlaylistSheet(p),
     [openPlaylistSheet],
   );
-
-  // ── Shared prop objects ───────────────────────────────────────────────────
 
   const sharedActionBarProps: PlaylistActionBarProps = useMemo(
     () => ({
@@ -397,6 +395,8 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
       onPlay: togglePlayPlaylist,
       onShuffle: shufflePlaylist,
       onManageTracks: openManageTracks,
+      onEditMeta: openEditMeta,
+      onDelete: openDelete,
     }),
     [
       playlist,
@@ -409,6 +409,8 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
       togglePlayPlaylist,
       shufflePlaylist,
       openManageTracks,
+      openEditMeta,
+      openDelete,
     ],
   );
 
@@ -427,7 +429,7 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
         id: playlist?._id ?? "",
         type: "playlist" as QueueSourceType,
         title: playlist?.title,
-        url: `/playlists/${playlist?.slug}`,
+        url: `/playlists/${playlist?._id}`,
       },
     }),
     [
@@ -442,7 +444,6 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
       refetchTracks,
       playlist?._id,
       playlist?.title,
-      playlist?.slug,
     ],
   );
 
@@ -472,14 +473,8 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
       handleConfirmDelete,
     ],
   );
-  const isOnline = useOnlineStatus();
-  // ── Render guards — ordered from cheapest to most specific ────────────────
 
-  if (isLoading && !playlist) return <PlaylistDetailSkeleton />;
-
-  // Transitional skeleton while switching playlists
-  if (isLoading) return <WaveformBars active />;
-  // Check offline FIRST — no point rendering if there's no network
+  // ── Render guards ─────────────────────────────────────────────────────────
   if (!isOnline) {
     return (
       <div className="section-container space-y-6 pt-4 pb-4">
@@ -491,6 +486,9 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
       </div>
     );
   }
+
+  if (isLoading && !playlist) return <PlaylistDetailSkeleton variant={variant} />;
+
   if (isError || !playlist) {
     return (
       <div className="section-container space-y-6 pt-4 pb-4">
@@ -499,8 +497,11 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
     );
   }
 
-  // ─── EMBEDDED ──────────────────────────────────────────────────────────────
+  const collaborators = Array.isArray(playlist.collaborators)
+    ? playlist.collaborators
+    : [];
 
+  // ─── EMBEDDED ──────────────────────────────────────────────────────────────
   if (isEmbedded) {
     return (
       <>
@@ -510,9 +511,8 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
           role="region"
           aria-label={`Playlist: ${playlist.title}`}
         >
-          {/* Gradient hero strip */}
           <div
-            aria-hidden
+            aria-hidden="true"
             className="sticky top-0 h-[160px] shrink-0 pointer-events-none z-0"
             style={heroStyle}
           />
@@ -522,10 +522,10 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
               <div className="pt-4 pb-3">
                 <button
                   type="button"
-                  onClick={handleBack}
-                  className="flex items-center gap-1.5 text-sm font-bold text-foreground/70 hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40 rounded"
+                  onClick={onClose}
+                  className="flex items-center gap-1.5 text-sm font-bold text-foreground/75 hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg px-2 py-1"
                 >
-                  <ChevronLeft className="size-4" aria-hidden /> Đóng
+                  <ChevronLeft className="size-4" aria-hidden="true" /> Đóng
                 </button>
               </div>
             )}
@@ -546,13 +546,13 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
 
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 mb-1 flex-wrap">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60">
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
                     {playlist.isSystem ? "Hệ thống" : "Playlist"}
                   </span>
                   <VisibilityBadge visibility={playlist.visibility} />
                 </div>
 
-                <h2 className="text-xl font-black tracking-tight leading-tight line-clamp-2 text-foreground">
+                <h2 className="font-display text-xl font-black tracking-tight leading-tight line-clamp-2 text-foreground">
                   {playlist.title}
                 </h2>
 
@@ -572,10 +572,10 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
                       exit={{ opacity: 0, y: 4 }}
                       className="flex items-center gap-1.5 mt-2"
                     >
-                      <WaveformBars color={palette.hex} active />
+                      <WaveformBars color={accentTextColor} active />
                       <span
-                        className="text-[9px] font-black uppercase tracking-widest"
-                        style={{ color: palette.hex }}
+                        className="text-[9px] font-bold uppercase tracking-widest"
+                        style={{ color: accentTextColor }}
                       >
                         Đang phát
                       </span>
@@ -586,7 +586,7 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
             </motion.div>
 
             <div className="mb-5">
-              <PlaylistActionBar {...sharedActionBarProps} density="full" />
+              <PlaylistActionBar {...sharedActionBarProps} density="compact" />
             </div>
 
             {playlist.description && (
@@ -607,49 +607,38 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
   }
 
   // ─── PAGE ─────────────────────────────────────────────────────────────────
-
   return (
-    <main className="relative min-h-screen bg-background text-foreground overflow-x-hidden selection:bg-primary/30 selection:text-primary">
-      {/* Layered background — hero gradient + noise texture + fade-to-bg */}
+    <main className="relative min-h-screen bg-background text-foreground overflow-x-clip selection:bg-primary/25 selection:text-primary">
       <div
-        aria-hidden
-        className="absolute inset-0 h-[70vh] pointer-events-none transition-colors duration-1000"
+        aria-hidden="true"
+        className="absolute inset-0 h-[66vh] pointer-events-none transition-colors duration-1000"
         style={heroStyle}
       />
       <div
-        aria-hidden
-        className="absolute inset-0 h-[70vh] pointer-events-none opacity-[0.03] dark:opacity-[0.06]"
-        style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
-          backgroundSize: "180px 180px",
-        }}
-      />
-      <div
-        aria-hidden
-        className="absolute inset-0 h-[70vh] bg-gradient-to-b from-transparent via-background/50 to-background pointer-events-none"
+        aria-hidden="true"
+        className="absolute inset-0 h-[66vh] bg-gradient-to-b from-transparent via-background/55 to-background pointer-events-none"
       />
 
       <div className="relative z-10 container mx-auto px-4 sm:px-6 lg:px-8 pb-32">
-        {/* ── Back button ── */}
+        {/* Back button */}
         <div className="pt-5 pb-2">
           <button
             type="button"
             onClick={handleBack}
-            className="inline-flex items-center gap-1.5 text-sm font-bold transition-all duration-200 text-foreground/60 hover:text-foreground px-2 py-1 rounded-lg hover:bg-background/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40"
+            className="inline-flex items-center gap-1.5 text-sm font-bold text-foreground bg-card/75 hover:bg-card border border-border/60 shadow-raised backdrop-blur-md transition-colors px-3.5 py-1.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <ChevronLeft className="size-4" aria-hidden /> Quay lại
+            <ChevronLeft className="size-4" aria-hidden="true" /> Quay lại
           </button>
         </div>
 
-        {/* ── Hero section ── */}
+        {/* Hero section */}
         <motion.section
-          aria-label="Playlist details"
-          className="flex flex-col md:flex-row items-center md:items-end gap-7 md:gap-10 pt-10 pb-8 md:pt-16 md:pb-10"
+          aria-label="Thông tin playlist"
+          className="flex flex-col md:flex-row items-center md:items-end gap-7 md:gap-10 pt-8 pb-8 md:pt-12 md:pb-10"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.45, ease: "easeOut" }}
         >
-          {/* Cover */}
           <motion.div
             initial={{ opacity: 0, y: 24, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -665,23 +654,22 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
             />
           </motion.div>
 
-          {/* Meta */}
           <motion.div
             className="flex flex-col items-center md:items-start text-center md:text-left gap-3 w-full min-w-0 pb-1"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ ...SP_HERO, delay: 0.14 }}
           >
-            {/* Type + visibility badges */}
+            {/* Badges */}
             <div className="flex items-center gap-2 flex-wrap justify-center md:justify-start">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-background/30 backdrop-blur-md border border-white/15 text-[10px] font-black uppercase tracking-[0.18em] text-foreground/85">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-card/80 backdrop-blur-md border border-border/60 shadow-raised text-[10px] font-bold uppercase tracking-[0.16em] text-foreground">
                 {playlist.isSystem ? (
                   <>
-                    <Sparkles className="size-3" aria-hidden /> Hệ thống
+                    <Sparkles className="size-3 text-primary" aria-hidden="true" /> Hệ thống
                   </>
                 ) : (
                   <>
-                    <Users className="size-3" aria-hidden /> Cộng đồng
+                    <Users className="size-3 text-primary" aria-hidden="true" /> Cộng đồng
                   </>
                 )}
               </div>
@@ -691,7 +679,7 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
             {/* Title */}
             <h1
               className={cn(
-                "font-black tracking-tighter text-foreground drop-shadow-lg w-full",
+                "font-display font-black tracking-tight text-foreground drop-shadow-lg w-full",
                 "text-center md:text-left",
                 titleCls,
               )}
@@ -700,7 +688,7 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
               {playlist.title}
             </h1>
 
-            {/* Description or add-description prompt */}
+            {/* Description */}
             {playlist.description ? (
               <p className="text-sm md:text-[15px] text-muted-foreground font-medium line-clamp-2 max-w-xl mt-0.5 text-center md:text-left">
                 {playlist.description}
@@ -709,42 +697,79 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
               <button
                 type="button"
                 onClick={openEditMeta}
-                className="text-sm text-muted-foreground/45 italic hover:text-primary transition-colors flex items-center gap-1.5 mt-0.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40 rounded"
+                className="text-sm text-muted-foreground italic hover:text-primary transition-colors flex items-center gap-1.5 mt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg px-1"
               >
-                <PenSquare className="size-3.5" aria-hidden /> Thêm mô tả cho
+                <PenSquare className="size-3.5" aria-hidden="true" /> Thêm mô tả cho
                 danh sách phát…
               </button>
             ) : null}
 
-            {/* Owner row */}
-            <div className="flex flex-wrap items-center justify-center align-middle md:justify-start gap-x-2.5 gap-y-1.5 mt-1.5">
-              <div className="flex items-center gap-2">
-                <Avatar className="size-6 border-[1.5px] border-background/70 shadow-sm">
-                  <AvatarImage src={playlist.user?.avatar} />
-                  <AvatarFallback className="text-[9px] font-black bg-primary/20 text-primary">
-                    {playlist.user?.fullName?.[0] ?? "U"}
+            {/* Owner + Meta + Collaborators */}
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 mt-1">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-card/75 backdrop-blur-md border border-border/60 shadow-raised">
+                <Avatar className="size-6 border border-border/60">
+                  <AvatarImage
+                    src={playlist.user?.avatar}
+                    alt={playlist.user?.fullName || "TVP Music"}
+                    className="object-cover"
+                  />
+                  <AvatarFallback className="text-[9px] font-bold bg-primary/15 text-primary">
+                    {(playlist.user?.fullName || "H").charAt(0).toUpperCase()}
                   </AvatarFallback>
                 </Avatar>
-                <span className="text-sm font-black text-foreground group-hover/user:underline underline-offset-3 decoration-2">
-                  {playlist.user?.fullName ?? "Hệ thống"}
+                <span className="text-sm font-display font-bold text-foreground">
+                  {playlist.isSystem
+                    ? "TVP Music"
+                    : playlist.user?.fullName || "Ẩn danh"}
                 </span>
               </div>
 
-              <span
-                className="text-foreground/30 text-xs hidden sm:inline"
-                aria-hidden
-              >
-                •
-              </span>
+              <div className="inline-flex items-center px-3 py-1.5 rounded-full bg-card/75 backdrop-blur-md border border-border/60 shadow-raised">
+                <PlaylistMeta
+                  trackCount={totalItems}
+                  durationSec={totalDurationSec}
+                  createdAt={playlist.createdAt}
+                />
+              </div>
 
-              <PlaylistMeta
-                trackCount={totalItems}
-                durationSec={totalDurationSec}
-                createdAt={playlist.createdAt}
-              />
+              {collaborators.length > 0 && (
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-card/75 backdrop-blur-md border border-border/60 shadow-raised">
+                  <div className="flex -space-x-2">
+                    {collaborators.slice(0, 3).map((collab: any, idx: number) => (
+                      <Avatar
+                        key={collab?._id || idx}
+                        className="size-5 border-2 border-card"
+                      >
+                        <AvatarImage src={collab?.avatar} alt={collab?.fullName} />
+                        <AvatarFallback className="text-[8px] font-bold bg-primary/15 text-primary">
+                          {(collab?.fullName || "C").charAt(0).toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
+                    ))}
+                  </div>
+                  <span className="text-[11px] font-mono tabular-nums font-semibold text-muted-foreground">
+                    +{collaborators.length} cộng tác
+                  </span>
+                </div>
+              )}
             </div>
 
-            {/* Now-playing status pill */}
+            {/* Tags */}
+            {playlist.tags && playlist.tags.length > 0 && (
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-1.5 mt-0.5">
+                <Tag className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                {playlist.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-surface-2/85 border border-border/60 text-foreground/85"
+                  >
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Playing Pill */}
             <AnimatePresence>
               {isThisPlaylistActive && (
                 <motion.div
@@ -752,19 +777,16 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.88, y: 4 }}
                   transition={SP_SNAPPY}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-full border backdrop-blur-sm"
-                  style={{
-                    background: palette.r(0.1),
-                    borderColor: palette.r(0.28),
-                  }}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border backdrop-blur-md bg-card/80 shadow-raised"
+                  style={{ borderColor: palette.r(0.35) }}
                 >
                   <WaveformBars
-                    color={palette.hex}
+                    color={accentTextColor}
                     active={isThisPlaylistPlaying}
                   />
                   <span
-                    className="text-[10px] font-black uppercase tracking-widest"
-                    style={{ color: palette.hex }}
+                    className="text-[10px] font-bold uppercase tracking-widest"
+                    style={{ color: accentTextColor }}
                   >
                     {isThisPlaylistPlaying ? "Đang phát" : "Đã tạm dừng"}
                   </span>
@@ -774,53 +796,51 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
           </motion.div>
         </motion.section>
 
-        {/* ── Sticky action bar ── */}
+        {/* Sticky action bar (strict single row, no overflow) */}
         <div
           className={cn(
-            "sticky z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 mb-8 overflow-x-scroll scrollbar-thin",
-            "flex items-center justify-between gap-4",
+            "sticky z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 mb-8",
+            "flex flex-nowrap items-center justify-between gap-2 sm:gap-4 min-w-0",
             "transition-[background,box-shadow,border-color] duration-300",
             "top-[var(--navbar-height,64px)]",
             "shadow-brand-dynamic",
             isScrolled
-              ? "bg-background/88 backdrop-blur-2xl border-b border-border/40 shadow-sm"
+              ? "bg-background/88 backdrop-blur-2xl border-b border-border/60 shadow-raised"
               : "bg-transparent border-b border-transparent",
           )}
           style={stickyStyle}
         >
           <PlaylistActionBar {...sharedActionBarProps} density="full" />
 
-          {/* Scrolled identity strip */}
           <AnimatePresence>
             {isScrolled && (
               <motion.div
-                className="flex items-center gap-2.5 pointer-events-none select-none shrink-0"
+                className="flex items-center gap-2 sm:gap-2.5 min-w-0 overflow-hidden pointer-events-none select-none"
                 initial={{ opacity: 0, x: 12 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: 12 }}
                 transition={SP_GENTLE}
-                aria-hidden
+                aria-hidden="true"
               >
-                <AnimatePresence>
-                  {isThisPlaylistPlaying && (
+                {isThisPlaylistPlaying && (
+                  <span className="hidden sm:flex shrink-0">
                     <WaveformBars
-                      color={palette.hex}
+                      color={accentTextColor}
                       active={isThisPlaylistPlaying}
                     />
-                  )}
-                </AnimatePresence>
+                  </span>
+                )}
 
-                <span className="text-sm font-bold text-foreground/80 truncate max-w-[120px] sm:max-w-[200px] lg:max-w-[320px] hidden sm:block">
+                <span className="text-sm font-display font-bold text-foreground/85 truncate min-w-0 max-w-[180px] lg:max-w-[260px] hidden md:block">
                   {playlist.title}
                 </span>
 
-                {/* Thumbnail with playing ring */}
                 <div
                   className={cn(
-                    "size-9 sm:size-10 rounded-lg overflow-hidden shrink-0 border bg-muted flex items-center justify-center transition-all duration-300",
+                    "size-9 sm:size-10 rounded-lg overflow-hidden shrink-0 border bg-surface-2 flex items-center justify-center transition-all duration-300",
                     isThisPlaylistPlaying
                       ? "border-transparent"
-                      : "border-border/30",
+                      : "border-border/60",
                   )}
                   style={
                     isThisPlaylistPlaying
@@ -832,13 +852,13 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
                     <ImageWithFallback
                       src={playlist.coverImage}
                       alt=""
-                      aria-hidden
+                      aria-hidden="true"
                       className="size-full object-cover"
                     />
                   ) : (
                     <ListMusic
-                      className="size-4 text-muted-foreground/40"
-                      aria-hidden
+                      className="size-4 text-muted-foreground/50"
+                      aria-hidden="true"
                     />
                   )}
                 </div>
@@ -847,7 +867,7 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
           </AnimatePresence>
         </div>
 
-        {/* ── Track list ── */}
+        {/* Track list */}
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
@@ -864,31 +884,27 @@ const PlaylistDetailPage: FC<PlaylistDetailPageProps> = ({
           </Suspense>
         </motion.div>
 
-        {/* ── Footer ── */}
+        {/* Footer */}
         {totalItems > 0 && (
-          <footer className="mt-16 pt-7 border-t border-border/25 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground/60 font-medium pb-8">
+          <footer className="mt-14 pt-6 border-t border-border/50 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground font-medium pb-8">
             <span className="flex items-center gap-1.5">
-              <Clock className="size-3.5 opacity-50" aria-hidden />
+              <Clock className="size-3.5 text-primary" aria-hidden="true" />
               Tạo ngày {dayjs(playlist.createdAt).format("DD/MM/YYYY")}
             </span>
-            <span
-              className="text-muted-foreground/30 hidden sm:inline"
-              aria-hidden
-            >
+            <span className="opacity-40 hidden sm:inline" aria-hidden="true">
               ·
             </span>
-            <span className="font-bold text-foreground/60">
+            <span className="font-mono tabular-nums font-bold text-foreground/80">
               {totalItems} bài hát
             </span>
             {totalDurationSec > 0 && (
               <>
-                <span
-                  className="text-muted-foreground/30 hidden sm:inline"
-                  aria-hidden
-                >
+                <span className="opacity-40 hidden sm:inline" aria-hidden="true">
                   ·
                 </span>
-                <span>{formatDuration(totalDurationSec)}</span>
+                <span className="font-mono tabular-nums">
+                  {formatDuration(totalDurationSec)}
+                </span>
               </>
             )}
           </footer>

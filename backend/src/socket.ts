@@ -12,7 +12,7 @@ import musicRoomService from "./services/musicRoom.service";
 import MusicRoom from "./models/MusicRoom";
 import { roomPasswordMatches } from "./utils/roomPassword";
 import RoomMessage from "./models/RoomMessage";
-import User from "./models/User";
+import User, { type IUser } from "./models/User";
 import { RoomErrorCode } from "./config/constants";
 import logger from "./utils/logger";
 import {
@@ -191,6 +191,16 @@ export const initSocket = (httpServer: HttpServer): Server => {
     };
     const joinedMusicRoom = (roomCode: string): boolean =>
       isSocketInMusicRoom(socket.rooms, roomCode);
+    const verifiedSocketUser = (): IUser | null => {
+      const actor = socket.data.user;
+      if (!actor || socket.data.userId !== actor.id) return null;
+      return {
+        _id: actor.id,
+        role: actor.role,
+        fullName: actor.fullName,
+        avatar: actor.avatar,
+      } as unknown as IUser;
+    };
 
     void analyticsService.touchSession({
       socketId: socket.id,
@@ -314,6 +324,11 @@ export const initSocket = (httpServer: HttpServer): Server => {
         .catch(console.error);
     });
 
+    /** Rời chart page — dừng nhận push update mỗi 10s */
+    socket.on("leave_chart_page", () => {
+      socket.leave("live_chart_room");
+    });
+
     /** Join admin dashboard — nhận push update mỗi 5s */
     socket.on("join_admin_dashboard", () => {
       if (!canJoinAdminDashboard(socket.data.user)) return;
@@ -382,16 +397,23 @@ export const initSocket = (httpServer: HttpServer): Server => {
           .select("+password")
           .populate({
             path: "currentTrack",
-            select: "title coverImage duration artist hlsUrl trackUrl moodVideo",
+            select: "title coverImage duration artist featuringArtists hlsUrl trackUrl moodVideo",
             populate: [
-              { path: "artist", select: "name" },
+              { path: "artist", select: "name slug avatar" },
+              { path: "featuringArtists", select: "name slug" },
               { path: "moodVideo" }
             ],
           })
           .populate({
             path: "queue.track",
-            select: "title coverImage duration artist",
+            select: "title coverImage duration artist featuringArtists",
+            populate: [
+              { path: "artist", select: "name slug" },
+              { path: "featuringArtists", select: "name slug" },
+            ],
           })
+          .populate("karaokeQueue.user", "fullName username avatar")
+          .populate("currentSinger", "fullName username avatar")
           .populate("currentMoodVideo");
 
         if (!room) {
@@ -544,6 +566,13 @@ export const initSocket = (httpServer: HttpServer): Server => {
           if (nextUserId) {
             await musicRoomService.transferHost(roomCode, nextUserId);
             io.to(roomSocketKey).emit("room:host_changed", { newHostId: nextUserId });
+            const requests = await musicRoomService.getTrackRequests(roomCode);
+            const liveSockets = await io.in(roomSocketKey).fetchSockets();
+            for (const s of liveSockets) {
+              if (readVerifiedUserId(s.data) === nextUserId) {
+                s.emit("room:request_list", requests);
+              }
+            }
           } else {
             // Không có ai → đóng phòng
             await MusicRoom.updateOne({ roomCode }, { isActive: false });
@@ -653,8 +682,9 @@ export const initSocket = (httpServer: HttpServer): Server => {
           return;
         }
 
-        const fakeUser = { _id: connectionUserId(), role: "user" } as any;
-        await musicRoomService.playNext(roomCode, fakeUser);
+        const actor = verifiedSocketUser();
+        if (!actor) return;
+        await musicRoomService.playNext(roomCode, actor);
       } catch (err: any) {
         socket.emit("room:error", { message: err.message ?? "Lỗi khi chuyển bài" });
       }
@@ -676,8 +706,9 @@ export const initSocket = (httpServer: HttpServer): Server => {
           return;
         }
 
-        const fakeUser = { _id: connectionUserId(), role: "user" } as any;
-        await musicRoomService.togglePause(roomCode, fakeUser);
+        const actor = verifiedSocketUser();
+        if (!actor) return;
+        await musicRoomService.togglePause(roomCode, actor);
       } catch (err: any) {
         socket.emit("room:error", { message: err.message ?? "Lỗi khi pause/resume" });
       }
@@ -691,8 +722,9 @@ export const initSocket = (httpServer: HttpServer): Server => {
       if (!socket.rooms.has(`music_room:${roomCode}`)) return;
 
       try {
-        const fakeUser = { _id: connectionUserId(), role: "user" } as any;
-        const result = await musicRoomService.voteTrack(roomCode, trackId, fakeUser);
+        const actor = verifiedSocketUser();
+        if (!actor) return;
+        const result = await musicRoomService.voteTrack(roomCode, trackId, actor);
 
         socket.emit("room:vote_ack", { trackId, voted: result.voted });
       } catch (err: any) {
@@ -708,8 +740,9 @@ export const initSocket = (httpServer: HttpServer): Server => {
       if (!socket.rooms.has(`music_room:${roomCode}`)) return;
 
       try {
-        const fakeUser = { _id: connectionUserId(), role: "user" } as any;
-        await musicRoomService.requestTrack(roomCode, trackId, fakeUser);
+        const actor = verifiedSocketUser();
+        if (!actor) return;
+        await musicRoomService.requestTrack(roomCode, trackId, actor);
         
         // Cập nhật danh sách request cho Host
         const room = await MusicRoom.findOne({ roomCode, isActive: true }).lean();
@@ -739,12 +772,23 @@ export const initSocket = (httpServer: HttpServer): Server => {
       if (!joinedMusicRoom(roomCode)) return;
       
       try {
-        const fakeUser = { _id: connectionUserId(), role: "user" } as any;
-        await musicRoomService.handleRequest(roomCode, trackId, action, fakeUser);
+        const actor = verifiedSocketUser();
+        if (!actor) return;
+        await musicRoomService.handleRequest(roomCode, trackId, action, actor);
         
-        // Gửi lại danh sách cập nhật cho Host
+        // Gửi lại danh sách cập nhật cho mọi tab/session của Host
+        const room = await MusicRoom.findOne({ roomCode, isActive: true }).select("host").lean();
         const requests = await musicRoomService.getTrackRequests(roomCode);
-        socket.emit("room:request_list", requests);
+        if (room?.host) {
+          const hostSockets = await io.in(`music_room:${roomCode}`).fetchSockets();
+          for (const s of hostSockets) {
+            if (readVerifiedUserId(s.data) === room.host.toString()) {
+              s.emit("room:request_list", requests);
+            }
+          }
+        } else {
+          socket.emit("room:request_list", requests);
+        }
       } catch (err: any) {
         socket.emit("room:error", { message: err.message ?? "Lỗi khi xử lý yêu cầu" });
       }
@@ -758,8 +802,9 @@ export const initSocket = (httpServer: HttpServer): Server => {
       if (!roomCode || isGuest) return;
       if (!joinedMusicRoom(roomCode)) return;
       try {
-        const fakeUser = { _id: connectionUserId(), role: "user" } as any;
-        await musicRoomService.toggleKaraokeMode(roomCode, fakeUser, enabled);
+        const actor = verifiedSocketUser();
+        if (!actor) return;
+        await musicRoomService.toggleKaraokeMode(roomCode, actor, enabled);
       } catch (err: any) {
         socket.emit("room:error", { message: err.message ?? "Lỗi khi bật/tắt Karaoke" });
       }
@@ -769,8 +814,9 @@ export const initSocket = (httpServer: HttpServer): Server => {
       if (!roomCode || !youtubeVideoId || isGuest) return;
       if (!joinedMusicRoom(roomCode)) return;
       try {
-        const fakeUser = { _id: connectionUserId(), role: "user" } as any;
-        await musicRoomService.addKaraokeQueue(roomCode, fakeUser, youtubeVideoId, youtubeTitle);
+        const actor = verifiedSocketUser();
+        if (!actor) return;
+        await musicRoomService.addKaraokeQueue(roomCode, actor, youtubeVideoId, youtubeTitle);
       } catch (err: any) {
         socket.emit("room:error", { message: err.message ?? "Lỗi khi thêm bài hát Karaoke" });
       }
@@ -780,8 +826,9 @@ export const initSocket = (httpServer: HttpServer): Server => {
       if (!roomCode || isGuest) return;
       if (!joinedMusicRoom(roomCode)) return;
       try {
-        const fakeUser = { _id: connectionUserId(), role: "user" } as any;
-        await musicRoomService.nextKaraokeSinger(roomCode, fakeUser);
+        const actor = verifiedSocketUser();
+        if (!actor) return;
+        await musicRoomService.nextKaraokeSinger(roomCode, actor);
       } catch (err: any) {
         socket.emit("room:error", { message: err.message ?? "Lỗi khi chuyển bài Karaoke" });
       }

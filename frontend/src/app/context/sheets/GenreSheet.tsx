@@ -38,53 +38,57 @@ import { ITrack } from "@/features/track";
 import { appendQueueIds, selectPlayer } from "@/features/player";
 
 const GenrePreviewRow = memo(({ genre }: { genre: IGenre }) => (
-  <div className="flex items-center gap-3 px-5 py-3 border-b border-border">
+  <div className="flex items-center gap-3.5 px-5 py-3.5 border-b border-border/60 bg-surface-1/40">
     {genre.image ? (
-      <div className="w-14 h-14 rounded-xl overflow-hidden shrink-0 ring-1 ring-border relative">
+      <div className="w-14 h-14 rounded-xl overflow-hidden shrink-0 ring-1 ring-border relative bg-media-bg">
         <ImageWithFallback
           src={genre.image}
           alt={genre.name}
           className="w-full h-full object-cover"
           loading="lazy"
         />
-        {/* Color accent overlay từ genre.color */}
         {genre.color && (
           <div
-            className="absolute inset-0"
+            className="absolute inset-0 pointer-events-none"
             style={{
-              background: genre.gradient
-                ? genre.gradient
-                : genre.color
-                  ? `linear-gradient(135deg, ${genre.color}33, ${genre.color}99)`
-                  : undefined,
+              background: `linear-gradient(135deg, ${genre.color}22, ${genre.color}44)`,
             }}
           />
         )}
       </div>
     ) : (
       <div
-        className="w-14 h-14 rounded-xl flex items-center justify-center shrink-0 ring-1 ring-border"
-        style={{
-          background: genre.color
-            ? `${genre.color}22`
-            : "hsl(var(--muted) / 0.8)",
-        }}
+        className="w-14 h-14 rounded-xl bg-surface-2 flex items-center justify-center shrink-0 ring-1 ring-border"
+        style={
+          genre.gradient
+            ? { background: genre.gradient }
+            : genre.color
+              ? { background: `${genre.color}22` }
+              : undefined
+        }
       >
-        <Music2 className="w-6 h-6 text-muted-foreground" aria-hidden />
+        <Music2 className="w-6 h-6 text-muted-foreground" aria-hidden="true" />
       </div>
     )}
     <div className="flex-1 min-w-0">
       <div className="flex items-center gap-2">
-        <p className="text-sm font-semibold text-foreground truncate">
+        {genre.color && (
+          <span
+            className="size-2 rounded-full shrink-0 border border-border/60"
+            style={{ backgroundColor: genre.color }}
+            aria-hidden="true"
+          />
+        )}
+        <p className="font-display text-sm font-bold text-foreground truncate">
           {genre.name}
         </p>
-        <span className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md text-muted-foreground bg-muted">
+        <span className="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded-md text-muted-foreground bg-surface-2/80 border border-border/60 shrink-0">
           Thể loại
         </span>
       </div>
       <div className="flex items-center gap-3 mt-1">
         {genre.trackCount !== undefined && (
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-[10px] font-mono tabular-nums text-muted-foreground">
             {formatCount(genre.trackCount)} bài
           </span>
         )}
@@ -113,75 +117,66 @@ export const GenreSheet = memo(
       useGenrePlayback(genre as IGenre | undefined);
     const player = useAppSelector(selectPlayer);
     const { play } = usePlayCollection();
-    const onGenreShare = (genre: IGenreDetail) => {
-      const item = genre as IGenre;
+
+    const onGenreShare = (target: IGenreDetail) => {
+      const item = target as IGenre;
       void shareOrCopy({
         title: item.name,
         text: `${item.name} trên TVP Music`,
         url: buildShareUrl(CLIENT_PATHS.GENRE_DETAIL(item.slug)),
       });
     };
-    const onGenreAddToQueue = (genre: IGenreDetail) => {
+
+    const onGenreAddToQueue = (target: IGenreDetail) => {
       if (
-        !("trackIds" in genre) ||
-        !genre.trackIds ||
-        genre.trackIds.length === 0
+        !("trackIds" in target) ||
+        !target.trackIds ||
+        target.trackIds.length === 0
       ) {
-        toast.error(`Không có bài nào để thêm vào hàng đợi`);
+        toast.error("Không có bài nào để thêm vào hàng đợi");
         return;
       }
 
-      // If queue is empty -> directly play this genre (replace queue + start)
       if (!player.activeQueueIds || player.activeQueueIds.length === 0) {
-        // Use play flow which will fetch detail, setQueue and start playback
         play({
-          queryKey: genreKeys.detail(genre._id || genre.slug),
-          fetchFn: () => genreApi.getGenreDetail(genre.slug),
+          queryKey: genreKeys.detail(target._id || target.slug),
+          fetchFn: () => genreApi.getGenreDetail(target.slug),
           sourceType: "genre",
           startIndex: 0,
-          collectionName: genre.name,
+          collectionName: target.name,
           shuffle: false,
         });
-
-        // play() already shows toasts for loading / success / error
         return;
       }
 
-      // Otherwise append only new ids to existing queue (dedupe)
       const existingSet = new Set(
         (player.activeQueueIds && player.activeQueueIds.length > 0
           ? player.activeQueueIds
           : player.originalQueueIds) || [],
       );
 
-      const newIds = genre.trackIds.filter((id) => !existingSet.has(id));
+      const newIds = target.trackIds.filter((id) => !existingSet.has(id));
 
       if (newIds.length === 0) {
-        toast(`Tất cả bài của thể loại "${genre.name}" đã có trong hàng đợi`, {
-          action: {
-            label: "Mở trình phát",
-            onClick: () => {
-              /* optional: open or focus player UI */
-            },
-          },
-        });
+        toast(`Tất cả bài của thể loại "${target.name}" đã có trong hàng đợi`);
         return;
       }
 
       dispatch(appendQueueIds(newIds));
 
       const addedCount = newIds.length;
-      const dupCount = genre.trackIds.length - addedCount;
+      const dupCount = target.trackIds.length - addedCount;
       if (dupCount > 0) {
         toast.success(
           `Đã thêm ${addedCount} bài vào hàng đợi — ${dupCount} bài đã có sẵn`,
         );
       } else {
         toast.success(
-          `Đã thêm ${addedCount} bài của thể loại "${genre.name}" vào hàng đợi`,
+          `Đã thêm ${addedCount} bài của thể loại "${target.name}" vào hàng đợi`,
         );
       }
     };
+
     const actions = useMemo<ActionItem[]>(() => {
       if (!genre) return [];
       return [
@@ -207,7 +202,7 @@ export const GenreSheet = memo(
           icon: SkipForward,
           label: "Thêm vào hàng chờ",
           onClick: () => {
-            onGenreAddToQueue?.(genre);
+            onGenreAddToQueue(genre);
             onClose();
           },
         },
@@ -215,7 +210,6 @@ export const GenreSheet = memo(
           icon: ListPlus,
           label: "Thêm tất cả vào playlist",
           onClick: () => {
-            // Close current sheet, wait for exit animation, then open AddToPlaylistSheet
             onClose();
             if (
               onOpenAddToPlaylistSheet &&
@@ -234,13 +228,13 @@ export const GenreSheet = memo(
           icon: Share2,
           label: "Chia sẻ",
           onClick: () => {
-            onGenreShare?.(genre);
+            onGenreShare(genre);
             onClose();
           },
         },
       ];
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [genre?._id, onOpenAddToPlaylistSheet, onClose]);
+    }, [genre?._id, isThisGenrePlaying, onOpenAddToPlaylistSheet, onClose]);
 
     return (
       <>
@@ -260,7 +254,7 @@ export const GenreSheet = memo(
             >
               <HandleBar />
               <GenrePreviewRow genre={genre} />
-              <div className="py-2">
+              <div className="px-2.5 py-2 space-y-0.5 max-h-[60dvh] overflow-y-auto custom-scrollbar">
                 {actions.map((action) => (
                   <ActionButton key={action.label} {...action} />
                 ))}

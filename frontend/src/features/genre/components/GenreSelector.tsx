@@ -18,6 +18,7 @@ import {
   Minus,
   Hash,
   ChevronsUpDown,
+  Music2,
 } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { cn } from "@/lib/utils";
@@ -26,23 +27,15 @@ import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { IGenre } from "../types";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// TYPES
-// ─────────────────────────────────────────────────────────────────────────────
-
 type SelectionState = "none" | "full" | "indeterminate";
 
 interface GenreNode extends IGenre {
   level: number;
   isDisabled: boolean;
   hasChildren: boolean;
-  /** Direct children IDs */
   childIds: string[];
-  /** All descendant IDs — precomputed */
   descendantIds: string[];
-  /** Normalized parent ID */
   parentIdNorm: string | null;
-  /** Ordered ancestor IDs from root → parent (for breadcrumb) */
   ancestorIds: string[];
 }
 
@@ -57,13 +50,8 @@ interface GenreSelectorProps {
   className?: string;
   placeholder?: string;
   variant?: "form" | "filter";
-  /** Max height of the scrollable list in px */
   maxListHeight?: number;
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// A. TREE BUILDER — O(n), iterative descendant calc, no recursion risk
-// ─────────────────────────────────────────────────────────────────────────────
 
 const normParentId = (item: IGenre): string | null => {
   const pid = item.parentId;
@@ -72,7 +60,6 @@ const normParentId = (item: IGenre): string | null => {
   return pid as string;
 };
 
-/** BFS descendant ids — iterative, safe for any tree depth */
 const getDescendantIds = (
   id: string,
   childrenOf: Map<string | null, IGenre[]>,
@@ -91,7 +78,6 @@ const buildFlatTree = (
   items: IGenre[],
   excludeSet: Set<string>,
 ): GenreNode[] => {
-  // Group children by parentId (exclude excluded items)
   const childrenOf = new Map<string | null, IGenre[]>();
   for (const item of items) {
     if (excludeSet.has(item._id)) continue;
@@ -100,7 +86,6 @@ const buildFlatTree = (
     childrenOf.get(pid)!.push(item);
   }
 
-  // Sort each sibling group by priority desc, then name asc
   for (const siblings of childrenOf.values()) {
     siblings.sort(
       (a, b) =>
@@ -109,7 +94,6 @@ const buildFlatTree = (
     );
   }
 
-  // Cache descendant ids per node
   const descendantsCache = new Map<string, string[]>();
   const getDescendants = (id: string): string[] => {
     if (!descendantsCache.has(id)) {
@@ -118,9 +102,7 @@ const buildFlatTree = (
     return descendantsCache.get(id)!;
   };
 
-  // DFS — emit nodes in depth-first order, track ancestor chain
   const result: GenreNode[] = [];
-
   const traverse = (
     parentId: string | null,
     level: number,
@@ -146,19 +128,12 @@ const buildFlatTree = (
   return result;
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// B. SELECTION NORMALIZER — bottom-up sibling promotion
-//    Rule: all children of a parent selected → promote to parent (remove children)
-//    Rule: parent selected → remove all descendants (redundant)
-// ─────────────────────────────────────────────────────────────────────────────
-
 const normalizeSelection = (
   ids: string[],
   nodeMap: Map<string, GenreNode>,
 ): string[] => {
   const selected = new Set(ids);
 
-  // Pass 1 — if parent is selected, strip all its descendants (redundant)
   for (const [, node] of nodeMap) {
     if (selected.has(node._id) && node.hasChildren) {
       for (const desc of node.descendantIds) {
@@ -167,8 +142,6 @@ const normalizeSelection = (
     }
   }
 
-  // Pass 2 — bottom-up sibling promotion (one linear pass over sorted nodes)
-  // Process in reverse DFS order so children are evaluated before parents
   const allNodes = [...nodeMap.values()];
   for (let i = allNodes.length - 1; i >= 0; i--) {
     const node = allNodes[i];
@@ -185,11 +158,6 @@ const normalizeSelection = (
   return [...selected];
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// C. PER-ROW STATE HELPERS
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** O(n) precompute: how many descendants of each parent are in selectedSet */
 const buildDescendantSelectedCounts = (
   flatTree: GenreNode[],
   selectedSet: Set<string>,
@@ -217,10 +185,6 @@ const getSelectionState = (
   return "indeterminate";
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// D. HIGHLIGHT TEXT — split on query match, mark matched segment
-// ─────────────────────────────────────────────────────────────────────────────
-
 const HighlightText = memo(
   ({ text, query }: { text: string; query: string }) => {
     if (!query) return <span>{text}</span>;
@@ -239,14 +203,10 @@ const HighlightText = memo(
 );
 HighlightText.displayName = "HighlightText";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// E. LOADING SKELETON
-// ─────────────────────────────────────────────────────────────────────────────
-
 const GenreSkeleton = memo(() => (
   <div
     role="status"
-    aria-label="Loading genres"
+    aria-label="Đang tải thể loại"
     className="px-1 py-1 space-y-1"
   >
     {[80, 60, 70, 50, 65].map((w, i) => (
@@ -257,9 +217,9 @@ const GenreSkeleton = memo(() => (
           paddingLeft: `${12 + (i % 3 === 0 ? 0 : i % 2 === 0 ? 20 : 40)}px`,
         }}
       >
-        <div className="size-3.5 rounded-sm bg-muted/60 animate-pulse shrink-0" />
+        <div className="size-3.5 rounded-sm skeleton shrink-0" />
         <div
-          className="h-2.5 rounded-full bg-muted/60 animate-pulse"
+          className="h-2.5 rounded-full skeleton"
           style={{ width: `${w}%`, animationDelay: `${i * 80}ms` }}
         />
       </div>
@@ -267,10 +227,6 @@ const GenreSkeleton = memo(() => (
   </div>
 ));
 GenreSkeleton.displayName = "GenreSkeleton";
-
-// ─────────────────────────────────────────────────────────────────────────────
-// F. GENRE ROW — supports collapse toggle, highlight, breadcrumb, indeterminate
-// ─────────────────────────────────────────────────────────────────────────────
 
 interface GenreRowProps {
   genre: GenreNode;
@@ -319,21 +275,20 @@ const GenreRow = memo(
           "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40",
           isSelected && "bg-primary/10 text-primary font-medium",
           isIndet && "bg-primary/[0.05] text-foreground",
-          !isSelected && !isIndet && "hover:bg-muted/60 text-foreground",
-          isFocused && !isSelected && !isIndet && "bg-muted/60",
+          !isSelected && !isIndet && "hover:bg-surface-2 text-foreground",
+          isFocused && !isSelected && !isIndet && "bg-surface-2",
         )}
         style={{ paddingLeft: `${10 + indent}px` }}
       >
-        {/* ── Collapse chevron or indent icon ─────────────────────────── */}
         {!searchTerm ? (
           genre.hasChildren ? (
             <span
               role="button"
-              aria-label={isCollapsed ? "Expand" : "Collapse"}
+              aria-label={isCollapsed ? "Mở rộng nhánh" : "Thu gọn nhánh"}
               onClick={(e) => onToggleCollapse(genre._id, e)}
               className={cn(
                 "shrink-0 flex items-center justify-center size-4 rounded",
-                "text-muted-foreground/50 hover:text-foreground hover:bg-muted/70",
+                "text-muted-foreground hover:text-foreground hover:bg-surface-2",
                 "transition-colors duration-100",
               )}
             >
@@ -341,23 +296,22 @@ const GenreRow = memo(
                 className={cn(
                   "size-3.5 transition-transform duration-150",
                   !isCollapsed && "rotate-90",
-                  isIndet && "text-primary/60",
+                  isIndet && "text-primary/70",
                 )}
                 aria-hidden="true"
               />
             </span>
           ) : (
             <span
-              className="shrink-0 size-4 flex items-center justify-center text-muted-foreground/30"
+              className="shrink-0 size-4 flex items-center justify-center text-muted-foreground/40"
               aria-hidden="true"
             >
               <CornerDownRight className="size-3" />
             </span>
           )
         ) : (
-          /* Search mode: show folder/leaf icon */
           <span
-            className="shrink-0 size-4 flex items-center justify-center text-muted-foreground/40"
+            className="shrink-0 size-4 flex items-center justify-center text-muted-foreground/50"
             aria-hidden="true"
           >
             {genre.hasChildren ? (
@@ -368,57 +322,52 @@ const GenreRow = memo(
           </span>
         )}
 
-        {/* ── Color dot ──────────────────────────────────────────────── */}
         <span
           className={cn(
             "size-2 rounded-full shrink-0 transition-all duration-150",
             isIndet &&
               "ring-2 ring-primary/25 ring-offset-[1.5px] ring-offset-background",
           )}
-          style={{ backgroundColor: genre.color || "#6b7280" }}
+          style={{
+            backgroundColor: genre.color || "hsl(var(--muted-foreground))",
+          }}
           aria-hidden="true"
         />
 
-        {/* ── Name + breadcrumb ───────────────────────────────────────── */}
         <div className="flex-1 min-w-0 flex flex-col gap-px">
           <span className="truncate leading-tight">
             <HighlightText text={genre.name} query={searchTerm} />
           </span>
-          {/* Ancestor breadcrumb — only shown in search mode when has parents */}
           {searchTerm && ancestorNames.length > 0 && (
-            <span className="text-[10px] text-muted-foreground/50 truncate leading-tight">
+            <span className="text-[10px] text-muted-foreground truncate leading-tight">
               {ancestorNames.join(" › ")}
             </span>
           )}
         </div>
 
-        {/* ── Right-side indicators ──────────────────────────────────── */}
         <div className="shrink-0 flex items-center gap-1">
-          {/* Descendant selected count badge */}
           {isIndet && selectedDescendantCount > 0 && (
             <span
-              className="text-[10px] font-bold tabular-nums text-primary/70 bg-primary/10 px-1.5 py-0.5 rounded-full leading-none"
-              aria-label={`${selectedDescendantCount} sub-genres selected`}
+              className="text-[10px] font-mono font-bold tabular-nums text-primary bg-primary/10 px-1.5 py-0.5 rounded-full leading-none"
+              aria-label={`Đã chọn ${selectedDescendantCount} thể loại con`}
             >
               {selectedDescendantCount}
             </span>
           )}
-          {/* Collapsed children count */}
           {!searchTerm &&
             genre.hasChildren &&
             isCollapsed &&
             !isSelected &&
             !isIndet && (
-              <span className="text-[10px] tabular-nums text-muted-foreground/40 leading-none">
+              <span className="text-[10px] font-mono tabular-nums text-muted-foreground leading-none">
                 {genre.childIds.length}
               </span>
             )}
-          {/* Checkmark */}
           {isSelected && (
             <Check className="size-3.5 text-primary" aria-hidden="true" />
           )}
           {isIndet && (
-            <Minus className="size-3.5 text-primary/50" aria-hidden="true" />
+            <Minus className="size-3.5 text-primary/60" aria-hidden="true" />
           )}
         </div>
       </button>
@@ -433,10 +382,6 @@ const GenreRow = memo(
     prev.genre._id === next.genre._id,
 );
 GenreRow.displayName = "GenreRow";
-
-// ─────────────────────────────────────────────────────────────────────────────
-// G. SPECIAL OPTION — "All levels" / "Root only"
-// ─────────────────────────────────────────────────────────────────────────────
 
 interface SpecialOptionProps {
   icon: React.ElementType;
@@ -459,14 +404,11 @@ const SpecialOption = memo(
         "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40",
         isSelected
           ? "bg-primary/10 text-primary font-medium"
-          : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+          : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
       )}
     >
       <Icon
-        className={cn(
-          "size-3.5 shrink-0",
-          iconCls ?? "text-muted-foreground/60",
-        )}
+        className={cn("size-3.5 shrink-0", iconCls ?? "text-muted-foreground")}
         aria-hidden="true"
       />
       <span className="flex-1 text-sm">{label}</span>
@@ -478,10 +420,6 @@ const SpecialOption = memo(
 );
 SpecialOption.displayName = "SpecialOption";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// H. SELECTION SUMMARY BAR — multi-select only
-// ─────────────────────────────────────────────────────────────────────────────
-
 interface SelectionSummaryProps {
   count: number;
   onSelectAll: () => void;
@@ -491,15 +429,17 @@ interface SelectionSummaryProps {
 
 const SelectionSummary = memo(
   ({ count, onSelectAll, onClearAll, totalVisible }: SelectionSummaryProps) => (
-    <div className="flex items-center gap-2 px-3 py-1.5 border-b border-border/40 bg-muted/20">
+    <div className="flex items-center gap-2 px-3 py-1.5 border-b border-border/50 bg-surface-1/60">
       <span className="text-[11px] font-medium text-muted-foreground flex-1">
         {count > 0 ? (
           <>
-            <span className="text-primary font-bold">{count}</span>
-            <span className="text-muted-foreground/70"> đã chọn</span>
+            <span className="text-primary font-mono font-bold tabular-nums">
+              {count}
+            </span>
+            <span> đã chọn</span>
           </>
         ) : (
-          <span className="text-muted-foreground/50">Chưa chọn</span>
+          <span>Chưa chọn</span>
         )}
       </span>
       <div className="flex items-center gap-1">
@@ -507,11 +447,7 @@ const SelectionSummary = memo(
           <button
             type="button"
             onClick={onSelectAll}
-            className={cn(
-              "h-5 px-2 text-[10px] font-medium rounded",
-              "text-muted-foreground/70 hover:text-foreground hover:bg-muted/60",
-              "transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-            )}
+            className="h-5 px-2 text-[10px] font-medium rounded text-muted-foreground hover:text-foreground hover:bg-surface-2 transition-colors"
           >
             Chọn tất cả
           </button>
@@ -520,11 +456,7 @@ const SelectionSummary = memo(
           <button
             type="button"
             onClick={onClearAll}
-            className={cn(
-              "h-5 px-2 text-[10px] font-medium rounded",
-              "text-destructive/70 hover:text-destructive hover:bg-destructive/10",
-              "transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive/30",
-            )}
+            className="h-5 px-2 text-[10px] font-medium rounded text-destructive/80 hover:text-destructive hover:bg-destructive/10 transition-colors"
           >
             Xóa tất cả
           </button>
@@ -534,10 +466,6 @@ const SelectionSummary = memo(
   ),
 );
 SelectionSummary.displayName = "SelectionSummary";
-
-// ─────────────────────────────────────────────────────────────────────────────
-// I. GENRE SELECTOR — MAIN
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const GenreSelector: React.FC<GenreSelectorProps> = ({
   label,
@@ -558,42 +486,36 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
 
   const { data: genres, isLoading } = useGenreTreeQuery();
 
-  // ── Stable exclude set ───────────────────────────────────────────────────
   const excludeSet = useMemo(
     () => new Set(excludeIds),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [excludeIds.join(",")],
   );
 
-  // ── Normalize value → string[] ───────────────────────────────────────────
   const selectedIds = useMemo<string[]>(() => {
     if (Array.isArray(value)) return value;
-    if (typeof value === "string") return [value];
+    if (typeof value === "string" && value !== "root") return [value];
     return [];
   }, [value]);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
-  // ── Build flat tree ──────────────────────────────────────────────────────
   const flatTree = useMemo<GenreNode[]>(() => {
     if (!genres) return [];
     return buildFlatTree(genres, excludeSet);
   }, [genres, excludeSet]);
 
-  // ── Node map — O(1) lookup ───────────────────────────────────────────────
   const nodeMap = useMemo<Map<string, GenreNode>>(() => {
     const m = new Map<string, GenreNode>();
     for (const node of flatTree) m.set(node._id, node);
     return m;
   }, [flatTree]);
 
-  // ── Precompute descendant selected counts ────────────────────────────────
   const descendantCounts = useMemo(
     () => buildDescendantSelectedCounts(flatTree, selectedSet),
     [flatTree, selectedSet],
   );
 
-  // ── Ancestor name map for breadcrumb ────────────────────────────────────
   const ancestorNamesMap = useMemo<Map<string, string[]>>(() => {
     const m = new Map<string, string[]>();
     for (const node of flatTree) {
@@ -605,7 +527,6 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
     return m;
   }, [flatTree, nodeMap]);
 
-  // ── Filtered list for search ─────────────────────────────────────────────
   const searchResults = useMemo<GenreNode[]>(() => {
     if (!searchTerm) return flatTree;
     const lower = searchTerm.toLowerCase();
@@ -614,7 +535,6 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
       .map((g) => ({ ...g, level: 0 }));
   }, [flatTree, searchTerm]);
 
-  // ── Visible tree (collapse/expand applied) ───────────────────────────────
   const visibleTree = useMemo<GenreNode[]>(() => {
     if (searchTerm) return searchResults;
 
@@ -632,13 +552,11 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
     return result;
   }, [flatTree, searchTerm, collapsedSet, searchResults]);
 
-  // ── Selection handlers ───────────────────────────────────────────────────
   const handleSelect = useCallback(
     (id: string | null | undefined) => {
-      // Single select: simple toggle
       if (singleSelect) {
         const currentVal = Array.isArray(value) ? value[0] : value;
-        onChange(id === currentVal ? undefined : id);
+        onChange(id === currentVal ? (variant === "form" ? "root" : undefined) : id);
         return;
       }
       if (!id) return;
@@ -650,7 +568,6 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
       let nextIds: string[];
 
       if (state === "full") {
-        // DESELECT: if parent, expand to direct children so user can pick granularly
         if (node?.hasChildren && node.childIds.length > 0) {
           const others = selectedIds.filter((x) => x !== id);
           nextIds = [...others, ...node.childIds];
@@ -658,11 +575,9 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
           nextIds = selectedIds.filter((x) => x !== id);
         }
       } else if (state === "indeterminate") {
-        // PROMOTE: user clicking partially-selected parent → fully select it
         const descSet = new Set(node?.descendantIds ?? []);
         nextIds = [...selectedIds.filter((x) => !descSet.has(x)), id];
       } else {
-        // SELECT: add, strip descendants to avoid redundancy
         const descSet = new Set(node?.descendantIds ?? []);
         nextIds = [...selectedIds.filter((x) => !descSet.has(x)), id];
       }
@@ -671,6 +586,7 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
     },
     [
       singleSelect,
+      variant,
       value,
       selectedIds,
       selectedSet,
@@ -713,12 +629,10 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
     setCollapsedSet(roots);
   }, [flatTree]);
 
-  // ── Search: reset focus index ────────────────────────────────────────────
   useEffect(() => {
     setFocusedIndex(-1);
   }, [searchTerm]);
 
-  // ── Keyboard navigation ──────────────────────────────────────────────────
   const rowRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
 
   const handleKeyDown = useCallback(
@@ -764,7 +678,6 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
     [visibleTree, focusedIndex, handleSelect],
   );
 
-  // ── Virtual scroll ───────────────────────────────────────────────────────
   const parentRef = useRef<HTMLDivElement>(null);
 
   const virtualizer = useVirtualizer({
@@ -774,7 +687,6 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
     overscan: 6,
   });
 
-  // ── Derived display state ────────────────────────────────────────────────
   const hasCollapsibleNodes = useMemo(
     () => flatTree.some((n) => n.hasChildren),
     [flatTree],
@@ -784,9 +696,8 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
 
   return (
     <div className={cn("space-y-2 w-full", className)}>
-      {/* Label */}
       {label && (
-        <Label className="text-[10px] font-bold uppercase text-foreground/75 tracking-wider flex items-center gap-1.5 ml-0.5">
+        <Label className="text-[10px] font-bold uppercase text-foreground/80 tracking-wider flex items-center gap-1.5 ml-0.5">
           {label}
           {required && (
             <span className="text-destructive" aria-hidden="true">
@@ -796,11 +707,10 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
         </Label>
       )}
 
-      {/* Main container */}
       <div
         className={cn(
-          "border border-input rounded-xl bg-background",
-          "shadow-sm overflow-hidden",
+          "border border-border/70 rounded-xl bg-background",
+          "shadow-raised overflow-hidden",
           "transition-all duration-200",
           "focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary/40",
           error &&
@@ -808,47 +718,45 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
         )}
         onKeyDown={handleKeyDown}
       >
-        {/* ── Search row ──────────────────────────────────────────────── */}
+        {/* Search row */}
         <div className="relative flex items-center border-b border-border/50">
           <Search
-            className="absolute left-3 size-3.5 text-muted-foreground/50 pointer-events-none shrink-0"
+            className="absolute left-3 size-3.5 text-muted-foreground pointer-events-none shrink-0"
             aria-hidden="true"
           />
           <input
             type="search"
             role="searchbox"
-            aria-label="Search genres"
+            aria-label="Tìm kiếm thể loại"
             aria-busy={isLoading}
-            className="flex-1 h-9 pl-9 pr-9 text-sm bg-transparent border-none outline-none placeholder:text-muted-foreground/40"
+            className="flex-1 h-9 pl-9 pr-9 text-sm bg-transparent border-none outline-none placeholder:text-muted-foreground/60"
             placeholder={placeholder}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
-          {/* Collapse toggle — only visible when not searching */}
           {!searchTerm && !isLoading && hasCollapsibleNodes && (
             <button
               type="button"
               onClick={hasAnyCollapsed ? handleExpandAll : handleCollapseAll}
-              aria-label={hasAnyCollapsed ? "Expand all" : "Collapse all"}
-              className="absolute right-2 p-1 rounded text-muted-foreground/40 hover:text-foreground hover:bg-muted/50 transition-colors"
+              aria-label={hasAnyCollapsed ? "Mở rộng tất cả" : "Thu gọn tất cả"}
+              className="absolute right-2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-surface-2 transition-colors"
             >
-              <ChevronsUpDown className="size-3.5" />
+              <ChevronsUpDown className="size-3.5" aria-hidden="true" />
             </button>
           )}
-          {/* Clear search */}
           {searchTerm && (
             <button
               type="button"
               onClick={() => setSearchTerm("")}
-              aria-label="Clear search"
-              className="absolute right-2 p-1 rounded text-muted-foreground/50 hover:text-foreground hover:bg-muted/50 transition-colors"
+              aria-label="Xóa tìm kiếm"
+              className="absolute right-2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-surface-2 transition-colors"
             >
-              <X className="size-3.5" />
+              <X className="size-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
 
-        {/* ── Multi-select summary bar ─────────────────────────────────── */}
+        {/* Multi-select summary bar */}
         {!singleSelect && !isLoading && flatTree.length > 0 && (
           <SelectionSummary
             count={selectedIds.length}
@@ -858,18 +766,17 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
           />
         )}
 
-        {/* ── Options ────────────────────────────────────────────────── */}
+        {/* Options */}
         <div
           role="listbox"
           aria-multiselectable={!singleSelect}
-          aria-label="Genre options"
+          aria-label="Danh sách thể loại"
           className="p-1"
         >
           {isLoading ? (
             <GenreSkeleton />
           ) : (
             <>
-              {/* Special options — only in non-search mode */}
               {!searchTerm && (
                 <div className="mb-1 space-y-0.5">
                   {variant === "filter" && (
@@ -891,24 +798,21 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
                         ? "Chỉ thể loại gốc"
                         : "Không có thể loại cha"
                     }
-                    isSelected={value === "root"}
-                    onClick={() => onChange("root")}
-                    iconCls={
-                      variant === "filter"
-                        ? "text-violet-500"
-                        : "text-primary/70"
+                    isSelected={
+                      variant === "form"
+                        ? !value || value === "root"
+                        : value === "root"
                     }
+                    onClick={() => onChange("root")}
+                    iconCls="text-primary"
                   />
-                  {!searchTerm && (
-                    <div
-                      className="my-1 mx-2 h-px bg-border/40"
-                      aria-hidden="true"
-                    />
-                  )}
+                  <div
+                    className="my-1 mx-2 h-px bg-border/50"
+                    aria-hidden="true"
+                  />
                 </div>
               )}
 
-              {/* Virtualized genre list */}
               <div
                 ref={parentRef}
                 style={{ maxHeight: `${maxListHeight}px` }}
@@ -919,10 +823,11 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
                     role="status"
                     className="py-10 flex flex-col items-center gap-2 text-center"
                   >
-                    <span className="text-[28px]" aria-hidden="true">
-                      🎵
-                    </span>
-                    <p className="text-[11px] font-semibold text-muted-foreground/50 uppercase tracking-wide">
+                    <Music2
+                      className="size-7 text-muted-foreground/50"
+                      aria-hidden="true"
+                    />
+                    <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
                       {searchTerm
                         ? "Không tìm thấy kết quả"
                         : "Chưa có thể loại"}
@@ -931,7 +836,7 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
                       <button
                         type="button"
                         onClick={() => setSearchTerm("")}
-                        className="text-[11px] text-primary/70 hover:text-primary underline underline-offset-2 transition-colors"
+                        className="text-[11px] text-primary hover:underline underline-offset-2 transition-colors"
                       >
                         Xóa tìm kiếm
                       </button>
@@ -996,12 +901,12 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
         </div>
       </div>
 
-      {/* ── Multi-select selected tags ─────────────────────────────────── */}
+      {/* Multi-select tags */}
       {!singleSelect && selectedIds.length > 0 && genres && (
         <div
           className="flex flex-wrap gap-1.5"
           role="list"
-          aria-label="Selected genres"
+          aria-label="Thể loại đã chọn"
         >
           {selectedIds.map((id) => {
             const g = nodeMap.get(id) ?? genres.find((item) => item._id === id);
@@ -1015,62 +920,53 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
                 variant="secondary"
                 role="listitem"
                 className={cn(
-                  "pl-2 pr-1 py-0.5 h-7 text-[11px] border bg-background",
-                  "hover:bg-muted/60 transition-colors flex items-center gap-1.5",
-                  "focus-within:ring-1 focus-within:ring-primary/30",
+                  "pl-2 pr-1 py-0.5 h-7 text-[11px] border bg-card",
+                  "hover:bg-surface-2 transition-colors flex items-center gap-1.5",
                   isParent
-                    ? "border-primary/25 bg-primary/5"
+                    ? "border-primary/30 bg-primary/5"
                     : "border-border/60",
                 )}
                 style={{
                   borderLeftColor: (g as IGenre).color
-                    ? `${(g as IGenre).color}60`
+                    ? `${(g as IGenre).color}90`
                     : undefined,
                   borderLeftWidth: "2px",
                 }}
               >
-                {/* Color / folder icon */}
                 {isParent ? (
                   <FolderOpen
-                    className="size-3 shrink-0 text-primary/50"
+                    className="size-3 shrink-0 text-primary"
                     aria-hidden="true"
                   />
                 ) : (
                   <span
                     className="size-1.5 rounded-full shrink-0"
                     style={{
-                      backgroundColor: (g as IGenre).color || "#6b7280",
+                      backgroundColor:
+                        (g as IGenre).color || "hsl(var(--muted-foreground))",
                     }}
                     aria-hidden="true"
                   />
                 )}
 
-                {/* Name */}
                 <span className="truncate max-w-[110px]">{g.name}</span>
 
-                {/* Parent + descendant count badge */}
                 {isParent && descSelectedCount > 0 && (
-                  <span className="text-[9px] font-bold text-primary/50 border border-primary/20 px-1 rounded leading-none tabular-nums">
+                  <span className="text-[9px] font-mono font-bold text-primary border border-primary/25 px-1 rounded leading-none tabular-nums">
                     +{descSelectedCount}
                   </span>
                 )}
                 {isParent && descSelectedCount === 0 && (
-                  <span className="text-[9px] font-bold text-primary/40 border border-primary/15 px-1 rounded leading-none">
-                    all
+                  <span className="text-[9px] font-bold text-primary/70 border border-primary/20 px-1 rounded leading-none">
+                    tất cả
                   </span>
                 )}
 
-                {/* Remove */}
                 <button
                   type="button"
                   onClick={() => handleSelect(id)}
-                  aria-label={`Remove ${g.name}`}
-                  className={cn(
-                    "size-4 rounded-full flex items-center justify-center ml-0.5",
-                    "text-muted-foreground/50 hover:text-white hover:bg-destructive",
-                    "transition-colors duration-100",
-                    "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive/40",
-                  )}
+                  aria-label={`Bỏ chọn ${g.name}`}
+                  className="size-4 rounded-full flex items-center justify-center ml-0.5 text-muted-foreground hover:text-destructive-foreground hover:bg-destructive transition-colors duration-100"
                 >
                   <X className="size-2.5" aria-hidden="true" />
                 </button>
@@ -1078,18 +974,12 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
             );
           })}
 
-          {/* Quick-clear all tags */}
           {selectedIds.length > 1 && (
             <button
               type="button"
               onClick={handleClearAll}
-              className={cn(
-                "h-7 px-2 rounded-full border border-border/60 bg-background",
-                "text-[11px] text-muted-foreground/60 hover:text-destructive hover:border-destructive/30 hover:bg-destructive/5",
-                "flex items-center gap-1 transition-colors duration-100",
-                "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive/30",
-              )}
-              aria-label="Clear all selected genres"
+              className="h-7 px-2 rounded-full border border-border/60 bg-card text-[11px] text-muted-foreground hover:text-destructive hover:border-destructive/30 hover:bg-destructive/5 flex items-center gap-1 transition-colors duration-100"
+              aria-label="Xóa tất cả thể loại đã chọn"
             >
               <X className="size-2.5" aria-hidden="true" />
               Xóa tất cả
@@ -1098,7 +988,6 @@ export const GenreSelector: React.FC<GenreSelectorProps> = ({
         </div>
       )}
 
-      {/* Error message */}
       {error && (
         <p
           role="alert"

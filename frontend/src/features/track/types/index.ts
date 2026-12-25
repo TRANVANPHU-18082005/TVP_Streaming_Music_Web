@@ -84,7 +84,17 @@ export interface ITrack {
     analysisVersion?: number;
   };
   reason?: string;
-  reasonCode?: "artist" | "genre" | "mood" | "familiar" | "new_release" | "trending";
+  reasonCode?:
+    | "artist"
+    | "genre"
+    | "mood"
+    | "familiar"
+    | "rediscover"
+    | "hidden_gem"
+    | "catalog_revival"
+    | "co_listen"
+    | "new_release"
+    | "trending";
 }
 
 // 3. Chart Interfaces (Giữ nguyên cấu trúc nhưng đồng bộ technical fields)

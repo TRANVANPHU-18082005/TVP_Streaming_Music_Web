@@ -54,7 +54,8 @@ class GenreService {
         console.error("[GenreService] Color extraction failed:", err);
       }
     }
-    const gradient = `linear-gradient(135deg, ${color} 0%, #121212 100%)`;
+    const gradient =
+      data.gradient || `linear-gradient(135deg, ${color} 0%, #121212 100%)`;
     const session = await mongoose.startSession();
     session.startTransaction();
 
@@ -68,7 +69,7 @@ class GenreService {
         );
 
       // 2. Lock parent nếu có
-      if (data.parentId) {
+      if (data.parentId && data.parentId !== "root") {
         const parent = await Genre.findById(data.parentId)
           .session(session)
           .lean();
@@ -249,12 +250,11 @@ class GenreService {
         genre.image = file.path;
         if (themeColorData.color) {
           genre.color = themeColorData.color;
-          genre.gradient = themeColorData.gradient!;
+          if (!data.gradient) genre.gradient = themeColorData.gradient!;
         }
-      } else {
-        if (data.color) genre.color = data.color;
-        if (data.gradient) genre.gradient = data.gradient;
       }
+      if (data.color) genre.color = data.color;
+      if (data.gradient !== undefined) genre.gradient = data.gradient;
 
       await genre.save({ session }); // pre("save"): slug + gradient nếu cần
 

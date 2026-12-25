@@ -1,7 +1,8 @@
-import React, { useState, useEffect, lazy, Suspense, useMemo } from "react";
+import React, { useState, useEffect, useCallback, lazy, Suspense, useMemo, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion, useIsPresent } from "framer-motion";
+import { acquireScrollLock } from "@/utils/scrollLock";
 import {
   selectCurrentTrack,
   selectIsCurrentTrackReady,
@@ -19,10 +20,29 @@ const FullPlayerLazy = lazy(() =>
 import { useTrackListeners } from "../hooks/useTrackListeners";
 import { useTrackAnalytics } from "@/features/analytics/hooks/useTrackAnalytics";
 
-import { WaveformBars } from "@/components/MusicVisualizer";
+import FullPlayerSkeleton from "./FullPlayerSkeleton";
 import { CLIENT_PATHS } from "@/config/paths";
 import { useTour } from "@/features/onboarding";
 import { NightClockOverlay } from "../sleepTimer/NightClockOverlay";
+
+function FullPlayerShell({ children }: { children: React.ReactNode }) {
+  const isPresent = useIsPresent();
+  return (
+    <motion.div
+      initial={{ y: "100%", opacity: 0.85 }}
+      animate={{ y: 0, opacity: 1 }}
+      exit={{ y: "100%", opacity: 0 }}
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+      className={
+        isPresent
+          ? "fixed inset-0 z-[60]"
+          : "fixed inset-0 z-[60] pointer-events-none [&_*]:pointer-events-none"
+      }
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 export function MusicPlayer() {
   // 1. Lấy trạng thái từ Store
@@ -33,18 +53,31 @@ export function MusicPlayer() {
   const location = useLocation();
   const isMashupPage = location.pathname.includes("/mashups");
   const isRoomSession = /^\/rooms\/[^/]+$/.test(location.pathname);
-  const isHiddenPlayerPage = location.pathname === `/${CLIENT_PATHS.FOR_ME}` || location.pathname === `/${CLIENT_PATHS.SHORTS}` || isMashupPage || isRoomSession;
+  const isShortsFeedPage =
+    location.pathname !== `/${CLIENT_PATHS.SHORTS_CREATE}` &&
+    (location.pathname === `/${CLIENT_PATHS.SHORTS}` ||
+      /^\/shorts\/[^/]+$/.test(location.pathname));
+  const isHiddenPlayerPage =
+    location.pathname === `/${CLIENT_PATHS.FOR_ME}` ||
+    isShortsFeedPage ||
+    isMashupPage ||
+    isRoomSession;
+  const shouldShowFullPlayer = isExpanded && Boolean(currentTrack) && !isHiddenPlayerPage;
+  const prevPathnameRef = useRef(location.pathname);
+
+  const handleExpand = useCallback(() => setIsExpanded(true), []);
+  const handleCollapse = useCallback(() => setIsExpanded(false), []);
 
   // Onboarding Tour: Register imperative expander and collapser so tour steps can open/close FullPlayer
   const { registerPlayerExpander, registerPlayerCollapser } = useTour();
   useEffect(() => {
-    const unregisterExpander = registerPlayerExpander(() => setIsExpanded(true));
-    const unregisterCollapser = registerPlayerCollapser(() => setIsExpanded(false));
+    const unregisterExpander = registerPlayerExpander(handleExpand);
+    const unregisterCollapser = registerPlayerCollapser(handleCollapse);
     return () => {
       unregisterExpander();
       unregisterCollapser();
     };
-  }, [registerPlayerExpander, registerPlayerCollapser]);
+  }, [registerPlayerExpander, registerPlayerCollapser, handleExpand, handleCollapse]);
 
   // 2. DATA RESOLVER: Đặt lên đầu để đảm bảo metadata luôn được xử lý nếu cache miss
   // Resolver này sẽ kích hoạt fetch nếu currentTrackId có nhưng metadata chưa có.
@@ -63,16 +96,24 @@ export function MusicPlayer() {
   useTrackAnalytics();
 
   useEffect(() => {
-    if (!isExpanded) return;
-    const originalOverflow = document.body.style.overflow;
-    const originalTouchAction = document.body.style.touchAction;
-    document.body.style.overflow = "hidden";
-    document.body.style.touchAction = "none"; // chặn iOS bounce
-    return () => {
-      document.body.style.overflow = originalOverflow;
-      document.body.style.touchAction = originalTouchAction;
-    };
-  }, [isExpanded]);
+    if (!shouldShowFullPlayer) return;
+    return acquireScrollLock("full-player", { lockTouchAction: true });
+  }, [shouldShowFullPlayer]);
+
+  useEffect(() => {
+    if (isExpanded && (!currentTrack || isHiddenPlayerPage)) {
+      setIsExpanded(false);
+    }
+  }, [isExpanded, currentTrack, isHiddenPlayerPage]);
+
+  useEffect(() => {
+    if (prevPathnameRef.current !== location.pathname) {
+      prevPathnameRef.current = location.pathname;
+      if (isExpanded) {
+        setIsExpanded(false);
+      }
+    }
+  }, [location.pathname, isExpanded]);
 
   // 5. Cung cấp imperative audio functions qua Context (tránh prop drilling)
   // getCurrentTime và seek đều là stable useCallback refs từ useAudioPlayer — safe để memoize với []
@@ -127,7 +168,7 @@ export function MusicPlayer() {
             currentTime={currentTime}
             getCurrentTime={getCurrentTime}
             onSeek={seek}
-            onExpand={() => setIsExpanded(true)}
+            onExpand={handleExpand}
           />
         </AnimatePresence>
       </div>
@@ -138,20 +179,21 @@ export function MusicPlayer() {
         trước khi React unmount thật sự.
       */}
       <AnimatePresence>
-        {isExpanded && (
-          <Suspense fallback={<WaveformBars active />}>
-            <FullPlayerLazy
-              listenCount={listenCount}
-              isPlaying={isPlaying}
-              isLoading={!isTrackReady}
-              key="full-player"
-              track={currentTrack}
-              duration={duration}
-              onSeek={seek}
-              getCurrentTime={getCurrentTime}
-              onCollapse={() => setIsExpanded(false)}
-            />
-          </Suspense>
+        {shouldShowFullPlayer && (
+          <FullPlayerShell key="full-player-shell">
+            <Suspense fallback={<FullPlayerSkeleton onCollapse={handleCollapse} />}>
+              <FullPlayerLazy
+                listenCount={listenCount}
+                isPlaying={isPlaying}
+                isLoading={!isTrackReady}
+                track={currentTrack}
+                duration={duration}
+                onSeek={seek}
+                getCurrentTime={getCurrentTime}
+                onCollapse={handleCollapse}
+              />
+            </Suspense>
+          </FullPlayerShell>
         )}
       </AnimatePresence>
 

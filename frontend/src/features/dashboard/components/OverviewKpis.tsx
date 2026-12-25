@@ -6,10 +6,10 @@ import { formatNumber } from "@/utils/format";
 import { cn } from "@/lib/utils";
 
 const cards = [
-  { key: "users", label: "Người dùng", icon: Users },
-  { key: "tracks", label: "Bài hát", icon: Music },
-  { key: "albums", label: "Album", icon: Disc },
-  { key: "plays", label: "Lượt nghe", icon: Headphones },
+  { key: "users", label: "Người dùng", icon: Users, tone: "bg-info/10 text-info border-info/20" },
+  { key: "tracks", label: "Bài hát", icon: Music, tone: "bg-primary/10 text-primary border-primary/20" },
+  { key: "albums", label: "Album", icon: Disc, tone: "bg-warning/10 text-warning border-warning/20" },
+  { key: "plays", label: "Lượt nghe", icon: Headphones, tone: "bg-success/10 text-success border-success/20" },
 ] as const;
 
 export function OverviewKpis({
@@ -28,28 +28,40 @@ export function OverviewKpis({
         const positive = stat.growth >= 0;
         const Icon = card.icon;
         return (
-          <div key={card.key} className="rounded-2xl border border-border bg-card p-5">
-            <div className="flex items-center justify-between gap-2 text-muted-foreground">
-              <span className="flex items-center gap-2 text-xs font-semibold">
-                <Icon size={14} className="text-primary" />
-                {card.label}
-              </span>
+          <div
+            key={card.key}
+            className="rounded-2xl border border-border/60 bg-card p-5 shadow-raised transition-shadow hover:shadow-floating"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-xs font-semibold text-muted-foreground">
+                  {card.label}
+                </span>
+                <p className="mt-2 font-display text-3xl font-extrabold font-mono tabular-nums tracking-tight text-foreground leading-none">
+                  {formatNumber(stat.value)}
+                </p>
+              </div>
+              <div
+                className={cn(
+                  "size-10 rounded-xl border flex items-center justify-center shrink-0",
+                  card.tone,
+                )}
+              >
+                <Icon className="size-4.5" aria-hidden="true" />
+              </div>
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+              <span className="text-muted-foreground truncate">{windowLabel}</span>
               <span
                 className={cn(
-                  "text-xs font-semibold tabular-nums",
-                  positive
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : "text-red-600 dark:text-red-400",
+                  "font-mono font-bold tabular-nums shrink-0",
+                  positive ? "text-success" : "text-destructive",
                 )}
               >
                 {positive ? "+" : ""}
                 {stat.growth}%
               </span>
             </div>
-            <p className="mt-2 text-3xl font-semibold tabular-nums tracking-tight text-foreground">
-              {formatNumber(stat.value)}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">{windowLabel}</p>
           </div>
         );
       })}

@@ -16,4 +16,11 @@ router.get(
   dashboardController.getAnalytics // 4. Controller
 );
 
+router.get(
+  "/catalog-health",
+  protect,
+  authorize("admin"),
+  dashboardController.getCatalogHealth,
+);
+
 export default router;

@@ -68,13 +68,13 @@ export const SortablePlaylistTrackRow = memo(
           isDragging
             ? [
                 "bg-background border-primary/60",
-                "shadow-[0_8px_32px_-4px_rgba(0,0,0,0.3)] ring-1 ring-primary/20",
+                "shadow-floating ring-1 ring-primary/20",
                 "scale-[1.025] opacity-95 cursor-grabbing",
               ]
             : [
-                "bg-card border-border/40",
-                "hover:border-border/70 hover:shadow-sm",
-                onRemove && "hover:border-destructive/20",
+                "bg-card border-border/50",
+                "hover:border-border hover:shadow-raised",
+                onRemove && "hover:border-destructive/25",
               ],
         )}
         aria-label={`${track.title} — vị trí ${index + 1}`}
@@ -90,7 +90,7 @@ export const SortablePlaylistTrackRow = memo(
             "transition-colors duration-150",
             isDragging
               ? "text-primary bg-primary/10"
-              : "text-muted-foreground/30 hover:text-muted-foreground/70 hover:bg-muted/60",
+              : "text-muted-foreground/40 hover:text-muted-foreground hover:bg-surface-2",
           )}
           aria-label="Kéo để thay đổi vị trí"
           title="Kéo để sắp xếp"
@@ -104,8 +104,8 @@ export const SortablePlaylistTrackRow = memo(
             className={cn(
               "hidden sm:flex items-center justify-center size-7 rounded-lg flex-shrink-0",
               "text-[10px] font-mono font-bold tabular-nums",
-              "bg-muted/60 text-muted-foreground/60 transition-colors",
-              isDragging && "bg-primary/10 text-primary/70",
+              "bg-surface-2 text-muted-foreground transition-colors",
+              isDragging && "bg-primary/10 text-primary",
             )}
           >
             {(index + 1).toString().padStart(2, "0")}
@@ -155,8 +155,8 @@ export const SortablePlaylistTrackRow = memo(
                   featuringArtists={track.featuringArtists}
                   className={cn(
                     "block truncate",
-                    "text-xs text-muted-foreground/55",
-                    "hover:text-foreground/70 hover:underline underline-offset-2",
+                    "text-xs text-muted-foreground/70",
+                    "hover:text-foreground hover:underline underline-offset-2",
                     prefersReducedMotion
                       ? ""
                       : "transition-colors duration-100",
@@ -179,8 +179,8 @@ export const SortablePlaylistTrackRow = memo(
               "transition-all duration-150 outline-none",
               "focus-visible:ring-2 focus-visible:ring-destructive/50",
               isRemoving
-                ? "cursor-wait text-muted-foreground/30"
-                : "text-muted-foreground/30 hover:text-destructive hover:bg-destructive/10 active:scale-90",
+                ? "cursor-wait text-muted-foreground/40"
+                : "text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 active:scale-90",
             )}
           >
             {isRemoving ? (

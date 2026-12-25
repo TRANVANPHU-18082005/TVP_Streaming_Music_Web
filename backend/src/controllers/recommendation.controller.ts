@@ -178,8 +178,66 @@ export const recordForMeFeedback = catchAsync(
     const saved = await recommendationService.recordForMeFeedback(
       userId,
       req.body.trackId,
+      req.body.action,
     );
     res.status(httpStatus.OK).json({ success: true, data: { saved } });
+  },
+);
+
+export const getUpNextTracks = catchAsync(
+  async (req: Request, res: Response) => {
+    const currentUser = (req as any).user;
+    const userId = currentUser?._id?.toString() ?? null;
+    const seedTrackId = String(req.query.seedTrackId || "");
+    const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 30);
+    const excludeIds = parseExcludeIds(req.query.excludeIds);
+
+    const tracks = await recommendationService.getUpNextTracks(
+      userId,
+      seedTrackId,
+      { limit, excludeIds },
+    );
+
+    res.status(httpStatus.OK).json({
+      success: true,
+      data: {
+        tracks,
+        meta: {
+          total: tracks.length,
+          basedOn: seedTrackId,
+          userId: userId ?? "guest",
+        },
+      },
+    });
+  },
+);
+
+export const getHiddenGems = catchAsync(
+  async (req: Request, res: Response) => {
+    const currentUser = (req as any).user;
+    const userId = currentUser?._id?.toString() ?? null;
+    const limit = Math.min(Math.max(Number(req.query.limit) || 12, 1), 30);
+    const excludeIds = parseExcludeIds(req.query.excludeIds);
+    const genreIds = parseExcludeIds(req.query.genreIds).slice(0, 5);
+    const mood = parseForMeMood(req.query.mood);
+
+    const tracks = await recommendationService.getHiddenGems(userId, {
+      limit,
+      excludeIds,
+      genreIds,
+      mood,
+    });
+
+    res.status(httpStatus.OK).json({
+      success: true,
+      data: {
+        tracks,
+        meta: {
+          total: tracks.length,
+          userId: userId ?? "guest",
+        },
+      },
+    });
   },
 );
 

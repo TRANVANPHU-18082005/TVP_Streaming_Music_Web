@@ -33,30 +33,38 @@ export const getLikedContentSchema = z.object({
 export const updateProfileSchema = z.object({
   body: z
     .object({
-      name: z.preprocess(
+      fullName: z.preprocess(
         emptyToUndefined,
         z
           .string()
+          .trim()
           .min(2, "Tên hiển thị phải có ít nhất 2 ký tự")
           .max(50, "Tên hiển thị không được vượt quá 50 ký tự")
           .optional(),
       ),
 
-      bio: z.preprocess(
+      name: z.preprocess(
         emptyToUndefined,
-        z.string().max(200, "Tiểu sử không được vượt quá 200 ký tự").optional(),
+        z
+          .string()
+          .trim()
+          .min(2, "Tên hiển thị phải có ít nhất 2 ký tự")
+          .max(50, "Tên hiển thị không được vượt quá 50 ký tự")
+          .optional(),
       ),
+
+      bio: z
+        .string()
+        .trim()
+        .max(500, "Tiểu sử không được vượt quá 500 ký tự")
+        .optional(),
 
       avatar: z.preprocess(
         emptyToUndefined,
         z.string().url("Đường dẫn ảnh đại diện không hợp lệ").optional(),
       ),
     })
-    .strict()
-    // Đảm bảo body không được rỗng khi gửi request patch
-    .refine((data) => Object.keys(data).length > 0, {
-      message: "Phải cung cấp ít nhất một trường thông tin để cập nhật",
-    }),
+    .strict(),
 });
 
 // -----------------------------------------------------------------------------

@@ -41,7 +41,7 @@ import {
   Radio,
   Mic2,
 } from "lucide-react";
-import { CompassTourButton } from "@/features/onboarding";
+import { CompassTourButton, useTour } from "@/features/onboarding";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ModeToggle } from "@/components/mode-toggle";
@@ -145,8 +145,8 @@ const Hamburger = memo<{ open: boolean; onToggle: () => void }>(
       onClick={onToggle}
       className={cn(
         "flex items-center justify-center w-9 h-9 rounded-full",
-        "bg-white/10 backdrop-blur-md border border-white/20 text-white",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40",
+        "media-control backdrop-blur-md",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
       )}
       whileTap={{ scale: 0.88 }}
       transition={SP_ICON}
@@ -232,6 +232,7 @@ interface MobileDrawerProps {
 const MobileDrawer: FC<MobileDrawerProps> = memo(
   ({ items, isActive, user, onClose, onNavigate }) => {
     useEscapeKey(onClose, true);
+    const { openTourCenter } = useTour();
     const allItems = useMemo(() => items, [items]);
 
     return (
@@ -244,7 +245,7 @@ const MobileDrawer: FC<MobileDrawerProps> = memo(
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           onClick={onClose}
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
+          className="fixed inset-0 z-40 bg-overlay/65 backdrop-blur-sm pointer-events-auto"
           aria-hidden="true"
         />
 
@@ -260,9 +261,9 @@ const MobileDrawer: FC<MobileDrawerProps> = memo(
           exit={{ opacity: 0, y: -12, scale: 0.99 }}
           transition={SP_DRAWER}
           className={cn(
-            "fixed left-3 right-3 z-50",
-            "rounded-2xl bg-background/98 backdrop-blur-2xl",
-            "border border-border/50 shadow-2xl shadow-black/30 overflow-hidden",
+            "fixed left-3 right-3 z-50 pointer-events-auto",
+            "rounded-2xl bg-popover/95 text-popover-foreground backdrop-blur-2xl",
+            "border border-border/70 shadow-floating overflow-hidden",
           )}
           style={{ top: HEADER_HEIGHT + DRAWER_TOP_GAP }}
         >
@@ -274,7 +275,7 @@ const MobileDrawer: FC<MobileDrawerProps> = memo(
           >
             {/* Nav links */}
             <div className="p-3">
-              <p className="text-[10px] font-black text-muted-foreground/50 uppercase tracking-[0.15em] px-3 py-2">
+              <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-[0.14em] px-3 py-2">
                 Điều hướng
               </p>
               <div className="grid grid-cols-2 gap-1.5">
@@ -325,7 +326,10 @@ const MobileDrawer: FC<MobileDrawerProps> = memo(
               {/* Tour trigger in drawer */}
               <CompassTourButton
                 variant="drawer"
-                onClick={onClose}
+                onClick={() => {
+                  onClose();
+                  openTourCenter();
+                }}
               />
 
               {/* Theme toggle */}
@@ -349,7 +353,7 @@ const MobileDrawer: FC<MobileDrawerProps> = memo(
                   <Button
                     size="sm"
                     onClick={() => { onClose(); onNavigate("/register"); }}
-                    className="h-10 rounded-xl font-bold shadow-md shadow-primary/20"
+                    className="h-10 rounded-xl font-bold shadow-brand"
                   >
                     <Sparkles className="size-3.5 mr-1.5 fill-current" aria-hidden="true" />
                     Đăng ký
@@ -470,7 +474,7 @@ export const ForMeHeader = memo(() => {
               className="pointer-events-auto w-full"
             >
               {/* Glass dark background */}
-              <div className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/40 to-transparent backdrop-blur-sm" />
+              <div className="absolute inset-0 bg-gradient-to-b from-media-bg/85 via-media-bg/45 to-transparent backdrop-blur-sm" />
 
               <div className="relative flex items-center justify-between px-2 md:px-4 pt-2 md:pt-2 pb-2 md:pb-4 h-12 md:h-14">
                 {/* Left: Hamburger + Logo */}
@@ -495,14 +499,14 @@ export const ForMeHeader = memo(() => {
                   <motion.button
                     whileTap={{ scale: 0.88 }}
                     onClick={() => navigate("/search")}
-                    className="flex items-center justify-center w-9 h-9 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white hover:bg-white/20 transition-colors"
+                    className="flex items-center justify-center w-9 h-9 rounded-full media-control backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                     aria-label="Tìm kiếm"
                   >
                     <Search className="w-4 h-4" />
                   </motion.button>
                   <CompassTourButton
                     variant="header"
-                    className="text-white hover:text-white hover:bg-white/20 border-white/20 bg-white/10 backdrop-blur-md"
+                    surface="media"
                   />
                   <Hamburger open={menuOpen} onToggle={handleToggleMenu} />
                 </div>
@@ -519,7 +523,7 @@ export const ForMeHeader = memo(() => {
               animate={{ opacity: 1, scaleX: 1 }}
               exit={{ opacity: 0, scaleX: 0 }}
               transition={{ delay: 0.3, duration: 0.4 }}
-              className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 w-10 h-1 rounded-full bg-white/30"
+              className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 w-10 h-1 rounded-full bg-media-border/35"
             />
           )}
         </AnimatePresence>

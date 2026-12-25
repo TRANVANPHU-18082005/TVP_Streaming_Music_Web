@@ -7,6 +7,7 @@ import {
   useReducer,
   useState,
 } from "react";
+import { calibrateAccentForSurface } from "@/utils/color";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CSS — synchronous inject
@@ -47,7 +48,7 @@ const CSS_TEXT = `
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: var(--color-background);
+  background: hsl(var(--media-bg));
   contain: layout style paint;
 }
 
@@ -64,7 +65,7 @@ const CSS_TEXT = `
 .vme-loading {
   position: absolute;
   inset: 0;
-  background: var(--color-background);
+  background: hsl(var(--media-bg));
   transition: opacity 0.55s ease;
   pointer-events: none;
   z-index: 8;
@@ -114,8 +115,8 @@ const CSS_TEXT = `
   background: radial-gradient(
     ellipse 88% 88% at 50% 50%,
     transparent 32%,
-    rgba(0,0,0,0.35) 68%,
-    rgba(0,0,0,0.75) 100%
+    hsl(var(--media-bg) / 0.35) 68%,
+    hsl(var(--media-bg) / 0.75) 100%
   );
   animation: vme-vig-pulse 9s ease-in-out infinite;
   z-index: 3;
@@ -125,7 +126,7 @@ const CSS_TEXT = `
   position: absolute;
   top: 0; left: 0; right: 0;
   height: 200px;
-  background: linear-gradient(to bottom, rgba(0,0,0,0.44) 0%, rgba(0,0,0,0.08) 65%, transparent 100%);
+  background: linear-gradient(to bottom, hsl(var(--media-bg) / 0.44) 0%, hsl(var(--media-bg) / 0.08) 65%, transparent 100%);
   pointer-events: none;
   z-index: 4;
 }
@@ -133,17 +134,20 @@ const CSS_TEXT = `
   position: absolute;
   bottom: 0; left: 0; right: 0;
   height: 380px;
-  background: linear-gradient(to top, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.7) 35%, transparent 100%);
+  background: linear-gradient(to top, hsl(var(--media-bg) / 0.96) 0%, hsl(var(--media-bg) / 0.7) 35%, transparent 100%);
   pointer-events: none;
   z-index: 4;
 }
 `;
 
-if (typeof document !== "undefined" && !document.getElementById(STYLE_ID)) {
-  const s = document.createElement("style");
-  s.id = STYLE_ID;
+if (typeof document !== "undefined") {
+  let s = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
+  if (!s) {
+    s = document.createElement("style");
+    s.id = STYLE_ID;
+    document.head.appendChild(s);
+  }
   s.textContent = CSS_TEXT;
-  document.head.appendChild(s);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -319,7 +323,7 @@ export const VideoMoodEngine = memo(
     src,
     isPlaying,
     preload = "auto",
-    accentColor = "primary",
+    accentColor = "hsl(var(--primary))",
     blur = 0,
     onSwitchChange,
   }: VideoMoodEngineProps) => {
@@ -375,12 +379,17 @@ export const VideoMoodEngine = memo(
       return p.join(" ");
     }, [blur]);
 
+    const resolvedAccent = useMemo(
+      () => calibrateAccentForSurface(accentColor, "dark"),
+      [accentColor],
+    );
+
     const breathStyle = useMemo(
       () => ({
-        background: `radial-gradient(ellipse 65% 52% at 50% 65%, ${accentColor}2a, transparent 75%)`,
+        background: `radial-gradient(ellipse 65% 52% at 50% 65%, color-mix(in srgb, ${resolvedAccent} 24%, transparent), transparent 75%)`,
         filter: "blur(24px)",
       }),
-      [accentColor],
+      [resolvedAccent],
     );
 
     return (

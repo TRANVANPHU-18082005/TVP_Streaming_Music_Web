@@ -20,11 +20,10 @@ export const profileSchema = z.object({
   bio: z
     .string()
     .trim()
-    .max(200, "Tiểu sử không được vượt quá 200 ký tự")
+    .max(500, "Tiểu sử không được vượt quá 500 ký tự")
     .optional()
     .nullable()
-    // Tự động chuyển chuỗi rỗng thành undefined để hợp lệ với DB
-    .transform((val) => (val === "" ? undefined : val)),
+    .transform((val) => val ?? ""),
 
   // 2. AVATAR (Hỗ trợ cả File upload và URL string khi hiển thị/edit)
   avatar: z

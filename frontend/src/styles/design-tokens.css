@@ -59,10 +59,23 @@
   --color-brand-halo: hsl(var(--brand-halo));
 
   /* Chromatic Spectrum */
-  --color-wave-1: hsl(var(--wave-1));
-  --color-wave-2: hsl(var(--wave-2));
-  --color-wave-3: hsl(var(--wave-3));
-  --color-wave-4: hsl(var(--wave-4));
+  --color-wave-1:  hsl(var(--wave-1));
+  --color-wave-2:  hsl(var(--wave-2));
+  --color-wave-3:  hsl(var(--wave-3));
+  --color-wave-4:  hsl(var(--wave-4));
+  --color-wave-5:  hsl(var(--wave-5));
+  --color-wave-6:  hsl(var(--wave-6));
+  --color-wave-7:  hsl(var(--wave-7));
+  --color-wave-8:  hsl(var(--wave-8));
+  --color-wave-9:  hsl(var(--wave-9));
+  --color-wave-10: hsl(var(--wave-10));
+
+  /* Media Stage (immersive video/cover canvases) */
+  --color-media-bg:       hsl(var(--media-bg));
+  --color-media-surface:  hsl(var(--media-surface));
+  --color-media-fg:       hsl(var(--media-fg));
+  --color-media-fg-muted: hsl(var(--media-fg-muted));
+  --color-media-border:   hsl(var(--media-border));
 
   /* Functional */
   --color-success: hsl(var(--success));
@@ -176,7 +189,8 @@
   /* Glow */
   --animate-glow-pulse:   glow-pulse   3.2s ease-in-out infinite;
   --animate-glow-ring:    glow-ring    2.0s ease-in-out infinite;
-  --animate-glow-breathe: glow-breathe 4.0s ease-in-out infinite;
+  --animate-glow-breathe:    glow-breathe    4.0s ease-in-out infinite;
+  --animate-opacity-breathe: opacity-breathe 4.0s ease-in-out infinite;
   --animate-halo:         halo-pulse   3.5s ease-in-out infinite;
 
   /* Vinyl */
@@ -201,7 +215,7 @@
     from { height: 0; opacity: 0; }
     to   { height: var(--radix-accordion-content-height); opacity: 1; }
   }
-  @keyframes glow-breathe {
+  @keyframes opacity-breathe {
     0%, 100% { opacity: 0.2; }
     50%       { opacity: 0.55; }
   }

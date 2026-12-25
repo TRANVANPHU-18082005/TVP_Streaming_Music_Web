@@ -16,17 +16,17 @@ export function ForMeEndShelf() {
   const isError = albumsQuery.isError && playlistsQuery.isError;
 
   return (
-    <section className="border-t border-white/10 px-3 py-3" aria-label="Nghe tiếp">
-      <p className="px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-white/60">
+    <section className="border-t border-media-border/12 px-3 py-3" aria-label="Nghe tiếp">
+      <p className="px-1 pb-2.5 font-display text-xs font-bold uppercase tracking-widest text-media-fg-muted">
         Nghe tiếp
       </p>
       {isLoading ? (
-        <p className="px-1 text-sm text-white/50">Đang tìm album và playlist...</p>
+        <p className="px-1 text-sm text-media-fg-muted">Đang tìm album và playlist...</p>
       ) : null}
       {isError ? (
         <button
           type="button"
-          className="px-1 text-sm text-white underline"
+          className="px-1 text-sm font-semibold text-primary hover:underline"
           onClick={() => {
             void albumsQuery.refetch();
             void playlistsQuery.refetch();
@@ -36,7 +36,7 @@ export function ForMeEndShelf() {
         </button>
       ) : null}
       {!isLoading && !isError && albums.length === 0 && playlists.length === 0 ? (
-        <p className="px-1 text-sm text-white/50">Chưa có album hay playlist để nghe tiếp.</p>
+        <p className="px-1 text-sm text-media-fg-muted">Chưa có album hay playlist để nghe tiếp.</p>
       ) : null}
       <div className="flex gap-3 overflow-x-auto pb-1">
         {albums.map((album) => (

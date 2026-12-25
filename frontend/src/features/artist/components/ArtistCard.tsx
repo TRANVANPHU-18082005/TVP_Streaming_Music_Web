@@ -24,12 +24,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { getInitialsTextAvartar } from "@/utils/genTextAvartar";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { useNavigate } from "react-router-dom";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import { IArtist } from "../types";
 
-// Helper lấy cờ
 const getFlagEmoji = (countryCode: string) => {
   if (!countryCode) return "";
   const codePoints = countryCode
@@ -55,44 +53,52 @@ const ArtistCard: React.FC<ArtistCardProps> = ({
   onRestore,
 }) => {
   const navigate = useNavigate();
+  const handleView = () => navigate(`/artists/${artist.slug}`);
+
   return (
-    <TooltipProvider>
-      <div
-        className={cn(
-          // Mobile: Viền đậm hơn (border-input) để tách nền rõ ràng
-          "group relative flex flex-col bg-card border border-input rounded-2xl sm:rounded-3xl overflow-hidden transition-all duration-300",
-          "hover:shadow-xl hover:border-primary/50 hover:-translate-y-1",
-          !artist.isActive && "opacity-70 grayscale-[0.8]",
+    <div
+      className={cn(
+        "group relative flex flex-col bg-card border border-border/60 rounded-2xl overflow-hidden transition-all duration-300 shadow-raised",
+        "hover:shadow-floating hover:border-primary/40 hover:-translate-y-0.5",
+        (!artist.isActive || artist.isDeleted) && "opacity-75",
+      )}
+    >
+      {/* Cover Image */}
+      <div className="relative h-24 sm:h-28 w-full overflow-hidden bg-surface-2">
+        {artist.coverImage ? (
+          <ImageWithFallback
+            src={artist.coverImage}
+            alt={artist.name}
+            className={cn(
+              "w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105",
+              (!artist.isActive || artist.isDeleted) && "grayscale",
+            )}
+            loading="lazy"
+          />
+        ) : (
+          <div className="w-full h-full bg-surface-2 flex items-center justify-center">
+            <Music className="size-7 text-muted-foreground/35" aria-hidden="true" />
+          </div>
         )}
-      >
-        {/* --- 1. COVER IMAGE AREA --- */}
-        {/* Mobile: Giảm chiều cao ảnh cover xuống h-24 */}
-        <div className="relative h-24 sm:h-32 w-full overflow-hidden bg-muted/20">
-          {artist.coverImage ? (
-            <ImageWithFallback
-              src={artist.coverImage}
-              alt={artist.name}
-              className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-              loading="lazy"
-            />
-          ) : (
-            <div className="w-full h-full bg-secondary/20 flex items-center justify-center">
-              <Music className="size-8 text-muted-foreground/30" />
-            </div>
-          )}
 
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-60" />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-media-bg/70 via-transparent to-transparent opacity-65"
+        />
 
-          {/* Top Actions: Giữ nguyên nhưng chỉnh size nhỏ hơn chút */}
-          <div className="absolute top-2 left-2 right-2 sm:top-3 sm:left-3 sm:right-3 flex justify-between items-center z-20">
+        {/* Top controls */}
+        <div className="absolute top-2 left-2 right-2 flex justify-between items-center z-20 gap-2">
+          <div className="flex items-center gap-1.5">
             <Button
+              type="button"
               variant="ghost"
               size="icon"
+              aria-label={artist.isActive ? "Ẩn nghệ sĩ" : "Hiện nghệ sĩ"}
               className={cn(
-                "h-7 w-7 sm:h-8 sm:w-8 rounded-full backdrop-blur-md border border-white/20 shadow-sm",
+                "size-7 sm:size-8 rounded-full backdrop-blur-md border border-media-border/25 shadow-raised",
                 artist.isActive
-                  ? "bg-emerald-500/20 text-emerald-300"
-                  : "bg-black/40 text-white/70",
+                  ? "bg-success/25 text-success hover:bg-success/35"
+                  : "bg-media-bg/60 text-media-fg/80 hover:bg-media-bg/80",
               )}
               onClick={(e) => {
                 e.stopPropagation();
@@ -100,151 +106,221 @@ const ArtistCard: React.FC<ArtistCardProps> = ({
               }}
             >
               {artist.isActive ? (
-                <Eye className="size-3.5 sm:size-4" />
+                <Eye className="size-3.5" aria-hidden="true" />
               ) : (
-                <EyeOff className="size-3.5 sm:size-4" />
+                <EyeOff className="size-3.5" aria-hidden="true" />
               )}
             </Button>
 
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 sm:h-8 sm:w-8 bg-black/30 backdrop-blur-md border border-white/20 text-white rounded-full shadow-sm"
-                >
-                  <MoreHorizontal className="size-3.5 sm:size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48 rounded-xl p-1">
-                <DropdownMenuItem
-                  onClick={onEdit}
-                  className="py-2 px-3 font-medium"
-                >
-                  <Edit className="w-4 h-4 mr-2 text-primary" /> Edit
-                </DropdownMenuItem>
-                <DropdownMenuItem className="py-2 px-3 font-medium">
-                  <ExternalLink className="w-4 h-4 mr-2 text-muted-foreground" />{" "}
-                  View
-                </DropdownMenuItem>
-                <DropdownMenuSeparator className="my-1" />
-                {artist.isDeleted ? (
-                  <DropdownMenuItem
-                    onClick={() => onRestore && onRestore()}
-                    className="text-success font-bold py-2 px-3 focus:bg-success/10"
-                  >
-                    <RotateCcw className="w-4 h-4 mr-2" /> Restore
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem
-                    onClick={onDelete}
-                    className="text-destructive font-bold py-2 px-3 focus:bg-destructive/10"
-                  >
-                    <Trash2 className="w-4 h-4 mr-2" /> Delete
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-
-        {/* --- 2. INFORMATION AREA --- */}
-        {/* Mobile: Giảm padding bottom (pb-3) */}
-        <div className="flex flex-col items-center px-2 sm:px-4 pb-3 sm:pb-5 -mt-8 sm:-mt-10 relative z-10 flex-1 bg-card rounded-t-[1.5rem] sm:rounded-t-[2rem] border-t border-white/10 shadow-[0_-5px_20px_-10px_rgba(0,0,0,0.1)]">
-          {/* Avatar: Mobile size-16, Desktop size-20 */}
-          <div className="relative mb-2 sm:mb-3">
-            <div
-              className="rounded-full p-1 bg-card shadow-md border border-border/40 cursor-pointer active:scale-95 transition-transform"
-              onClick={() => navigate(`/artists/${artist.slug}`)}
-            >
-              <Avatar className="size-16 sm:size-20 ring-4 ring-background shadow-inner">
-                <AvatarImage src={artist.avatar} className="object-cover" />
-                <AvatarFallback className="bg-primary/10 text-primary font-black text-lg sm:text-xl tracking-tighter">
-                  {getInitialsTextAvartar(artist.name)}
-                </AvatarFallback>
-              </Avatar>
-            </div>
-
-            {/* Verified Icon: Luôn hiện */}
-            {artist.isVerified && (
-              <div className="absolute bottom-0 right-0 bg-blue-500 p-1 rounded-full border-[3px] border-card shadow-sm z-20">
-                <ShieldCheck className="size-2.5 sm:size-3 text-white fill-current" />
-              </div>
+            {artist.themeColor && (
+              <span
+                title={`Màu chủ đề: ${artist.themeColor}`}
+                aria-label={`Màu chủ đề ${artist.themeColor}`}
+                className="size-4 rounded-full border border-media-border/40 shadow-raised shrink-0"
+                style={{ backgroundColor: artist.themeColor }}
+              />
             )}
           </div>
 
-          {/* Name & Info */}
-          <div className="text-center w-full space-y-1 sm:space-y-1 mb-1 sm:mb-4">
-            {/* Tên: Mobile text-sm font-black, Desktop text-lg */}
-            <h3 className="font-black text-sm sm:text-lg text-foreground tracking-tight line-clamp-1 flex items-center justify-center gap-1.5 px-1">
-              {artist.name}
-              {artist.nationality && (
-                <span
-                  className="text-sm sm:text-lg select-none grayscale-[0.2]"
-                  title={artist.nationality}
-                >
-                  {getFlagEmoji(artist.nationality)}
-                </span>
-              )}
-            </h3>
-
-            {/* Badge Account: ẨN TRÊN MOBILE để đỡ rối, chỉ hiện Desktop */}
-            <div className="hidden sm:flex items-center justify-center">
-              <Badge
-                variant="secondary"
-                className={cn(
-                  "h-5 text-[10px] px-2 font-bold uppercase tracking-wider border",
-                  artist.user
-                    ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/10 dark:text-blue-400"
-                    : "bg-muted text-muted-foreground border-border",
-                )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Thao tác khác"
+                className="size-7 sm:size-8 bg-media-bg/55 hover:bg-media-bg/80 backdrop-blur-md border border-media-border/25 text-media-fg rounded-full shadow-raised"
               >
-                {artist.user ? "Verified Account" : "Internal Profile"}
-              </Badge>
-            </div>
-          </div>
+                <MoreHorizontal className="size-3.5" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48 rounded-xl p-1">
+              <DropdownMenuItem
+                onClick={onEdit}
+                className="py-2 px-3 font-medium cursor-pointer"
+              >
+                <Edit className="size-4 mr-2 text-primary" aria-hidden="true" />
+                Chỉnh sửa
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={handleView}
+                className="py-2 px-3 font-medium cursor-pointer"
+              >
+                <ExternalLink
+                  className="size-4 mr-2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                Xem trang công khai
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={onToggle}
+                className="py-2 px-3 font-medium cursor-pointer"
+              >
+                {artist.isActive ? (
+                  <>
+                    <EyeOff className="size-4 mr-2 text-warning" aria-hidden="true" />
+                    Ẩn nghệ sĩ
+                  </>
+                ) : (
+                  <>
+                    <Eye className="size-4 mr-2 text-success" aria-hidden="true" />
+                    Hiển thị nghệ sĩ
+                  </>
+                )}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator className="my-1" />
+              {artist.isDeleted ? (
+                <DropdownMenuItem
+                  onClick={() => onRestore?.()}
+                  className="text-success font-bold py-2 px-3 focus:bg-success/10 cursor-pointer"
+                >
+                  <RotateCcw className="size-4 mr-2" aria-hidden="true" />
+                  Khôi phục
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem
+                  onClick={onDelete}
+                  className="text-destructive font-bold py-2 px-3 focus:bg-destructive/10 cursor-pointer"
+                >
+                  <Trash2 className="size-4 mr-2" aria-hidden="true" />
+                  Xóa nghệ sĩ
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
 
-          {/* --- 3. STATS FOOTER --- */}
-          {/* ẨN TRÊN MOBILE (hidden), Hiện trên Desktop (sm:grid) */}
-          <div className="hidden sm:grid grid-cols-2 w-full mt-5 pt-4 border-t border-dashed border-border/60">
-            <div className="flex flex-col items-center border-r border-dashed border-border/60">
-              <div className="flex items-center gap-1.5 text-foreground/90">
-                <Users className="size-3.5 text-primary" />
-                <span className="text-sm font-bold tabular-nums">
-                  {artist.totalFollowers?.toLocaleString() || 0}
-                </span>
-              </div>
-              <span className="text-[9px] text-muted-foreground/80 font-bold uppercase tracking-widest mt-0.5">
-                Followers
+        {/* Status ribbon */}
+        {(artist.isDeleted || !artist.isActive) && (
+          <span
+            className={cn(
+              "absolute bottom-2 right-2 z-20 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider border backdrop-blur-sm",
+              artist.isDeleted
+                ? "bg-destructive/20 text-destructive border-destructive/40"
+                : "bg-warning/20 text-warning border-warning/40",
+            )}
+          >
+            {artist.isDeleted ? "Đã xóa" : "Đang ẩn"}
+          </span>
+        )}
+      </div>
+
+      {/* Body */}
+      <div className="flex flex-col items-center px-3 sm:px-4 pb-3.5 sm:pb-4 -mt-8 sm:-mt-9 relative z-10 flex-1 bg-card rounded-t-2xl border-t border-border/40">
+        {/* Avatar */}
+        <div className="relative mb-2">
+          <button
+            type="button"
+            onClick={handleView}
+            aria-label={`Mở trang nghệ sĩ ${artist.name}`}
+            className="rounded-full p-0.5 bg-card shadow-raised border border-border/60 active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Avatar className="size-15 sm:size-18 ring-2 ring-background">
+              <AvatarImage
+                src={artist.avatar}
+                alt={artist.name}
+                className="object-cover"
+              />
+              <AvatarFallback className="bg-primary/15 text-primary font-display font-black text-lg">
+                {getInitialsTextAvartar(artist.name)}
+              </AvatarFallback>
+            </Avatar>
+          </button>
+
+          {artist.isVerified && (
+            <div
+              title="Nghệ sĩ đã xác minh"
+              className="absolute bottom-0 right-0 bg-info p-1 rounded-full border-2 border-card shadow-raised z-20"
+            >
+              <ShieldCheck
+                className="size-3 text-primary-foreground"
+                aria-hidden="true"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Name & Badge */}
+        <div className="text-center w-full space-y-1.5">
+          <h3 className="font-display font-bold text-sm sm:text-base text-foreground tracking-tight line-clamp-1 flex items-center justify-center gap-1.5 px-1">
+            <span className="truncate">{artist.name}</span>
+            {artist.nationality && (
+              <span
+                className="text-sm select-none shrink-0"
+                title={artist.nationality}
+              >
+                {getFlagEmoji(artist.nationality)}
+              </span>
+            )}
+          </h3>
+
+          <div className="hidden sm:flex items-center justify-center">
+            <Badge
+              variant="secondary"
+              className={cn(
+                "h-5 text-[10px] px-2 font-bold uppercase tracking-wider border",
+                artist.user
+                  ? "bg-info/10 text-info border-info/25"
+                  : "bg-surface-2 text-muted-foreground border-border/60",
+              )}
+            >
+              {artist.user ? "Tài khoản liên kết" : "Hồ sơ nội bộ"}
+            </Badge>
+          </div>
+        </div>
+
+        {/* Stats */}
+        <div className="grid grid-cols-2 w-full mt-3 pt-3 border-t border-dashed border-border/60">
+          <div className="flex flex-col items-center border-r border-dashed border-border/60">
+            <div className="flex items-center gap-1 text-foreground">
+              <Users className="size-3 text-primary" aria-hidden="true" />
+              <span className="text-xs sm:text-sm font-mono tabular-nums font-bold">
+                {(artist.totalFollowers || 0).toLocaleString()}
               </span>
             </div>
-
-            <div className="flex flex-col items-center">
-              <div className="flex items-center gap-1.5 text-foreground/90">
-                <Mic2 className="size-3.5 text-primary" />
-                <span className="text-sm font-bold tabular-nums">
-                  {artist.totalTracks || 0}
-                </span>
-              </div>
-              <span className="text-[9px] text-muted-foreground/80 font-bold uppercase tracking-widest mt-0.5">
-                Tracks
-              </span>
-            </div>
-          </div>
-
-          {/* Mobile Only: Simple Stats (Nếu muốn hiện số liệu gọn) */}
-          <div className="flex sm:hidden items-center gap-3 text-[10px] font-bold text-muted-foreground mt-1">
-            <span className="flex items-center gap-1">
-              <Users className="size-3" /> {artist.totalFollowers || 0}
+            <span className="text-[9px] text-muted-foreground font-semibold uppercase tracking-wider mt-0.5">
+              Theo dõi
             </span>
-            <span className="w-px h-3 bg-border"></span>
-            <span className="flex items-center gap-1">
-              <Mic2 className="size-3" /> {artist.totalTracks || 0}
+          </div>
+
+          <div className="flex flex-col items-center">
+            <div className="flex items-center gap-1 text-foreground">
+              <Mic2 className="size-3 text-primary" aria-hidden="true" />
+              <span className="text-xs sm:text-sm font-mono tabular-nums font-bold">
+                {artist.totalTracks || 0}
+              </span>
+            </div>
+            <span className="text-[9px] text-muted-foreground font-semibold uppercase tracking-wider mt-0.5">
+              Bài hát
             </span>
           </div>
         </div>
+
+        {/* 1-click Quick Actions */}
+        <div className="grid grid-cols-2 gap-1.5 w-full mt-3 pt-3 border-t border-border/50">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onEdit}
+            className="h-8 text-xs font-semibold rounded-lg border-border/60 hover:bg-primary/10 hover:text-primary hover:border-primary/35"
+          >
+            <Edit className="size-3.5 mr-1.5" aria-hidden="true" />
+            Sửa
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={handleView}
+            className="h-8 text-xs font-semibold rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-2"
+          >
+            <ExternalLink className="size-3.5 mr-1.5" aria-hidden="true" />
+            Xem
+          </Button>
+        </div>
       </div>
-    </TooltipProvider>
+    </div>
   );
 };
 

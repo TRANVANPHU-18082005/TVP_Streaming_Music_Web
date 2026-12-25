@@ -11,6 +11,7 @@ import {
   calculatePercent,
 } from "../utils/helper";
 import { audioQueue } from "../queue/processTrack.queue";
+import recommendationService from "./recommendation.service";
 
 export const DASHBOARD_CHART_TIMEZONE = "+07:00";
 
@@ -311,6 +312,7 @@ export async function buildDashboardData(days: number): Promise<DashboardData> {
     queueStats,
     redisInfo,
     externalHealth, // Đọc từ cache, không gọi API trực tiếp (xem external.job.ts)
+    catalogHealth,
   ] = await Promise.all([
     // PATTERN 2: Dùng Counter thay vì COUNT (O(1) thay vì O(n))
     getCounters(),
@@ -420,6 +422,9 @@ export async function buildDashboardData(days: number): Promise<DashboardData> {
       .get("dashboard:system_health_external")
       .then((v) => (v ? JSON.parse(v) : null))
       .catch(() => null),
+
+    // Catalog health snapshot (safe when Mongo is disconnected in tests)
+    recommendationService.getCatalogHealthSnapshot(false).catch(() => null),
   ]);
 
   // ── Storage breakdown (audio vs image, dùng Counter từ Redis) ──
@@ -544,5 +549,6 @@ export async function buildDashboardData(days: number): Promise<DashboardData> {
       topTracks: topTracks as any,
       topArtists: topArtistsAgg,
     },
+    catalogHealth: catalogHealth ?? null,
   } as DashboardData;
 }

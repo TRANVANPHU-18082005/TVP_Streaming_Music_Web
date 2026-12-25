@@ -12,6 +12,132 @@ export { lifetimePlayCountProjection, lifetimePlayCountSort };
 const CACHE_KEY = "chart:live:top100";
 const CACHE_TTL = 30;
 
+export function buildChartTrackProject() {
+  return {
+    _id: "$track._id",
+    title: "$track.title",
+    slug: "$track.slug",
+    duration: "$track.duration",
+    coverImage: "$track.coverImage",
+    playCount: lifetimePlayCountProjection(),
+    score: "$score",
+    lyricUrl: "$track.lyricUrl",
+    hlsUrl: "$track.hlsUrl",
+    bitrate: "$track.bitrate",
+    lyricType: "$track.lyricType",
+    isExplicit: "$track.isExplicit",
+    releaseDate: "$track.releaseDate",
+    likeCount: "$track.likeCount",
+    // Map lại mảng feature để lấy đúng fields cần thiết
+    featuringArtists: {
+      $map: {
+        input: "$featuringDetails",
+        as: "feat",
+        in: {
+          _id: "$$feat._id",
+          name: "$$feat.name",
+          slug: "$$feat.slug",
+          avatar: "$$feat.avatar",
+        },
+      },
+    },
+    genres: {
+      name: "$genreDetails.name",
+      slug: "$genreDetails.slug",
+    },
+    album: {
+      _id: "$albumDetails._id",
+      title: "$albumDetails.title",
+      slug: "$albumDetails.slug",
+    },
+    moodVideo: {
+      videoUrl: "$moodVideoDetails.videoUrl",
+      loop: "$moodVideoDetails.loop",
+      thumbnailUrl: "$moodVideoDetails.thumbnailUrl",
+    },
+    artist: {
+      _id: "$artistDetails._id",
+      name: "$artistDetails.name",
+      avatar: "$artistDetails.avatar",
+      slug: "$artistDetails.slug",
+    },
+  };
+}
+
+export function buildChartLookupAndProjectStages() {
+  return [
+    // Lookup Album
+    {
+      $lookup: {
+        from: "albums",
+        localField: "track.album",
+        foreignField: "_id",
+        as: "albumDetails",
+      },
+    },
+    { $unwind: { path: "$albumDetails", preserveNullAndEmptyArrays: true } },
+    // Lookup Genre
+    {
+      $lookup: {
+        from: "genres",
+        localField: "track.genres",
+        foreignField: "_id",
+        as: "genreDetails",
+      },
+    },
+    { $unwind: { path: "$genreDetails", preserveNullAndEmptyArrays: true } },
+    // Lookup MoodVideo
+    {
+      $lookup: {
+        from: "moodVideo",
+        localField: "track.moodVideo",
+        foreignField: "_id",
+        as: "moodVideoDetails",
+      },
+    },
+    {
+      $unwind: { path: "$moodVideoDetails", preserveNullAndEmptyArrays: true },
+    },
+    // Deduplicate documents that may have been multiplied by $unwind on array lookups
+    // (e.g. multiple genres). Keep the first appearance per track._id.
+    {
+      $group: {
+        _id: "$track._id",
+        score: { $first: "$score" },
+        track: { $first: "$track" },
+        albumDetails: { $first: "$albumDetails" },
+        genreDetails: { $first: "$genreDetails" },
+        moodVideoDetails: { $first: "$moodVideoDetails" },
+      },
+    },
+    // Restore ranking order because $group does not preserve input sort order.
+    { $sort: { score: -1, "track.playCount": -1, _id: 1 } },
+    // Lookup Artist
+    {
+      $lookup: {
+        from: "artists",
+        localField: "track.artist",
+        foreignField: "_id",
+        as: "artistDetails",
+      },
+    },
+    { $unwind: { path: "$artistDetails", preserveNullAndEmptyArrays: true } },
+    // Lookup Featuring Artists (Giữ nguyên mảng để $map)
+    {
+      $lookup: {
+        from: "artists",
+        localField: "track.featuringArtists",
+        foreignField: "_id",
+        as: "featuringDetails",
+      },
+    },
+    // Chỉ project đúng fields cần cho Chart, loại bỏ plainLyrics / lyricPreview / description
+    {
+      $project: buildChartTrackProject(),
+    },
+  ];
+}
+
 export const getRealtimeChart = async () => {
   // 1. Fast Path: Redis cache
   try {
@@ -50,7 +176,7 @@ export const getRealtimeChart = async () => {
     },
 
     // Sửa lại trong pipeline Aggregation
-    { $sort: { score: -1, "track.playCount": -1, _id: 1 } },
+    { $sort: { score: -1, _id: 1 } },
 
     // FIX #1 — Lấy buffer 150 để sau khi lọc bài rác vẫn đủ 100 bài
     { $limit: 150 },
@@ -78,141 +204,7 @@ export const getRealtimeChart = async () => {
     // Cắt đúng 100 bài sau khi đã lọc sạch bài rác
     { $limit: 100 },
 
-    // Lookup Album
-    {
-      $lookup: {
-        from: "albums",
-        localField: "track.album",
-        foreignField: "_id",
-        as: "albumDetails",
-      },
-    },
-    // Lookup Genre
-    { $unwind: { path: "$albumDetails", preserveNullAndEmptyArrays: true } },
-    {
-      $lookup: {
-        from: "genres",
-        localField: "track.genres",
-        foreignField: "_id",
-        as: "genreDetails",
-      },
-    },
-    { $unwind: { path: "$genreDetails", preserveNullAndEmptyArrays: true } },
-    // Lookup MoodVideo
-    {
-      $lookup: {
-        from: "moodVideo",
-        localField: "track.moodVideo",
-        foreignField: "_id",
-        as: "moodVideoDetails",
-      },
-    },
-    {
-      $unwind: { path: "$moodVideoDetails", preserveNullAndEmptyArrays: true },
-    },
-    // Deduplicate documents that may have been multiplied by $unwind on array lookups
-    // (e.g. multiple genres / featuring artists). We keep the first appearance per track._id
-    {
-      $group: {
-        _id: "$track._id",
-        score: { $first: "$score" },
-        track: { $first: "$track" },
-        albumDetails: { $first: "$albumDetails" },
-        genreDetails: { $first: "$genreDetails" },
-        moodVideoDetails: { $first: "$moodVideoDetails" },
-        artistDetails: { $first: "$artistDetails" },
-        featuringDetails: { $first: "$featuringDetails" },
-      },
-    },
-    // Restore shape expected by subsequent stages (project uses fields under track/artistDetails/...)
-    {
-      $addFields: {
-        track: "$track",
-        albumDetails: "$albumDetails",
-        genreDetails: "$genreDetails",
-        moodVideoDetails: "$moodVideoDetails",
-        artistDetails: "$artistDetails",
-        featuringDetails: "$featuringDetails",
-        score: "$score",
-      },
-    },
-    // Lookup Artist
-    {
-      $lookup: {
-        from: "artists",
-        localField: "track.artist",
-        foreignField: "_id",
-        as: "artistDetails",
-      },
-    },
-    { $unwind: { path: "$artistDetails", preserveNullAndEmptyArrays: true } },
-
-    // Lookup Featuring Artists (Giữ nguyên mảng để $map)
-    {
-      $lookup: {
-        from: "artists",
-        localField: "track.featuringArtists",
-        foreignField: "_id",
-        as: "featuringDetails",
-      },
-    },
-
-    // FIX #4 — Chỉ project đúng fields cần cho Chart, loại bỏ plainLyrics / lyricPreview / description
-    // ── Project Final ──────────────────────────────────
-    {
-      $project: {
-        _id: "$track._id",
-        title: "$track.title",
-        slug: "$track.slug",
-        duration: "$track.duration",
-        coverImage: "$track.coverImage",
-        playCount: lifetimePlayCountProjection(),
-        score: "$score",
-        lyricUrl: "$track.lyricUrl",
-        hlsUrl: "$track.hlsUrl",
-        bitrate: "$track.bitrate",
-        description: "$track.description",
-        lyricType: "$track.lyricType",
-        isExplicit: "$track.isExplicit",
-        releaseDate: "$track.releaseDate",
-        plainLyrics: "$track.plainLyrics",
-        lyricPreview: "$track.lyricPreview",
-        likeCount: "$track.likeCount",
-        // Map lại mảng feature để lấy đúng fields cần thiết
-        featuringArtists: {
-          $map: {
-            input: "$featuringDetails",
-            as: "feat",
-            in: {
-              _id: "$$feat._id",
-              name: "$$feat.name",
-              slug: "$$feat.slug",
-              avatar: "$$feat.avatar",
-            },
-          },
-        },
-        genres: {
-          name: "$genreDetails.name",
-          slug: "$genreDetails.slug",
-        },
-        album: {
-          _id: "$albumDetails._id",
-          title: "$albumDetails.title",
-          slug: "$albumDetails.slug",
-        },
-        moodVideo: {
-          videoUrl: "$moodVideoDetails.videoUrl",
-          loop: "$moodVideoDetails.loop",
-          thumbnailUrl: "$moodVideoDetails.thumbnailUrl",
-        },
-        artist: {
-          _id: "$artistDetails._id",
-          name: "$artistDetails.name",
-          avatar: "$artistDetails.avatar",
-          slug: "$artistDetails.slug",
-        },
-      },
-    },
+    ...(buildChartLookupAndProjectStages() as any[]),
   ]);
 
   // 3. Fallback: lấp đầy nếu Realtime chưa đủ 100
@@ -391,126 +383,7 @@ export const getTopSevenTracks = async (period: 'day' | 'week' | 'month' = 'day'
         },
       },
       { $limit: 7 },
-      {
-        $lookup: {
-          from: "albums",
-          localField: "track.album",
-          foreignField: "_id",
-          as: "albumDetails",
-        },
-      },
-      { $unwind: { path: "$albumDetails", preserveNullAndEmptyArrays: true } },
-      {
-        $lookup: {
-          from: "genres",
-          localField: "track.genres",
-          foreignField: "_id",
-          as: "genreDetails",
-        },
-      },
-      { $unwind: { path: "$genreDetails", preserveNullAndEmptyArrays: true } },
-      {
-        $lookup: {
-          from: "moodVideo",
-          localField: "track.moodVideo",
-          foreignField: "_id",
-          as: "moodVideoDetails",
-        },
-      },
-      { $unwind: { path: "$moodVideoDetails", preserveNullAndEmptyArrays: true } },
-      {
-        $group: {
-          _id: "$track._id",
-          score: { $first: "$score" },
-          track: { $first: "$track" },
-          albumDetails: { $first: "$albumDetails" },
-          genreDetails: { $first: "$genreDetails" },
-          moodVideoDetails: { $first: "$moodVideoDetails" },
-          artistDetails: { $first: "$artistDetails" },
-          featuringDetails: { $first: "$featuringDetails" },
-        },
-      },
-      {
-        $addFields: {
-          track: "$track",
-          albumDetails: "$albumDetails",
-          genreDetails: "$genreDetails",
-          moodVideoDetails: "$moodVideoDetails",
-          artistDetails: "$artistDetails",
-          featuringDetails: "$featuringDetails",
-          score: "$score",
-        },
-      },
-      {
-        $lookup: {
-          from: "artists",
-          localField: "track.artist",
-          foreignField: "_id",
-          as: "artistDetails",
-        },
-      },
-      { $unwind: { path: "$artistDetails", preserveNullAndEmptyArrays: true } },
-      {
-        $lookup: {
-          from: "artists",
-          localField: "track.featuringArtists",
-          foreignField: "_id",
-          as: "featuringDetails",
-        },
-      },
-      {
-        $project: {
-          _id: "$track._id",
-          title: "$track.title",
-          slug: "$track.slug",
-          duration: "$track.duration",
-          coverImage: "$track.coverImage",
-          playCount: lifetimePlayCountProjection(),
-          score: "$score",
-          lyricUrl: "$track.lyricUrl",
-          hlsUrl: "$track.hlsUrl",
-          bitrate: "$track.bitrate",
-          description: "$track.description",
-          lyricType: "$track.lyricType",
-          isExplicit: "$track.isExplicit",
-          releaseDate: "$track.releaseDate",
-          plainLyrics: "$track.plainLyrics",
-          lyricPreview: "$track.lyricPreview",
-          likeCount: "$track.likeCount",
-          featuringArtists: {
-            $map: {
-              input: "$featuringDetails",
-              as: "feat",
-              in: {
-                _id: "$$feat._id",
-                name: "$$feat.name",
-                slug: "$$feat.slug",
-                avatar: "$$feat.avatar",
-              },
-            },
-          },
-          genres: {
-            name: "$genreDetails.name",
-            slug: "$genreDetails.slug",
-          },
-          album: {
-            _id: "$albumDetails._id",
-            title: "$albumDetails.title",
-            slug: "$albumDetails.slug",
-          },
-          moodVideo: {
-            videoUrl: "$moodVideoDetails.videoUrl",
-            loop: "$moodVideoDetails.loop",
-            thumbnailUrl: "$moodVideoDetails.thumbnailUrl",
-          },
-          artist: {
-            _id: "$artistDetails._id",
-            name: "$artistDetails.name",
-            avatar: "$artistDetails.avatar",
-            slug: "$artistDetails.slug",
-          },
-        },
-      },
+      ...(buildChartLookupAndProjectStages() as any[]),
     ]);
 
     finalTracks = [...aggregatedTracks];

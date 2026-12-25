@@ -1,6 +1,5 @@
 /* --- 0. FONT IMPORTS --- */
-@import url("https://api.fontshare.com/v2/css?f[]=syne@400,500,600,700,800&f[]=cabinet-grotesk@300,400,500,600,700&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap");
 
 @import "tailwindcss";
 /* Quick wins (0–2 ngày): extract tokens, enable Tailwind purge, lazy-load heavy components, optimize images & fonts, run bundle analyzer.
@@ -74,7 +73,7 @@ Long (2–6 tuần): SSR/SSG cho pages quan trọng, PWA, deeper refactor render
     --secondary:            220 20% 94%;
     --secondary-foreground: 222 25% 20%;
     --muted:                220 20% 93%;
-    --muted-foreground:     220 14% 48%;  /* Rõ hơn một chút */
+    --muted-foreground:     220 16% 42%;  /* WCAG AA+ trên nền sáng */
     --accent:               220 18% 90%;
     --accent-foreground:    222 25% 14%;
 
@@ -88,6 +87,13 @@ Long (2–6 tuần): SSR/SSG cho pages quan trọng, PWA, deeper refactor render
     --input:         0 0% 100%;           /* Input = trắng trên nền off-white */
     --ring:          258 90% 56%;
     --overlay:       222 32% 8%;
+
+    /* Media Stage (shared dark canvas tokens for immersive video/cover UI) */
+    --media-bg:       228 36% 4%;
+    --media-surface:  228 30% 10%;
+    --media-fg:       0 0% 98%;
+    --media-fg-muted: 215 20% 72%;
+    --media-border:   0 0% 100%;
 
     /* Brand Spectrum — Light saturation boost */
     --brand-25:   258 85% 98%;
@@ -189,7 +195,7 @@ Long (2–6 tuần): SSR/SSG cho pages quan trọng, PWA, deeper refactor render
     --secondary:            228 22% 11%;
     --secondary-foreground: 215 22% 80%;
     --muted:                228 22% 9%;
-    --muted-foreground:     218 18% 48%;  /* Readable but subtle */
+    --muted-foreground:     215 20% 68%;  /* WCAG AA+ trên nền tối/tím đen/xám */
     --accent:               228 22% 13%;
     --accent-foreground:    215 24% 86%;
 
@@ -198,7 +204,7 @@ Long (2–6 tuần): SSR/SSG cho pages quan trọng, PWA, deeper refactor render
     --destructive-foreground: 215 28% 93%;
 
     /* Borders — mỏng như sợi chỉ, white-alpha only */
-    --border:        228 25% 11%;
+    --border:        228 22% 16%;
     --border-strong: 228 22% 18%;
     --input:         228 25% 10%;
     --ring:          258 72% 66%;
@@ -285,340 +291,482 @@ Long (2–6 tuần): SSR/SSG cho pages quan trọng, PWA, deeper refactor render
   /* ─── 1. TOKYO NIGHT — Neon Cyberpunk ─── */
   [data-theme='tokyo'] {
     --primary: 340 75% 55%;
+    --brand-400: 340 72% 60%;
+    --brand-500: 340 75% 55%;
     --brand-glow: 340 85% 65%;
     --wave-1: 340 72% 58%;
     --wave-2: 280 65% 58%;
     --wave-3: 195 85% 52%;
     --ring: 340 80% 65%;
+    --sidebar-primary: 340 75% 55%;
+    --sidebar-ring: 340 80% 65%;
     --background: 340 18% 98.5%;
   }
   .dark [data-theme='tokyo'],
   [data-theme='tokyo'].dark {
     --primary: 340 92% 70%;
+    --brand-400: 340 88% 65%;
+    --brand-500: 340 92% 70%;
     --brand-glow: 340 100% 78%;
     --wave-1: 340 88% 65%;
     --wave-2: 280 72% 62%;
     --wave-3: 195 90% 58%;
+    --sidebar-primary: 340 92% 70%;
+    --sidebar-ring: 340 80% 65%;
     --background: 250 30% 4%;
   }
 
   /* ─── 2. SAHARA GOLD — Luxury Amber ─── */
   [data-theme='sahara'] {
     --primary: 38 88% 44%;
+    --brand-400: 38 82% 50%;
+    --brand-500: 38 88% 44%;
     --brand-glow: 38 92% 54%;
     --wave-1: 38 82% 50%;
     --wave-2: 24 78% 46%;
     --wave-3: 50 88% 57%;
     --ring: 38 85% 52%;
+    --sidebar-primary: 38 88% 44%;
+    --sidebar-ring: 38 85% 52%;
     --background: 38 18% 98%;
   }
   .dark [data-theme='sahara'],
   [data-theme='sahara'].dark {
     --primary: 38 96% 58%;
+    --primary-foreground: 22 35% 6%;
+    --brand-400: 38 92% 54%;
+    --brand-500: 38 96% 58%;
     --brand-glow: 38 100% 68%;
     --wave-1: 38 92% 54%;
     --wave-2: 24 82% 50%;
     --wave-3: 50 92% 62%;
+    --sidebar-primary: 38 96% 58%;
+    --sidebar-ring: 38 85% 52%;
     --background: 22 24% 4%;
   }
 
   /* ─── 3. NORDIC ICE — Arctic Minimalist ─── */
   [data-theme='nordic'] {
     --primary: 199 88% 48%;
+    --brand-400: 199 82% 55%;
+    --brand-500: 199 88% 48%;
     --brand-glow: 199 92% 58%;
     --wave-1: 199 82% 55%;
     --wave-2: 226 68% 52%;
     --wave-3: 186 78% 56%;
     --ring: 199 88% 60%;
+    --sidebar-primary: 199 88% 48%;
+    --sidebar-ring: 199 88% 60%;
     --background: 210 18% 98%;
   }
   .dark [data-theme='nordic'],
   [data-theme='nordic'].dark {
     --primary: 199 95% 68%;
+    --brand-400: 199 90% 65%;
+    --brand-500: 199 95% 68%;
     --brand-glow: 199 100% 78%;
     --wave-1: 199 90% 65%;
     --wave-2: 226 75% 62%;
     --wave-3: 186 85% 65%;
+    --sidebar-primary: 199 95% 68%;
+    --sidebar-ring: 199 88% 60%;
     --background: 220 30% 5%;
   }
 
   /* ─── 4. FOREST ZEN — Deep Organic ─── */
   [data-theme='amazon'] {
     --primary: 160 72% 34%;
+    --brand-400: 160 65% 40%;
+    --brand-500: 160 72% 34%;
     --brand-glow: 160 68% 44%;
     --wave-1: 160 65% 40%;
     --wave-2: 142 62% 36%;
     --wave-3: 180 68% 48%;
     --ring: 160 68% 46%;
+    --sidebar-primary: 160 72% 34%;
+    --sidebar-ring: 160 68% 46%;
     --background: 162 14% 98%;
   }
   .dark [data-theme='amazon'],
   [data-theme='amazon'].dark {
     --primary: 152 70% 58%;
+    --brand-400: 152 68% 54%;
+    --brand-500: 152 70% 58%;
     --brand-glow: 152 84% 66%;
     --wave-1: 152 68% 54%;
     --wave-2: 142 64% 48%;
     --wave-3: 180 72% 58%;
+    --sidebar-primary: 152 70% 58%;
+    --sidebar-ring: 160 68% 46%;
     --background: 160 24% 4%;
   }
 
   /* ─── 5. CRIMSON ABYSS — Passion Ruby ─── */
   [data-theme='crimson'] {
     --primary: 351 82% 50%;
+    --brand-400: 351 78% 52%;
+    --brand-500: 351 82% 50%;
     --brand-glow: 351 88% 60%;
     --wave-1: 351 78% 52%;
     --wave-2: 338 72% 46%;
     --wave-3: 20 88% 58%;
     --ring: 351 85% 62%;
+    --sidebar-primary: 351 82% 50%;
+    --sidebar-ring: 351 85% 62%;
     --background: 351 12% 98.5%;
   }
   .dark [data-theme='crimson'],
   [data-theme='crimson'].dark {
     --primary: 351 90% 62%;
+    --brand-400: 351 88% 60%;
+    --brand-500: 351 90% 62%;
     --brand-glow: 351 100% 72%;
     --wave-1: 351 88% 60%;
     --wave-2: 338 80% 54%;
     --wave-3: 20 92% 65%;
+    --sidebar-primary: 351 90% 62%;
+    --sidebar-ring: 351 85% 62%;
     --background: 0 20% 4%;
   }
 
   /* ─── 6. VAPORWAVE — 80s Dream ─── */
   [data-theme='vapor'] {
     --primary: 272 68% 58%;
+    --brand-400: 272 64% 62%;
+    --brand-500: 272 68% 58%;
     --brand-glow: 272 74% 68%;
     --wave-1: 272 64% 62%;
     --wave-2: 196 78% 58%;
     --wave-3: 322 72% 65%;
     --ring: 272 72% 70%;
+    --sidebar-primary: 272 68% 58%;
+    --sidebar-ring: 272 72% 70%;
     --background: 275 14% 98.5%;
   }
   .dark [data-theme='vapor'],
   [data-theme='vapor'].dark {
     --primary: 286 94% 74%;
+    --brand-400: 286 90% 72%;
+    --brand-500: 286 94% 74%;
     --brand-glow: 286 100% 82%;
     --wave-1: 286 90% 72%;
     --wave-2: 196 88% 65%;
     --wave-3: 322 82% 72%;
+    --sidebar-primary: 286 94% 74%;
+    --sidebar-ring: 272 72% 70%;
     --background: 276 34% 5%;
   }
 
   /* ─── 7. MIDNIGHT SLATE — Steel Professional ─── */
   [data-theme='slate'] {
     --primary: 215 28% 48%;
+    --brand-400: 215 24% 52%;
+    --brand-500: 215 28% 48%;
     --brand-glow: 215 34% 58%;
     --wave-1: 215 24% 52%;
     --wave-2: 222 18% 42%;
     --wave-3: 200 28% 58%;
     --ring: 215 30% 60%;
+    --sidebar-primary: 215 28% 48%;
+    --sidebar-ring: 215 30% 60%;
     --background: 215 12% 98.5%;
   }
   .dark [data-theme='slate'],
   [data-theme='slate'].dark {
     --primary: 215 30% 78%;
+    --primary-foreground: 220 30% 8%;
+    --brand-400: 215 28% 74%;
+    --brand-500: 215 30% 78%;
     --brand-glow: 215 34% 88%;
     --wave-1: 215 28% 74%;
     --wave-2: 222 22% 64%;
     --wave-3: 200 30% 80%;
+    --sidebar-primary: 215 30% 78%;
+    --sidebar-ring: 215 30% 60%;
     --background: 220 20% 6%;
   }
 
   /* ─── 8. ARCTIC LIGHT — Pure Obsidian Contrast ─── */
   [data-theme='arctic'] {
     --primary: 258 88% 52%;
+    --brand-400: 258 82% 57%;
+    --brand-500: 258 88% 52%;
     --brand-glow: 258 92% 62%;
     --wave-1: 258 82% 57%;
     --wave-2: 234 68% 50%;
     --wave-3: 282 78% 67%;
     --ring: 258 86% 65%;
+    --sidebar-primary: 258 88% 52%;
+    --sidebar-ring: 258 86% 65%;
     --background: 222 38% 99%;
   }
   .dark [data-theme='arctic'],
   [data-theme='arctic'].dark {
     --primary: 258 82% 72%;
+    --brand-400: 258 80% 70%;
+    --brand-500: 258 82% 72%;
     --brand-glow: 258 88% 82%;
     --wave-1: 258 80% 70%;
     --wave-2: 234 72% 62%;
     --wave-3: 282 82% 74%;
+    --sidebar-primary: 258 82% 72%;
+    --sidebar-ring: 258 86% 65%;
     --background: 222 38% 5%;
   }
 
   /* ─── 9. DEEP OCEAN — Mysterious & Bold ─── */
   [data-theme='ocean'] {
     --primary: 217 92% 48%;
+    --brand-400: 217 88% 52%;
+    --brand-500: 217 92% 48%;
     --brand-glow: 217 96% 58%;
     --wave-1: 217 88% 52%;
     --wave-2: 202 84% 46%;
     --wave-3: 238 72% 58%;
     --ring: 217 90% 60%;
+    --sidebar-primary: 217 92% 48%;
+    --sidebar-ring: 217 90% 60%;
     --background: 220 22% 98%;
   }
   .dark [data-theme='ocean'],
   [data-theme='ocean'].dark {
     --primary: 213 100% 62%;
+    --brand-400: 213 96% 60%;
+    --brand-500: 213 100% 62%;
     --brand-glow: 213 100% 72%;
     --wave-1: 213 96% 60%;
     --wave-2: 202 90% 54%;
     --wave-3: 238 80% 66%;
+    --sidebar-primary: 213 100% 62%;
+    --sidebar-ring: 217 90% 60%;
     --background: 222 48% 3%;
   }
 
   /* ─── 10. ROSE GOLD — Elegant Feminine ─── */
   [data-theme='rose'] {
     --primary: 348 68% 58%;
+    --brand-400: 348 64% 62%;
+    --brand-500: 348 68% 58%;
     --brand-glow: 348 72% 68%;
     --wave-1: 348 64% 62%;
     --wave-2: 12 62% 66%;
     --wave-3: 328 54% 62%;
     --ring: 348 68% 70%;
+    --sidebar-primary: 348 68% 58%;
+    --sidebar-ring: 348 68% 70%;
     --background: 350 22% 98.5%;
   }
   .dark [data-theme='rose'],
   [data-theme='rose'].dark {
     --primary: 348 82% 74%;
+    --brand-400: 348 80% 72%;
+    --brand-500: 348 82% 74%;
     --brand-glow: 348 92% 82%;
     --wave-1: 348 80% 72%;
     --wave-2: 12 70% 74%;
     --wave-3: 328 62% 70%;
+    --sidebar-primary: 348 82% 74%;
+    --sidebar-ring: 348 68% 70%;
     --background: 350 32% 4%;
   }
 
   /* ─── 11. NEON LIME — High Energy ─── */
   [data-theme='lime'] {
     --primary: 84 92% 36%;
+    --primary-foreground: 0 0% 100%;
+    --brand-400: 84 82% 42%;
+    --brand-500: 84 92% 36%;
     --brand-glow: 84 96% 46%;
     --wave-1: 84 82% 42%;
     --wave-2: 108 72% 36%;
     --wave-3: 66 92% 48%;
     --ring: 84 90% 48%;
+    --sidebar-primary: 84 92% 36%;
+    --sidebar-ring: 84 90% 48%;
     --background: 84 22% 98%;
   }
   .dark [data-theme='lime'],
   [data-theme='lime'].dark {
     --primary: 82 92% 62%;
+    --primary-foreground: 100 35% 6%;
+    --brand-400: 82 90% 60%;
+    --brand-500: 82 92% 62%;
     --brand-glow: 82 100% 72%;
     --wave-1: 82 90% 60%;
     --wave-2: 108 80% 54%;
     --wave-3: 66 94% 66%;
+    --sidebar-primary: 82 92% 62%;
+    --sidebar-ring: 84 90% 48%;
     --background: 100 28% 3%;
   }
 
   /* ─── 12. OBSIDIAN MONO — Ghostly Minimalist ─── */
   [data-theme='mono'] {
     --primary: 0 0% 22%;
+    --primary-foreground: 0 0% 100%;
+    --brand-400: 0 0% 32%;
+    --brand-500: 0 0% 22%;
     --brand-glow: 0 0% 42%;
     --wave-1: 0 0% 32%;
     --wave-2: 0 0% 17%;
     --wave-3: 0 0% 52%;
     --ring: 0 0% 45%;
+    --sidebar-primary: 0 0% 22%;
+    --sidebar-ring: 0 0% 45%;
     --background: 0 0% 98%;
   }
   .dark [data-theme='mono'],
   [data-theme='mono'].dark {
     --primary: 0 0% 92%;
+    --primary-foreground: 0 0% 6%;
+    --brand-400: 0 0% 88%;
+    --brand-500: 0 0% 92%;
     --brand-glow: 0 0% 100%;
     --wave-1: 0 0% 88%;
     --wave-2: 0 0% 70%;
     --wave-3: 0 0% 96%;
+    --sidebar-primary: 0 0% 92%;
+    --sidebar-ring: 0 0% 45%;
     --background: 0 0% 2%;
   }
 
   /* ─── 13. AURORA BOREALIS — Northern Lights ─── */
   [data-theme='aurora'] {
     --primary: 168 88% 42%;
+    --brand-400: 168 84% 46%;
+    --brand-500: 168 88% 42%;
     --brand-glow: 168 92% 52%;
     --wave-1: 168 84% 46%;
     --wave-2: 244 72% 60%;
     --wave-3: 186 90% 52%;
     --ring: 168 86% 54%;
+    --sidebar-primary: 168 88% 42%;
+    --sidebar-ring: 168 86% 54%;
     --background: 168 16% 98%;
   }
   .dark [data-theme='aurora'],
   [data-theme='aurora'].dark {
     --primary: 168 90% 58%;
+    --brand-400: 168 88% 56%;
+    --brand-500: 168 90% 58%;
     --brand-glow: 168 96% 68%;
     --wave-1: 168 88% 56%;
     --wave-2: 244 80% 68%;
     --wave-3: 186 94% 62%;
+    --sidebar-primary: 168 90% 58%;
+    --sidebar-ring: 168 86% 54%;
     --background: 200 36% 3%;
   }
 
   /* ─── 14. EMBER FORGE — Industrial Fire ─── */
   [data-theme='ember'] {
     --primary: 22 96% 50%;
+    --brand-400: 22 92% 52%;
+    --brand-500: 22 96% 50%;
     --brand-glow: 22 100% 60%;
     --wave-1: 22 92% 52%;
     --wave-2: 0 88% 52%;
     --wave-3: 44 96% 54%;
     --ring: 22 94% 62%;
+    --sidebar-primary: 22 96% 50%;
+    --sidebar-ring: 22 94% 62%;
     --background: 22 14% 98%;
   }
   .dark [data-theme='ember'],
   [data-theme='ember'].dark {
     --primary: 22 100% 64%;
+    --brand-400: 22 96% 62%;
+    --brand-500: 22 100% 64%;
     --brand-glow: 22 100% 74%;
     --wave-1: 22 96% 62%;
     --wave-2: 0 92% 60%;
     --wave-3: 44 100% 62%;
+    --sidebar-primary: 22 100% 64%;
+    --sidebar-ring: 22 94% 62%;
     --background: 15 30% 4%;
   }
 
   /* ─── 15. GALAXY CORE — Deep Space Indigo ─── */
   [data-theme='galaxy'] {
     --primary: 234 80% 62%;
+    --brand-400: 234 76% 66%;
+    --brand-500: 234 80% 62%;
     --brand-glow: 234 84% 72%;
     --wave-1: 234 76% 66%;
     --wave-2: 249 74% 54%;
     --wave-3: 218 72% 80%;
     --ring: 234 80% 74%;
+    --sidebar-primary: 234 80% 62%;
+    --sidebar-ring: 234 80% 74%;
     --background: 238 28% 98.5%;
   }
   .dark [data-theme='galaxy'],
   [data-theme='galaxy'].dark {
     --primary: 234 78% 76%;
+    --brand-400: 234 76% 74%;
+    --brand-500: 234 78% 76%;
     --brand-glow: 234 84% 86%;
     --wave-1: 234 76% 74%;
     --wave-2: 249 72% 68%;
     --wave-3: 218 68% 84%;
+    --sidebar-primary: 234 78% 76%;
+    --sidebar-ring: 234 80% 74%;
     --background: 240 52% 3%;
   }
 
   /* ─── 16. MATCHA STONE — Japanese Zen ─── */
   [data-theme='matcha'] {
     --primary: 142 52% 48%;
+    --brand-400: 142 48% 52%;
+    --brand-500: 142 52% 48%;
     --brand-glow: 142 56% 58%;
     --wave-1: 142 48% 52%;
     --wave-2: 160 48% 42%;
     --wave-3: 120 44% 62%;
     --ring: 142 52% 60%;
+    --sidebar-primary: 142 52% 48%;
+    --sidebar-ring: 142 52% 60%;
     --background: 142 14% 98%;
   }
   .dark [data-theme='matcha'],
   [data-theme='matcha'].dark {
     --primary: 142 60% 66%;
+    --brand-400: 142 58% 64%;
+    --brand-500: 142 60% 66%;
     --brand-glow: 142 68% 74%;
     --wave-1: 142 58% 64%;
     --wave-2: 160 54% 58%;
     --wave-3: 120 52% 72%;
+    --sidebar-primary: 142 60% 66%;
+    --sidebar-ring: 142 52% 60%;
     --background: 152 22% 4%;
   }
 
   /* ─── 17. DUSK OPAL — Sunset Iridescent ─── */
   [data-theme='dusk'] {
     --primary: 292 78% 62%;
+    --brand-400: 292 74% 66%;
+    --brand-500: 292 78% 62%;
     --brand-glow: 292 82% 72%;
     --wave-1: 292 74% 66%;
     --wave-2: 38 92% 52%;
     --wave-3: 348 80% 58%;
     --ring: 292 76% 72%;
+    --sidebar-primary: 292 78% 62%;
+    --sidebar-ring: 292 76% 72%;
     --background: 290 16% 98.5%;
   }
   .dark [data-theme='dusk'],
   [data-theme='dusk'].dark {
     --primary: 292 82% 76%;
+    --brand-400: 292 80% 74%;
+    --brand-500: 292 82% 76%;
     --brand-glow: 292 88% 84%;
     --wave-1: 292 80% 74%;
     --wave-2: 38 96% 64%;
     --wave-3: 348 86% 68%;
+    --sidebar-primary: 292 82% 76%;
+    --sidebar-ring: 292 76% 72%;
     --background: 280 36% 4%;
   }
 }
@@ -632,7 +780,12 @@ Long (2–6 tuần): SSR/SSG cho pages quan trọng, PWA, deeper refactor render
     box-sizing: border-box;
     border-color: hsl(var(--border));
     margin: 0;
-    /* Áp dụng theme transition cho toàn bộ elements */
+  }
+
+  /* Scoped theme transition: active only during user theme/skin switch */
+  html.theme-transitioning *,
+  html.theme-transitioning *::before,
+  html.theme-transitioning *::after {
     transition:
       color            var(--duration-theme) var(--ease-theme),
       background-color var(--duration-theme) var(--ease-theme),
@@ -645,8 +798,25 @@ Long (2–6 tuần): SSR/SSG cho pages quan trọng, PWA, deeper refactor render
   [data-no-transition],
   .vinyl-disc,
   .eq-bar,
-  .waveform-line {
+  .waveform-line,
+  html.theme-transitioning img,
+  html.theme-transitioning video,
+  html.theme-transitioning svg,
+  html.theme-transitioning canvas,
+  html.theme-transitioning [data-no-transition],
+  html.theme-transitioning .vinyl-disc,
+  html.theme-transitioning .eq-bar,
+  html.theme-transitioning .waveform-line {
     transition: none;
+  }
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  input:-webkit-autofill:active {
+    -webkit-text-fill-color: hsl(var(--foreground));
+    -webkit-box-shadow: 0 0 0 1000px hsl(var(--input)) inset;
+    transition: background-color 9999s ease-in-out 0s;
   }
 
   html {
@@ -1154,10 +1324,77 @@ Long (2–6 tuần): SSR/SSG cho pages quan trọng, PWA, deeper refactor render
 
   /* Sheet surface tokenized utility */
   .sheet-surface {
-    background: hsl(var(--surface-1, 15 15 15) / 1);
-    background-color: #111111;
-    border-top: 1px solid hsl(var(--border) / 0.5);
-    box-shadow: 0 -8px 60px rgba(0,0,0,0.55), 0 -1px 0 hsl(var(--border) / 0.4);
+    background: hsl(var(--surface-1));
+    color: hsl(var(--foreground));
+    border-top: 1px solid hsl(var(--border) / 0.6);
+    box-shadow:
+      0 -8px 48px hsl(var(--shadow-color) / var(--shadow-alpha-lg)),
+      0 -1px 0 hsl(var(--border) / 0.4);
+  }
+
+  /* Media Stage utilities (for immersive video / cover-art canvases) */
+  .media-stage {
+    background-color: hsl(var(--media-bg));
+    color: hsl(var(--media-fg));
+  }
+  .media-scrim-bottom {
+    background: linear-gradient(
+      to top,
+      hsl(var(--media-bg) / 0.92) 0%,
+      hsl(var(--media-bg) / 0.45) 45%,
+      transparent 100%
+    );
+  }
+  .media-control {
+    background: hsl(var(--media-surface) / 0.65);
+    color: hsl(var(--media-fg));
+    border: 1px solid hsl(var(--media-border) / 0.14);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  .media-control:hover {
+    background: hsl(var(--media-surface) / 0.85);
+    border-color: hsl(var(--media-border) / 0.24);
+  }
+
+  /* Unified immersive media-stage token scope for FullPlayer & FullPlayerSkeleton */
+  .fp-surface {
+    --background:           var(--media-bg);
+    --foreground:           var(--media-fg);
+    --surface-1:            var(--media-surface);
+    --surface-2:            228 28% 13%;
+    --surface-3:            228 24% 17%;
+    --card:                 var(--media-surface);
+    --card-foreground:      var(--media-fg);
+    --popover:              228 32% 7%;
+    --popover-foreground:   var(--media-fg);
+    --secondary:            228 22% 15%;
+    --secondary-foreground: var(--media-fg);
+    --muted:                228 22% 16%;
+    --muted-foreground:     var(--media-fg-muted);
+    --accent:               228 22% 18%;
+    --accent-foreground:    var(--media-fg);
+    --border:               228 20% 24%;
+    --border-strong:        228 20% 32%;
+    --overlay:              var(--media-bg);
+
+    --fp-fg:        hsl(var(--media-fg));
+    --fp-fg-muted:  hsl(var(--media-fg-muted));
+    --fp-fg-subtle: hsl(var(--media-fg) / 0.68);
+    --fp-fg-faint:  hsl(var(--media-fg) / 0.45);
+    --fp-border:    hsl(var(--media-border) / 0.14);
+    --fp-hover-bg:  hsl(var(--media-border) / 0.10);
+    --fp-active-bg: hsl(var(--primary) / 0.16);
+
+    background-color: hsl(var(--media-bg));
+    color: hsl(var(--media-fg));
+    color-scheme: dark;
+  }
+
+  [data-theme='mono']:not(.dark) .fp-surface {
+    --primary: 0 0% 92%;
+    --primary-foreground: 0 0% 6%;
+    --brand-glow: 0 0% 100%;
   }
 
   /* Shimmer skeleton */
@@ -1182,7 +1419,7 @@ Long (2–6 tuần): SSR/SSG cho pages quan trọng, PWA, deeper refactor render
      8.1 BADGE UTILITIES — Unified badge tokens for charts & lists
      Use semantic tokens (wave/success/error) instead of hard-coded hex
      ================================================================ */
-  .badge-new {
+  .badge-rank-new {
     color: hsl(var(--wave-4));
     background: hsl(var(--wave-4) / 0.10);
     border: 1px solid hsl(var(--wave-4) / 0.14);
@@ -2188,10 +2425,6 @@ Long (2–6 tuần): SSR/SSG cho pages quan trọng, PWA, deeper refactor render
    17. MOTION & ANIMATION UTILITIES
    ================================================================ */
 @layer utilities {
-  .shadow-glow-md {
-    box-shadow: 0 0 20px hsl(var(--primary) / 0.3), 0 0 40px hsl(var(--primary) / 0.1);
-  }
-
   /* Hiệu ứng mạch đập cho card đang phát */
   .animate-pulse-subtle {
     animation: pulse-subtle 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;

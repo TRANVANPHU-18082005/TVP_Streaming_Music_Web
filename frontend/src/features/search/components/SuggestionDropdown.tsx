@@ -32,18 +32,18 @@ const SuggestionDropdown = memo(
       className={cn(
         "absolute top-[calc(100%+6px)] left-0 right-0 z-[60]",
         "rounded-xl overflow-hidden",
-        "dark:bg-[#141414] bg-white",
-        "border dark:border-white/[0.08] border-black/[0.08]",
-        "shadow-2xl dark:shadow-black/50",
+        "bg-popover text-popover-foreground",
+        "border border-border",
+        "shadow-floating",
       )}
     >
       {isLoading ? (
-        <div className="flex items-center gap-2 px-4 py-3 dark:text-white/35 text-gray-400">
+        <div className="flex items-center gap-2 px-4 py-3 text-muted-foreground">
           <Loader2 className="size-3.5 animate-spin" />
           <span className="text-[13px]">Đang tìm...</span>
         </div>
       ) : suggestions.length === 0 ? (
-        <div className="px-4 py-3 text-[13px] dark:text-white/35 text-gray-400">
+        <div className="px-4 py-3 text-[13px] text-muted-foreground">
           Không có gợi ý
         </div>
       ) : (
@@ -56,26 +56,26 @@ const SuggestionDropdown = memo(
                 className={cn(
                   "w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors",
                   activeIndex === i
-                    ? "dark:bg-white/[0.07] bg-black/[0.04]"
-                    : "dark:hover:bg-white/[0.04] hover:bg-black/[0.03]",
+                    ? "bg-accent"
+                    : "hover:bg-accent/60",
                 )}
               >
-                <SearchIcon className="size-3.5 dark:text-white/25 text-gray-400 shrink-0" />
-                <span className="flex-1 text-[13.5px] dark:text-white/80 text-gray-800 truncate">
+                <SearchIcon className="size-3.5 text-muted-foreground shrink-0" />
+                <span className="flex-1 text-[13.5px] text-foreground truncate">
                   {highlightMatch(item.label, query)}
                 </span>
                 <span
                   className={cn(
                     "flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0",
                     item.type === "artist"
-                      ? "dark:bg-primary/15 bg-primary/10 dark:text-primary/80 text-primary"
-                      : "dark:bg-white/6 bg-black/5 dark:text-white/40 text-gray-500",
+                      ? "bg-primary/12 text-primary"
+                      : "bg-muted text-muted-foreground",
                   )}
                 >
                   {typeIcon(item.type)}
                   {typeLabel(item.type)}
                 </span>
-                <ArrowUpRight className="size-3 dark:text-white/20 text-gray-300 shrink-0" />
+                <ArrowUpRight className="size-3 text-muted-foreground/60 shrink-0" />
               </motion.button>
             </li>
           ))}

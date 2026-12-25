@@ -2,16 +2,29 @@ import { useEffect, useRef, useCallback, useState } from "react";
 import { QueryErrorResult } from "@/components/ui/QueryState";
 import { useMashupFeed } from "../hooks/useMashups";
 import { MashupFeedItem } from "../components/MashupFeedItem";
-import { Loader2, Music2, ChevronUp, ChevronDown, Layers, Repeat } from "lucide-react";
+import { Loader2, ChevronUp, ChevronDown, Layers } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { ForMeHeader } from "@/features/for-me/components/ForMeHeader";
 import { useDispatch, useSelector } from "react-redux";
 import { setIsPlaying, selectPlayer } from "@/features/player/slice/playerSlice";
-import { PremiumMusicVisualizer } from "@/components/MusicVisualizer";
 import { CLIENT_PATHS } from "@/config/paths";
 import { useAutoTour, MASHUP_TOUR_ID } from "@/features/onboarding";
+import { motion } from "framer-motion";
 
 const BATCH_SIZE = 10;
+
+const MashupShimmer = () => (
+  <div className="w-full h-full bg-media-surface snap-start snap-always flex flex-col justify-end p-5 gap-3 animate-pulse">
+    <div className="h-5 w-44 rounded-full bg-media-border/10" />
+    <div className="h-6 w-56 rounded-full bg-media-border/10" />
+    <div className="h-3 w-40 rounded-full bg-media-border/10" />
+    <div className="flex gap-1.5 mt-3">
+      <div className="h-1 flex-1 rounded-full bg-media-border/10" />
+      <div className="h-1 flex-1 rounded-full bg-media-border/10" />
+      <div className="h-1 flex-1 rounded-full bg-media-border/10" />
+    </div>
+  </div>
+);
 
 export const MashupFeedPage = () => {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -28,8 +41,7 @@ export const MashupFeedPage = () => {
     requiresRoute: "/mashups",
   });
 
-
-  // ── Pause global player khi vào Mashup ───────────────────────────────────
+  // Pause global player when entering Mashup feed
   useEffect(() => {
     if (player.isPlaying) {
       dispatch(setIsPlaying(false));
@@ -37,7 +49,6 @@ export const MashupFeedPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── Infinite Query ────────────────────────────────────────────────────────
   const {
     data,
     isLoading,
@@ -49,12 +60,9 @@ export const MashupFeedPage = () => {
     refetch,
   } = useMashupFeed(BATCH_SIZE);
 
-  // Flatten tất cả pages thành 1 mảng duy nhất
   const allMashups = data?.pages.flatMap((p) => p.data?.feed ?? []) ?? [];
 
-  // ── Snap Scroll → activeIndex detection ─────────────────────────────────
-  // Dùng "scrollend" event (Chrome 114+) để biết chắc snap đã settle
-  // Fallback: debounce 150ms cho browser cũ hơn
+  // Snap scroll -> activeIndex detection
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -89,10 +97,9 @@ export const MashupFeedPage = () => {
         clearTimeout(debounceTimer);
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allMashups.length]);
 
-  // ── Prefetch trigger: khi còn 3 item cuối → fetch batch mới ─────────────
+  // Prefetch next batch near end
   useEffect(() => {
     if (
       hasNextPage &&
@@ -100,11 +107,10 @@ export const MashupFeedPage = () => {
       allMashups.length > 0 &&
       activeIndex >= allMashups.length - 3
     ) {
-      fetchNextPage();
+      void fetchNextPage();
     }
   }, [activeIndex, allMashups.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-  // ── Programmatic scroll navigation ───────────────────────────────────────
   const scrollToIndex = useCallback(
     (index: number) => {
       const container = containerRef.current;
@@ -115,57 +121,83 @@ export const MashupFeedPage = () => {
     [allMashups.length],
   );
 
-  const handlePrev = useCallback(() => scrollToIndex(activeIndex - 1), [activeIndex, scrollToIndex]);
-  const handleNext = useCallback(() => scrollToIndex(activeIndex + 1), [activeIndex, scrollToIndex]);
+  const handlePrev = useCallback(
+    () => scrollToIndex(activeIndex - 1),
+    [activeIndex, scrollToIndex],
+  );
+  const handleNext = useCallback(
+    () => scrollToIndex(activeIndex + 1),
+    [activeIndex, scrollToIndex],
+  );
 
-  // ── Keyboard navigation ───────────────────────────────────────────────────
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowUp") { e.preventDefault(); handlePrev(); }
-      if (e.key === "ArrowDown") { e.preventDefault(); handleNext(); }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        handlePrev();
+      }
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        handleNext();
+      }
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, [handlePrev, handleNext]);
 
-  // ── Loading State ─────────────────────────────────────────────────────────
+  // ── Loading State (clean phone shimmer) ─────────────────────────────────
   if (isLoading) {
     return (
-      <div className="w-full h-screen bg-black flex flex-col items-center justify-center gap-4">
+      <div className="w-full h-dvh media-stage overflow-hidden flex items-center justify-center relative">
         <ForMeHeader />
-        <PremiumMusicVisualizer active={true} />
-        <p className="text-white/60 text-sm">Đang tải Mashups...</p>
+        <div className="relative z-10 w-full h-dvh md:w-[390px] md:h-[min(844px,100svh)] md:rounded-2xl md:overflow-hidden md:shadow-[0_0_80px_hsl(var(--media-bg)/0.85)]">
+          <MashupShimmer />
+        </div>
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 z-20 pointer-events-none">
+          <Loader2 className="size-5 text-media-fg-muted/70 animate-spin" />
+          <p className="text-media-fg-muted/70 text-xs">Đang tải Mashups...</p>
+        </div>
       </div>
     );
   }
 
-  // ── Error / Empty State ───────────────────────────────────────────────────
+  // ── Error State ─────────────────────────────────────────────────────────
   if (isError) {
     return (
-      <div className="w-full h-screen bg-black flex flex-col items-center justify-center gap-4">
+      <div className="w-full h-dvh media-stage flex flex-col items-center justify-center gap-4 px-4">
         <ForMeHeader />
         <QueryErrorResult error={error} onRetry={() => void refetch()} />
       </div>
     );
   }
 
+  // ── Empty State ─────────────────────────────────────────────────────────
   if (allMashups.length === 0) {
     return (
-      <div className="w-full h-screen bg-black flex flex-col items-center justify-center gap-4 px-4 text-center">
+      <div className="w-full h-dvh media-stage flex flex-col items-center justify-center gap-5 px-4 text-center">
         <ForMeHeader />
-        <Music2 className="w-16 h-16 text-white/20" />
-        <p className="text-white/60">Chưa có Mashup nào được tạo.</p>
-        <div className="flex items-center gap-3 mt-4">
+        <div className="size-20 rounded-2xl bg-media-border/5 flex items-center justify-center border border-media-border/10">
+          <Layers className="size-10 text-media-fg-muted/45" />
+        </div>
+        <div>
+          <p className="text-media-fg font-semibold">Chưa có Mashup nào</p>
+          <p className="text-media-fg-muted/75 text-sm mt-1">
+            Hãy tạo bản phối Mashup đầu tiên của bạn!
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-3">
           <button
-            onClick={() => navigate(CLIENT_PATHS.MASHUPS_CREATE)}
-            className="px-5 py-2.5 bg-primary text-primary-foreground font-semibold rounded-full text-sm hover:bg-primary/90 transition-all flex items-center gap-2 shadow-lg"
+            type="button"
+            onClick={() => navigate(`/${CLIENT_PATHS.MASHUPS_CREATE}`)}
+            className="px-5 py-2.5 bg-primary text-primary-foreground font-semibold rounded-full text-sm hover:brightness-105 transition-all flex items-center gap-2 shadow-brand"
           >
-            <Layers className="w-4 h-4" />
+            <Layers className="size-4" />
             Tạo Mashup ngay
           </button>
           <button
+            type="button"
             onClick={() => navigate("/")}
-            className="px-4 py-2.5 bg-white/10 rounded-full text-sm text-white/80 hover:bg-white/20 transition-colors"
+            className="px-4 py-2.5 media-control rounded-full text-sm font-medium transition-colors"
           >
             Trở về trang chủ
           </button>
@@ -174,155 +206,163 @@ export const MashupFeedPage = () => {
     );
   }
 
-  // ── Main Render ───────────────────────────────────────────────────────────
+  // ── Main Render ─────────────────────────────────────────────────────────
   return (
-    // Outer: full screen, tối + blur backdrop trên desktop
-    <div className="relative w-full h-screen bg-black overflow-hidden flex items-center justify-center">
+    <div className="relative w-full h-dvh media-stage overflow-hidden flex items-center justify-center">
+      {/* Mount ForMeHeader directly (never inside pointer-events-none) so MobileDrawer stays interactive */}
+      <ForMeHeader />
 
-      {/* ForMeHeader nằm tuyệt đối trên cùng — visible cả mobile lẫn desktop */}
-      <div data-tour="mashup-feed-header" className="absolute inset-x-0 top-0 h-14 z-40 pointer-events-none">
-        <ForMeHeader />
-      </div>
-
-      {/* ── Desktop ambient backdrop ────────────────────────────────────── */}
+      {/* Non-wrapping tour anchor matching header bar geometry */}
       <div
-        className="hidden md:block absolute inset-0 z-0 bg-gradient-to-br from-neutral-950 via-black to-neutral-900"
+        data-tour="mashup-feed-header"
+        className="pointer-events-none absolute inset-x-0 top-0 h-14 z-30"
         aria-hidden="true"
       />
 
-      {/* ── Phone Frame Wrapper ─────────────────────────────────────────── */}
-      <div className="
-        relative z-10
-        w-full h-screen
-        md:w-[390px] md:h-[min(844px,100svh)]
-        md:rounded-2xl md:overflow-hidden
-        md:shadow-[0_0_80px_rgba(0,0,0,0.8),0_0_0_1px_rgba(255,255,255,0.06)]
-      ">
+      {/* Desktop ambient backdrop */}
+      <div
+        className="hidden md:block absolute inset-0 z-0 bg-gradient-to-br from-media-bg via-media-bg to-media-surface"
+        aria-hidden="true"
+      />
 
+      {/* Mobile compact Create pill (top-left, clear of right action rail & header) */}
+      <div className="md:hidden fixed top-16 left-3 z-30">
+        <button
+          type="button"
+          data-tour="mashup-create-btn-mobile"
+          onClick={() => navigate(`/${CLIENT_PATHS.MASHUPS_CREATE}`)}
+          aria-label="Tạo Mashup"
+          className="inline-flex items-center gap-1.5 rounded-full media-control px-3 py-1.5 text-xs font-semibold text-media-fg backdrop-blur-md active:scale-95 transition-transform"
+        >
+          <Layers className="size-3.5 text-primary" />
+          Tạo
+        </button>
+      </div>
+
+      {/* Phone Frame Wrapper */}
+      <div
+        className="
+          relative z-10
+          w-full h-dvh
+          md:w-[390px] md:h-[min(844px,100svh)]
+          md:rounded-2xl md:overflow-hidden
+          md:shadow-[0_0_80px_hsl(var(--media-bg)/0.85),0_0_0_1px_hsl(var(--media-border)/0.08)]
+        "
+      >
         {/* Snap Scroll Container */}
         <div
           ref={containerRef}
           data-tour="mashup-track-card"
-          className="w-full h-full overflow-y-scroll snap-y snap-mandatory"
-          style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+          className="w-full h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar"
         >
-          <style>{`div::-webkit-scrollbar { display: none; }`}</style>
+          {allMashups.map((mashup, index) => {
+            // Virtualize slides to avoid exhausting browser AudioContext limit
+            const isNearby = Math.abs(index - activeIndex) <= 1;
+            if (!isNearby) {
+              return (
+                <div
+                  key={mashup._id}
+                  className="w-full bg-media-bg snap-start snap-always"
+                  style={{ height: "100%" }}
+                />
+              );
+            }
 
-          {allMashups.map((mashup, index) => (
-            <MashupFeedItem
-              key={mashup._id}
-              mashup={mashup}
-              isActive={index === activeIndex}
-              onEnd={isAutoNext ? handleNext : undefined}
-              isAutoNext={isAutoNext}
-              onToggleAutoNext={() => setIsAutoNext(!isAutoNext)}
-            />
-          ))}
-
-          {/* Loading indicator khi fetch trang tiếp theo */}
-          {isFetchingNextPage && (
-            <div className="w-full h-screen bg-black snap-start snap-always flex items-center justify-center">
-              <Loader2 className="w-8 h-8 text-white/40 animate-spin" />
-            </div>
-          )}
-        </div>
-
-      </div>
-
-      {/* ── Desktop Nav Buttons (↑↓) — chỉ hiện trên md+ ──────────────── */}
-      <div className="
-        hidden md:flex flex-col gap-3
-        absolute z-20
-        right-[calc(50%-195px-72px)]
-        translate-y-8
-      ">
-        <button
-          onClick={handlePrev}
-          disabled={activeIndex === 0}
-          aria-label="Mashup trước"
-          className="
-            w-12 h-12 rounded-full
-            bg-white/10 hover:bg-white/20 active:bg-white/30
-            backdrop-blur-md border border-white/10
-            flex items-center justify-center
-            text-white transition-all duration-200
-            disabled:opacity-30 disabled:cursor-not-allowed
-            hover:scale-110 active:scale-95
-          "
-        >
-          <ChevronUp className="w-5 h-5" />
-        </button>
-
-        {/* Indicator dots */}
-        <div data-tour="mashup-filter-tabs" className="flex flex-col items-center gap-1.5 py-1">
-          {allMashups.slice(Math.max(0, activeIndex - 2), activeIndex + 3).map((_, i) => {
-            const realIndex = Math.max(0, activeIndex - 2) + i;
             return (
-              <div
-                key={realIndex}
-                className={`rounded-full transition-all duration-300 ${realIndex === activeIndex
-                  ? "w-1.5 h-4 bg-white"
-                  : "w-1 h-1 bg-white/30"
-                  }`}
+              <MashupFeedItem
+                key={mashup._id}
+                mashup={mashup}
+                isActive={index === activeIndex}
+                onEnd={isAutoNext ? handleNext : undefined}
+                isAutoNext={isAutoNext}
+                onToggleAutoNext={() => setIsAutoNext((v) => !v)}
               />
             );
           })}
+
+          {isFetchingNextPage && (
+            <div className="w-full h-dvh bg-media-bg snap-start snap-always flex flex-col items-center justify-center gap-2">
+              <Loader2 className="size-7 text-media-fg-muted animate-spin" />
+              <p className="text-xs text-media-fg-muted">Đang tải thêm...</p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Desktop Nav Buttons (↑↓) */}
+      <div
+        className="
+          hidden md:flex flex-col gap-3
+          absolute z-20
+          right-[calc(50%-195px-72px)]
+          translate-y-8
+        "
+      >
+        <button
+          type="button"
+          onClick={handlePrev}
+          disabled={activeIndex === 0}
+          aria-label="Mashup trước"
+          className="size-12 rounded-full media-control flex items-center justify-center transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed hover:scale-110 active:scale-95"
+        >
+          <ChevronUp className="size-5" />
+        </button>
+
+        {/* Indicator dots */}
+        <div
+          data-tour="mashup-filter-tabs"
+          className="flex flex-col items-center gap-1.5 py-1"
+        >
+          {allMashups
+            .slice(Math.max(0, activeIndex - 2), activeIndex + 3)
+            .map((_, i) => {
+              const realIndex = Math.max(0, activeIndex - 2) + i;
+              const active = realIndex === activeIndex;
+              return (
+                <motion.div
+                  key={realIndex}
+                  animate={{
+                    width: active ? 6 : 4,
+                    height: active ? 16 : 4,
+                    opacity: active ? 1 : 0.3,
+                  }}
+                  transition={{ duration: 0.25 }}
+                  className={
+                    active
+                      ? "rounded-full bg-primary"
+                      : "rounded-full bg-media-fg"
+                  }
+                />
+              );
+            })}
         </div>
 
         <button
+          type="button"
           onClick={handleNext}
           disabled={activeIndex === allMashups.length - 1 && !hasNextPage}
           aria-label="Mashup tiếp theo"
-          className="
-            w-12 h-12 rounded-full
-            bg-white/10 hover:bg-white/20 active:bg-white/30
-            backdrop-blur-md border border-white/10
-            flex items-center justify-center
-            text-white transition-all duration-200
-            disabled:opacity-30 disabled:cursor-not-allowed
-            hover:scale-110 active:scale-95
-          "
+          className="size-12 rounded-full media-control flex items-center justify-center transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed hover:scale-110 active:scale-95"
         >
-          <ChevronDown className="w-5 h-5" />
+          <ChevronDown className="size-5" />
         </button>
 
-        {/* Create Mashup Button */}
         <button
+          type="button"
           data-tour="mashup-create-btn"
-          onClick={() => navigate(CLIENT_PATHS.MASHUPS_CREATE)}
+          onClick={() => navigate(`/${CLIENT_PATHS.MASHUPS_CREATE}`)}
           aria-label="Tạo Mashup"
           title="Tạo Mashup"
-          className="
-            w-12 h-12 rounded-full
-            bg-primary/20 hover:bg-primary/40 active:bg-primary/60
-            backdrop-blur-md border border-primary/30
-            flex items-center justify-center
-            text-primary transition-all duration-200
-            hover:scale-110 active:scale-95 mt-2
-          "
-        >
-          <Layers className="w-5 h-5" />
-        </button>
-      </div>
-
-      {/* ── Mobile Floating Action: Create Mashup ────────────────────────── */}
-      <div className="md:hidden fixed right-3 bottom-24 z-30">
-        <button
-          data-tour="mashup-create-btn-mobile"
-          onClick={() => navigate(CLIENT_PATHS.MASHUPS_CREATE)}
-          aria-label="Tạo Mashup"
-          title="Tạo Mashup"
-          className="size-11 rounded-full bg-primary/90 text-primary-foreground shadow-xl shadow-black/50 border border-white/20 flex items-center justify-center active:scale-90 transition-transform backdrop-blur-md"
+          className="size-12 rounded-full bg-primary text-primary-foreground shadow-brand border border-media-border/15 flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 mt-2"
         >
           <Layers className="size-5" />
         </button>
       </div>
 
-      {/* ── Item counter (desktop only) ────────────────────────────────── */}
-      <div className="hidden md:block absolute bottom-6 right-[calc(50%-195px-72px)] z-20 text-white/40 text-xs font-mono">
+      {/* Item counter (desktop only) */}
+      <div className="hidden md:block absolute bottom-6 right-[calc(50%-195px-72px)] z-20 text-media-fg-muted text-xs font-mono tabular-nums">
         {activeIndex + 1}/{allMashups.length}
       </div>
-
     </div>
   );
 };

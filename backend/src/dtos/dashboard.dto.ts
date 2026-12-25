@@ -150,11 +150,14 @@ export interface TopLists {
 // ─────────────────────────────────────────────────────────────────────────────
 // ROOT DTO
 // ─────────────────────────────────────────────────────────────────────────────
+import type { CatalogHealthMetrics } from "../services/recommendation.scoring";
+
 export interface DashboardData {
   overview: Overview;
   systemHealth: SystemHealth;
   charts: Charts;
   topLists: TopLists;
+  catalogHealth?: CatalogHealthMetrics | null;
 }
 
 /** Response shape từ getDashboardData (thêm _meta cho SWR) */

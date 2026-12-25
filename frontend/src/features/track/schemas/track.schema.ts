@@ -44,6 +44,14 @@ const trackSortSchema = z.enum(TRACK_SORT_OPTIONS);
 const trackStatusSchema = z.enum(TRACK_STATUS_OPTIONS);
 const lyricTypeSchema = z.enum(LYRIC_TYPES);
 
+const optionalNumberInRange = (schema: z.ZodNumber) =>
+  z.preprocess((val) => {
+    const cleaned = emptyToUndefined(val);
+    if (cleaned === undefined) return undefined;
+    const num = Number(cleaned);
+    return Number.isNaN(num) ? undefined : num;
+  }, schema.optional());
+
 // ─────────────────────────────────────────────────────────────────────────────
 // SHARED BASE SCHEMA
 // ─────────────────────────────────────────────────────────────────────────────
@@ -120,12 +128,22 @@ const trackBaseSchema = z.object({
   aiMetadata: z.object({
     emotion: optionalString(200, "Cảm xúc không được vượt quá 200 ký tự"),
     musicalStyle: optionalString(500, "Phong cách âm nhạc không được vượt quá 500 ký tự"),
-    meaning: optionalString(5000, "Ý nghĩa không được vượt quá 5000 ký tự"),
+    meaning: optionalString(1000, "Ý nghĩa không được vượt quá 1000 ký tự"),
     language: optionalString(50, "Ngôn ngữ không được vượt quá 50 ký tự"),
     era: optionalString(50, "Thập niên không được vượt quá 50 ký tự"),
     colorHex: optionalString(10, "Mã màu không được vượt quá 10 ký tự"),
-    energy: z.coerce.number().min(0).max(1).optional(),
-    tempo: z.coerce.number().int().optional(),
+    energy: optionalNumberInRange(
+      z
+        .number()
+        .min(0, "Năng lượng tối thiểu là 0")
+        .max(1, "Năng lượng tối đa là 1"),
+    ),
+    tempo: optionalNumberInRange(
+      z
+        .number()
+        .int("Tempo phải là số nguyên")
+        .min(1, "Tempo phải lớn hơn 0"),
+    ),
     moods: formDataArrayHelper(z.string()).default([]),
     contexts: formDataArrayHelper(z.string()).default([]),
     similarKeywords: formDataArrayHelper(z.string()).default([]),
@@ -266,7 +284,42 @@ export const bulkTrackUpdateSchema = z.object({
     ),
 });
 
-export const bulkTrackUpdateFormSchema = bulkTrackUpdateSchema.shape.updates;
+export const bulkTrackUpdateFormSchema = z
+  .object({
+    albumId: nullableObjectIdSchema.optional(),
+    genreIds: genreIdsSchema.optional(),
+    tags: tagsSchema.optional(),
+    isPublic: booleanSchema.optional(),
+    isExplicit: booleanSchema.optional(),
+    moodVideoId: nullableObjectIdSchema.optional(),
+    status: trackStatusSchema.optional(),
+    errorReason: optionalString(
+      500,
+      "Lý do lỗi không được vượt quá 500 ký tự",
+    ).optional(),
+    copyright: optionalString(
+      500,
+      "Bản quyền không được vượt quá 500 ký tự",
+    ).optional(),
+    isrc: z
+      .preprocess(
+        emptyToUndefined,
+        z
+          .string()
+          .trim()
+          .max(30, "Mã ISRC không được vượt quá 30 ký tự")
+          .refine(
+            (v) => !v || /^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$/.test(v),
+            "Mã ISRC không hợp lệ (VD: USRC17607839)",
+          )
+          .optional(),
+      )
+      .optional(),
+  })
+  .refine(
+    (data) => Object.values(data).some((val) => val !== undefined),
+    "Phải chọn ít nhất một thông tin để cập nhật",
+  );
 
 // ─────────────────────────────────────────────────────────────────────────────
 // BULK RETRY SCHEMA — Retry processing failed tracks

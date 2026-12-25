@@ -1,6 +1,5 @@
 import React, { useState, useMemo } from "react";
 import {
-  Shield,
   ShieldCheck,
   KeyRound,
   Link2,
@@ -10,9 +9,6 @@ import {
   Mail,
   Plus,
   Loader2,
-  Lock,
-  AlertCircle,
-  Info,
   ExternalLink,
   Sparkles,
   Github,
@@ -20,11 +16,16 @@ import {
 } from "lucide-react";
 import { FaFacebook, FaApple, FaMicrosoft } from "react-icons/fa";
 import { FcGoogle } from "react-icons/fc";
+import { toast } from "sonner";
 import { useLinkedAccounts } from "../hooks/useLinkedAccounts";
 import { useAppSelector } from "@/store/hooks";
 import { env } from "@/config/env";
+import { AUTH_PATHS } from "@/config/paths";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
@@ -33,7 +34,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { PremiumMusicVisualizer } from "@/components/MusicVisualizer";
 
 export const LinkedAccountsTab: React.FC = () => {
   const { user } = useAppSelector((state) => state.auth);
@@ -51,6 +51,7 @@ export const LinkedAccountsTab: React.FC = () => {
   const [selectedProvider, setSelectedProvider] = useState<"google" | "facebook">("google");
   const [testEmail, setTestEmail] = useState("");
   const [testUserId, setTestUserId] = useState("");
+  const [unlinkTarget, setUnlinkTarget] = useState<"google" | "facebook" | null>(null);
 
   // Kiểm tra trạng thái từng provider
   const pwdIdentity = useMemo(
@@ -94,21 +95,28 @@ export const LinkedAccountsTab: React.FC = () => {
     );
   };
 
-  const handleUnlink = (provider: any) => {
+  const handleUnlink = (provider: "google" | "facebook") => {
     if (totalConnected <= 1) {
-      alert("Cảnh báo an toàn: Bạn không thể hủy liên kết phương thức đăng nhập cuối cùng!");
+      toast.warning("Bạn không thể hủy liên kết phương thức đăng nhập cuối cùng.");
       return;
     }
-    if (window.confirm(`Bạn có chắc chắn muốn hủy liên kết tài khoản ${provider.toUpperCase()} không?`)) {
-      unlinkProvider(provider);
-    }
+    setUnlinkTarget(provider);
+  };
+
+  const confirmUnlink = () => {
+    if (!unlinkTarget) return;
+    unlinkProvider(unlinkTarget, {
+      onSuccess: () => setUnlinkTarget(null),
+    });
   };
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 gap-4 text-muted-foreground animate-pulse">
-        <PremiumMusicVisualizer active={true} />
-        <p className="text-sm font-medium">Đang tải thông tin bảo mật tài khoản...</p>
+      <div className="space-y-4 max-w-4xl mx-auto" aria-busy="true" aria-label="Đang tải liên kết tài khoản">
+        <div className="skeleton h-40 rounded-3xl" />
+        <div className="skeleton h-24 rounded-2xl" />
+        <div className="skeleton h-24 rounded-2xl" />
+        <div className="skeleton h-24 rounded-2xl" />
       </div>
     );
   }
@@ -116,19 +124,21 @@ export const LinkedAccountsTab: React.FC = () => {
   return (
     <div className="space-y-8 max-w-4xl mx-auto pb-12">
       {/* 1. HEADER CARD */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-950/40 via-background to-purple-950/20 border border-white/10 p-6 sm:p-8 backdrop-blur-xl shadow-2xl">
-        <div className="absolute top-0 right-0 -mt-12 -mr-12 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 -mb-12 -ml-12 w-64 h-64 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="relative overflow-hidden rounded-3xl card-base glass-frosted bg-mesh-brand border border-border p-6 sm:p-8 shadow-elevated">
+        <div className="absolute top-0 right-0 -mt-12 -mr-12 w-64 h-64 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 left-0 -mb-12 -ml-12 w-64 h-64 bg-wave-2/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            <div className="size-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/30 shrink-0">
-              <ShieldCheck className="w-7 h-7 text-white" />
+            <div className="size-14 rounded-2xl gradient-brand flex items-center justify-center shadow-brand shrink-0">
+              <ShieldCheck className="w-7 h-7 text-primary-foreground" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-2xl font-bold tracking-tight text-white">Bảo mật & Liên kết tài khoản</h2>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-2xl font-bold tracking-tight text-foreground">
+                  Bảo mật & Liên kết tài khoản
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-primary/12 text-primary border border-primary/25 flex items-center gap-1">
                   <Sparkles className="w-3 h-3" /> Enterprise Auth
                 </span>
               </div>
@@ -138,22 +148,26 @@ export const LinkedAccountsTab: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-white/5 border border-white/10 rounded-2xl px-4 py-3 flex items-center gap-3 shrink-0 self-stretch sm:self-auto justify-center">
+          <div className="bg-surface-2/80 border border-border rounded-2xl px-4 py-3 flex items-center gap-3 shrink-0 self-stretch sm:self-auto justify-center">
             <div className="text-right">
-              <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Phương thức kết nối</p>
-              <p className="text-lg font-bold text-white leading-none mt-0.5">{totalConnected} / 3</p>
+              <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                Phương thức kết nối
+              </p>
+              <p className="text-lg font-bold font-mono text-foreground leading-none mt-0.5">
+                {totalConnected} / 3
+              </p>
             </div>
-            <div className="size-9 rounded-xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-300">
+            <div className="size-9 rounded-xl bg-primary/12 border border-primary/25 flex items-center justify-center text-primary">
               <Link2 className="w-5 h-5" />
             </div>
           </div>
         </div>
 
         {/* CẢNH BÁO AN TOÀN ENTERPRISE */}
-        <div className="mt-6 bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex items-start gap-3.5">
-          <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-          <div className="text-xs text-amber-200/90 leading-relaxed">
-            <span className="font-bold text-amber-300">Quy tắc chống mất tài khoản (Account Lockout Prevention):</span> Hệ thống yêu cầu bạn phải duy trì ít nhất <strong>1 phương thức xác thực</strong> hoạt động. Bạn không thể hủy liên kết phương thức đăng nhập cuối cùng.
+        <div className="mt-6 bg-warning/10 border border-warning/25 rounded-2xl p-4 flex items-start gap-3.5">
+          <AlertTriangle className="w-5 h-5 text-warning shrink-0 mt-0.5" />
+          <div className="text-xs text-foreground/85 leading-relaxed">
+            <span className="font-bold text-warning">Quy tắc chống mất tài khoản (Account Lockout Prevention):</span> Hệ thống yêu cầu bạn phải duy trì ít nhất <strong>1 phương thức xác thực</strong> hoạt động. Bạn không thể hủy liên kết phương thức đăng nhập cuối cùng.
           </div>
         </div>
       </div>
@@ -166,16 +180,16 @@ export const LinkedAccountsTab: React.FC = () => {
 
         <div className="grid grid-cols-1 gap-4">
           {/* --- PROVIDER: EMAIL & PASSWORD --- */}
-          <div className="group relative overflow-hidden rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/10 p-5 transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="group card-base card-base--hover p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <div className="size-12 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0">
+              <div className="size-12 rounded-xl bg-primary/10 border border-primary/25 flex items-center justify-center text-primary shrink-0">
                 <Mail className="w-6 h-6" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h4 className="font-bold text-white text-base">Email & Mật khẩu</h4>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="font-bold text-foreground text-base">Email & Mật khẩu</h4>
                   {(pwdIdentity || user?.email) && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-success/12 text-success border border-success/25">
                       <CheckCircle2 className="w-3 h-3" /> Đã kết nối
                     </span>
                   )}
@@ -188,39 +202,41 @@ export const LinkedAccountsTab: React.FC = () => {
 
             <div className="flex items-center gap-3 self-end sm:self-auto">
               {(pwdIdentity || user?.email) ? (
-                <Link to="/forgot-password">
-                  <button className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-white transition-all flex items-center gap-2 cursor-pointer">
-                    <KeyRound className="w-3.5 h-3.5 text-indigo-400" /> Đổi mật khẩu
-                  </button>
-                </Link>
+                <Button asChild variant="secondary" className="rounded-xl text-xs font-semibold">
+                  <Link to={AUTH_PATHS.FORGOT_PASSWORD}>
+                    <KeyRound className="w-3.5 h-3.5 text-primary" /> Đổi mật khẩu
+                  </Link>
+                </Button>
               ) : (
-                <button className="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-xs font-semibold text-white transition-all flex items-center gap-2 shadow-lg shadow-indigo-500/20 cursor-pointer">
-                  <Plus className="w-3.5 h-3.5" /> Thêm Mật khẩu
-                </button>
+                <Button asChild variant="brand" className="rounded-xl text-xs font-semibold">
+                  <Link to={AUTH_PATHS.FORGOT_PASSWORD}>
+                    <Plus className="w-3.5 h-3.5" /> Thiết lập mật khẩu
+                  </Link>
+                </Button>
               )}
             </div>
           </div>
 
           {/* --- PROVIDER: GOOGLE OAUTH --- */}
-          <div className={cn(
-            "group relative overflow-hidden rounded-2xl border p-5 transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4",
-            googleIdentity
-              ? "bg-white/[0.04] border-white/15 shadow-lg shadow-black/20"
-              : "bg-white/[0.015] border-white/5 hover:border-white/15 opacity-80 hover:opacity-100"
-          )}>
+          <div
+            className={cn(
+              "group card-base p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4",
+              googleIdentity ? "card-base--hover border-border-strong/60" : "opacity-85 hover:opacity-100",
+            )}
+          >
             <div className="flex items-center gap-4">
-              <div className="size-12 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+              <div className="size-12 rounded-xl bg-surface-2 border border-border flex items-center justify-center shrink-0">
                 <FcGoogle className="w-7 h-7" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h4 className="font-bold text-white text-base">Google Sign-In</h4>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="font-bold text-foreground text-base">Google Sign-In</h4>
                   {googleIdentity ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-success/12 text-success border border-success/25">
                       <CheckCircle2 className="w-3 h-3" /> Đã liên kết
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white/5 text-gray-400 border border-white/10">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-muted text-muted-foreground border border-border">
                       Chưa kết nối
                     </span>
                   )}
@@ -233,55 +249,50 @@ export const LinkedAccountsTab: React.FC = () => {
 
             <div className="flex items-center gap-3 self-end sm:self-auto">
               {googleIdentity ? (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => handleUnlink("google")}
                   disabled={isUnlinking || totalConnected <= 1}
-                  className={cn(
-                    "px-4 py-2 rounded-xl border text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer",
-                    totalConnected <= 1
-                      ? "bg-red-500/5 border-red-500/10 text-red-400/50 cursor-not-allowed"
-                      : "bg-red-500/10 hover:bg-red-500/20 border-red-500/30 text-red-300 hover:text-red-200"
-                  )}
+                  className="rounded-xl text-xs font-semibold border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground"
                   title={totalConnected <= 1 ? "Không thể hủy liên kết phương thức duy nhất" : "Hủy liên kết tài khoản Google"}
                 >
                   {isUnlinking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Unlink className="w-3.5 h-3.5" />}
                   Hủy liên kết
-                </button>
+                </Button>
               ) : (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenLinkModal("google")}
-                    className="px-4 py-2 rounded-xl bg-white text-black hover:bg-gray-100 text-xs font-bold transition-all flex items-center gap-2 shadow-lg shadow-white/5 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Liên kết Google
-                  </button>
-                </div>
+                <Button
+                  type="button"
+                  variant="brand"
+                  onClick={() => handleOpenLinkModal("google")}
+                  className="rounded-xl text-xs font-semibold"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Liên kết Google
+                </Button>
               )}
             </div>
           </div>
 
           {/* --- PROVIDER: FACEBOOK OAUTH --- */}
-          <div className={cn(
-            "group relative overflow-hidden rounded-2xl border p-5 transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4",
-            facebookIdentity
-              ? "bg-white/[0.04] border-white/15 shadow-lg shadow-black/20"
-              : "bg-white/[0.015] border-white/5 hover:border-white/15 opacity-80 hover:opacity-100"
-          )}>
+          <div
+            className={cn(
+              "group card-base p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4",
+              facebookIdentity ? "card-base--hover border-border-strong/60" : "opacity-85 hover:opacity-100",
+            )}
+          >
             <div className="flex items-center gap-4">
-              <div className="size-12 rounded-xl bg-[#1877F2]/20 border border-[#1877F2]/40 flex items-center justify-center shrink-0">
-                <FaFacebook className="w-7 h-7 text-[#1877F2]" />
+              <div className="size-12 rounded-xl bg-surface-2 border border-border flex items-center justify-center shrink-0">
+                <FaFacebook className="w-7 h-7 text-info" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h4 className="font-bold text-white text-base">Facebook Sign-In</h4>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="font-bold text-foreground text-base">Facebook Sign-In</h4>
                   {facebookIdentity ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-success/12 text-success border border-success/25">
                       <CheckCircle2 className="w-3 h-3" /> Đã liên kết
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white/5 text-gray-400 border border-white/10">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-muted text-muted-foreground border border-border">
                       Chưa kết nối
                     </span>
                   )}
@@ -294,31 +305,26 @@ export const LinkedAccountsTab: React.FC = () => {
 
             <div className="flex items-center gap-3 self-end sm:self-auto">
               {facebookIdentity ? (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => handleUnlink("facebook")}
                   disabled={isUnlinking || totalConnected <= 1}
-                  className={cn(
-                    "px-4 py-2 rounded-xl border text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer",
-                    totalConnected <= 1
-                      ? "bg-red-500/5 border-red-500/10 text-red-400/50 cursor-not-allowed"
-                      : "bg-red-500/10 hover:bg-red-500/20 border-red-500/30 text-red-300 hover:text-red-200"
-                  )}
+                  className="rounded-xl text-xs font-semibold border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground"
                   title={totalConnected <= 1 ? "Không thể hủy liên kết phương thức duy nhất" : "Hủy liên kết tài khoản Facebook"}
                 >
                   {isUnlinking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Unlink className="w-3.5 h-3.5" />}
                   Hủy liên kết
-                </button>
+                </Button>
               ) : (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenLinkModal("facebook")}
-                    className="px-4 py-2 rounded-xl bg-[#1877F2] hover:bg-[#1877F2]/90 text-white text-xs font-bold transition-all flex items-center gap-2 shadow-lg shadow-[#1877F2]/20 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Liên kết Facebook
-                  </button>
-                </div>
+                <Button
+                  type="button"
+                  variant="brand"
+                  onClick={() => handleOpenLinkModal("facebook")}
+                  className="rounded-xl text-xs font-semibold"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Liên kết Facebook
+                </Button>
               )}
             </div>
           </div>
@@ -327,41 +333,43 @@ export const LinkedAccountsTab: React.FC = () => {
 
       {/* 3. MỞ RỘNG ENTERPRISE IDENTITIES (COMING SOON) */}
       <div className="space-y-4 pt-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground px-1 flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground px-1">
             Mở rộng chuẩn Enterprise (Sắp hỗ trợ)
           </h3>
-          <span className="text-[11px] text-gray-500 font-medium">Kiến trúc đa nhà cung cấp N-Identities</span>
+          <span className="text-[11px] text-muted-foreground font-medium">
+            Kiến trúc đa nhà cung cấp N-Identities
+          </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="rounded-2xl bg-white/[0.01] border border-white/5 p-4 flex items-center gap-3 opacity-50 select-none">
-            <div className="size-10 rounded-lg bg-white/5 flex items-center justify-center text-gray-400">
+          <div className="rounded-2xl bg-surface-1 border border-border p-4 flex items-center gap-3 opacity-60 select-none">
+            <div className="size-10 rounded-lg bg-muted flex items-center justify-center text-muted-foreground">
               <Github className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-bold text-white">GitHub OAuth</p>
-              <p className="text-[10px] text-gray-500">Dành cho Developer</p>
+              <p className="text-xs font-bold text-foreground">GitHub OAuth</p>
+              <p className="text-[10px] text-muted-foreground">Dành cho Developer</p>
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white/[0.01] border border-white/5 p-4 flex items-center gap-3 opacity-50 select-none">
-            <div className="size-10 rounded-lg bg-white/5 flex items-center justify-center text-gray-400">
+          <div className="rounded-2xl bg-surface-1 border border-border p-4 flex items-center gap-3 opacity-60 select-none">
+            <div className="size-10 rounded-lg bg-muted flex items-center justify-center text-muted-foreground">
               <FaApple className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-bold text-white">Apple ID</p>
-              <p className="text-[10px] text-gray-500">Bảo mật tuyệt đối</p>
+              <p className="text-xs font-bold text-foreground">Apple ID</p>
+              <p className="text-[10px] text-muted-foreground">Bảo mật tuyệt đối</p>
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white/[0.01] border border-white/5 p-4 flex items-center gap-3 opacity-50 select-none">
-            <div className="size-10 rounded-lg bg-white/5 flex items-center justify-center text-gray-400">
+          <div className="rounded-2xl bg-surface-1 border border-border p-4 flex items-center gap-3 opacity-60 select-none">
+            <div className="size-10 rounded-lg bg-muted flex items-center justify-center text-muted-foreground">
               <FaMicrosoft className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs font-bold text-white">Microsoft Entra ID</p>
-              <p className="text-[10px] text-gray-500">Doanh nghiệp</p>
+              <p className="text-xs font-bold text-foreground">Microsoft Entra ID</p>
+              <p className="text-[10px] text-muted-foreground">Doanh nghiệp</p>
             </div>
           </div>
         </div>
@@ -369,16 +377,16 @@ export const LinkedAccountsTab: React.FC = () => {
 
       {/* 4. MODAL TEST LIÊN KẾT NHANH (ON-DEMAND SIMULATED & OAUTH LINKING) */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="sm:max-w-md bg-[#0f0f13] border border-white/15 text-white p-6 rounded-3xl shadow-2xl">
+        <DialogContent className="sm:max-w-md bg-card text-card-foreground border-border p-6 rounded-3xl shadow-floating">
           <DialogHeader>
-            <div className="size-12 rounded-2xl bg-gradient-to-br from-indigo-500/20 to-purple-500/20 border border-indigo-500/30 flex items-center justify-center mb-3">
+            <div className="size-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-3">
               {selectedProvider === "google" ? (
                 <FcGoogle className="w-6 h-6" />
               ) : (
-                <FaFacebook className="w-6 h-6 text-[#1877F2]" />
+                <FaFacebook className="w-6 h-6 text-info" />
               )}
             </div>
-            <DialogTitle className="text-xl font-bold text-white">
+            <DialogTitle className="font-display text-xl font-bold text-foreground">
               Liên kết tài khoản {selectedProvider.toUpperCase()}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
@@ -388,77 +396,139 @@ export const LinkedAccountsTab: React.FC = () => {
 
           <div className="space-y-6 my-4">
             {/* Lựa chọn 1: OAuth Chuẩn */}
-            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3">
+            <div className="p-4 rounded-2xl bg-surface-1 border border-border space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <ExternalLink className="w-3.5 h-3.5 text-indigo-400" /> Chuẩn OAuth 2.0 Redirect
+                <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                  <ExternalLink className="w-3.5 h-3.5 text-primary" /> Chuẩn OAuth 2.0 Redirect
                 </span>
-                <span className="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full font-bold">Production</span>
+                <span className="text-[10px] bg-primary/12 text-primary px-2 py-0.5 rounded-full font-bold">
+                  Production
+                </span>
               </div>
-              <p className="text-[11px] text-gray-400 leading-normal">
+              <p className="text-[11px] text-muted-foreground leading-normal">
                 Chuyển hướng sang cổng xác thực chính thức của {selectedProvider.toUpperCase()} để xin quyền truy cập.
               </p>
-              <Link to={`${env.API_URL}/auth/${selectedProvider}`} className="block w-full">
-                <button
-                  type="button"
-                  className="w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {selectedProvider === "google" ? <FcGoogle className="w-4 h-4" /> : <FaFacebook className="w-4 h-4 text-[#1877F2]" />}
+              <Button asChild variant="secondary" className="w-full rounded-xl text-xs font-bold">
+                <a href={`${env.API_URL}/auth/${selectedProvider}`}>
+                  {selectedProvider === "google" ? (
+                    <FcGoogle className="w-4 h-4" />
+                  ) : (
+                    <FaFacebook className="w-4 h-4 text-info" />
+                  )}
                   Chuyển hướng xác thực ngay
-                </button>
-              </Link>
+                </a>
+              </Button>
             </div>
 
             <div className="relative flex items-center justify-center">
-              <span className="w-full border-t border-white/10" />
-              <span className="absolute bg-[#0f0f13] px-3 text-[10px] font-bold text-gray-500 uppercase">Hoặc Test Demo API</span>
+              <span className="w-full border-t border-border" />
+              <span className="absolute bg-card px-3 text-[10px] font-bold text-muted-foreground uppercase">
+                Hoặc Test Demo API
+              </span>
             </div>
 
             {/* Lựa chọn 2: Simulate Linking cho dev & test */}
-            <form onSubmit={handleSimulateLink} className="p-4 rounded-2xl bg-indigo-950/20 border border-indigo-500/30 space-y-3">
+            <form
+              onSubmit={handleSimulateLink}
+              className="p-4 rounded-2xl bg-primary/5 border border-primary/25 space-y-3"
+            >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-indigo-300 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-indigo-400" /> Mô phỏng Liên kết nhanh (Dev Test)
+                <span className="text-xs font-bold text-primary flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" /> Mô phỏng Liên kết nhanh (Dev Test)
                 </span>
-                <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full font-bold">Instant</span>
+                <span className="text-[10px] bg-success/12 text-success px-2 py-0.5 rounded-full font-bold">
+                  Instant
+                </span>
               </div>
-              <p className="text-[11px] text-gray-400 leading-normal">
+              <p className="text-[11px] text-muted-foreground leading-normal">
                 Cho phép bạn kiểm tra tính năng liên kết và hủy liên kết trực tiếp trên giao diện mà không cần cấu hình API Key từ Google/Facebook.
               </p>
 
-              <div className="space-y-2 pt-1">
-                <div>
-                  <label className="text-[11px] font-medium text-gray-400 block mb-1">Email giả lập từ Provider:</label>
-                  <input
+              <div className="space-y-2.5 pt-1">
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-medium text-muted-foreground">
+                    Email giả lập từ Provider:
+                  </Label>
+                  <Input
                     type="email"
                     value={testEmail}
                     onChange={(e) => setTestEmail(e.target.value)}
                     required
-                    className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
+                    className="h-9 text-xs font-mono"
                   />
                 </div>
-                <div>
-                  <label className="text-[11px] font-medium text-gray-400 block mb-1">Provider User ID:</label>
-                  <input
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-medium text-muted-foreground">
+                    Provider User ID:
+                  </Label>
+                  <Input
                     type="text"
                     value={testUserId}
                     onChange={(e) => setTestUserId(e.target.value)}
                     required
-                    className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
+                    className="h-9 text-xs font-mono"
                   />
                 </div>
               </div>
 
-              <button
+              <Button
                 type="submit"
+                variant="brand"
+                loading={isLinking}
                 disabled={isLinking}
-                className="w-full mt-2 py-2.5 px-4 rounded-xl bg-indigo-500 hover:bg-indigo-600 disabled:opacity-50 text-white text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/20 cursor-pointer"
+                className="w-full mt-2 rounded-xl text-xs font-bold"
               >
-                {isLinking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                {!isLinking && <Check className="w-4 h-4" />}
                 Xác nhận Liên kết Demo ngay
-              </button>
+              </Button>
             </form>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* 5. DIALOG XÁC NHẬN HỦY LIÊN KẾT */}
+      <Dialog
+        open={!!unlinkTarget}
+        onOpenChange={(open) => {
+          if (!open) setUnlinkTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm bg-card text-card-foreground border border-border/70 rounded-2xl shadow-floating">
+          <DialogHeader>
+            <DialogTitle className="font-display text-lg font-bold text-foreground">
+              Hủy liên kết {unlinkTarget?.toUpperCase()}?
+            </DialogTitle>
+            <DialogDescription className="text-sm text-muted-foreground">
+              Bạn sẽ không thể đăng nhập bằng tài khoản{" "}
+              <strong className="text-foreground uppercase">{unlinkTarget}</strong>{" "}
+              cho đến khi liên kết lại.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setUnlinkTarget(null)}
+              disabled={isUnlinking}
+              className="rounded-xl font-semibold"
+            >
+              Giữ lại
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={confirmUnlink}
+              disabled={isUnlinking}
+              className="rounded-xl font-bold"
+            >
+              {isUnlinking ? (
+                <Loader2 className="size-4 mr-1.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Unlink className="size-4 mr-1.5" aria-hidden="true" />
+              )}
+              Hủy liên kết
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

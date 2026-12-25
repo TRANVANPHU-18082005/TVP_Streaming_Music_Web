@@ -30,6 +30,8 @@ import {
   getTopSevenSchema,
   recommendationFeedbackSchema,
   recommendationRefreshSchema,
+  getUpNextSchema,
+  getHiddenGemsSchema,
 } from "../validations/track.validation";
 
 const router = express.Router();
@@ -64,6 +66,20 @@ router.get(
   "/recommendations",
   optionalAuth,
   recommendationController.getRecommendedTracks,
+);
+
+router.get(
+  "/recommendations/up-next",
+  optionalAuth,
+  validate(getUpNextSchema),
+  recommendationController.getUpNextTracks,
+);
+
+router.get(
+  "/recommendations/hidden-gems",
+  optionalAuth,
+  validate(getHiddenGemsSchema),
+  recommendationController.getHiddenGems,
 );
 
 router.post(

@@ -30,7 +30,7 @@ import { Music2 } from "lucide-react";
 
 const TrackPreviewRow = memo(({ track }: { track: ITrack }) => {
   return (
-    <div className="flex items-center gap-3 px-5 py-3 border-b border-border">
+    <div className="flex items-center gap-3.5 px-5 py-3.5 border-b border-border/60 bg-surface-1/40">
       {track.coverImage ? (
         <ImageWithFallback
           src={track.coverImage}
@@ -39,12 +39,12 @@ const TrackPreviewRow = memo(({ track }: { track: ITrack }) => {
           loading="lazy"
         />
       ) : (
-        <div className="w-14 h-14 rounded-xl bg-muted flex items-center justify-center shrink-0 ring-1 ring-border">
+        <div className="w-14 h-14 rounded-xl bg-surface-2 flex items-center justify-center shrink-0 ring-1 ring-border">
           <Music2 className="w-6 h-6 text-muted-foreground" aria-hidden />
         </div>
       )}
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-foreground truncate">
+        <p className="font-display text-sm font-bold text-foreground truncate">
           {track.title}
         </p>
         <p className="text-xs text-muted-foreground truncate mt-0.5">
@@ -268,7 +268,7 @@ export const ForMeSheet = memo(({ track, trackIds, isOpen, onClose, onAppend, on
           >
             <HandleBar />
             <TrackPreviewRow track={track} />
-            <div className="py-2">
+            <div className="px-2.5 py-2 space-y-0.5 max-h-[58dvh] overflow-y-auto custom-scrollbar">
               {actions.map((action) => (
                 <ActionButton key={action.label} {...action} />
               ))}

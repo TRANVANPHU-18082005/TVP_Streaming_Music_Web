@@ -1,13 +1,20 @@
 import type { ReactNode } from "react";
-import { Lock, LogIn, Music2, Users } from "lucide-react";
+import { Lock, LogIn, Music2, Users, Loader2 } from "lucide-react";
 import { motion } from "framer-motion";
+import { Button } from "@/components/ui/button";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import type { MusicRoom } from "../types/room.types";
-import { ROOM_THEMES } from "../types/room.types";
+import { formatRoomTrackArtist } from "../types/room.types";
 
 const SPRING = { type: "spring", stiffness: 340, damping: 28 } as const;
 
-export type RoomGateKind = "login" | "password" | "full" | "blocked" | "loading" | "join";
+export type RoomGateKind =
+  | "login"
+  | "password"
+  | "full"
+  | "blocked"
+  | "loading"
+  | "join";
 
 interface Props {
   kind: RoomGateKind;
@@ -37,13 +44,12 @@ export const RoomGate = ({
   if (kind === "loading") {
     return (
       <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-background px-4 text-center">
-        <div className="spinner" />
+        <Loader2 className="size-7 text-primary animate-spin" />
         <p className="text-sm text-muted-foreground">{title}</p>
       </div>
     );
   }
 
-  const theme = room ? ROOM_THEMES[room.theme] ?? ROOM_THEMES.bar : null;
   const cover = room?.currentTrack?.coverImage || room?.coverImage;
 
   let icon: ReactNode = <Music2 className="size-7 text-primary" />;
@@ -56,57 +62,67 @@ export const RoomGate = ({
         <ImageWithFallback
           src={cover}
           alt=""
-          aria-hidden
-          className="absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-3xl"
+          aria-hidden="true"
+          className="absolute inset-0 size-full scale-110 object-cover opacity-25 blur-3xl"
         />
       )}
-      <div className="absolute inset-0 bg-gradient-to-b from-background/40 via-background/75 to-background" />
+      <div className="absolute inset-0 bg-gradient-to-b from-background/40 via-background/80 to-background" />
 
       <motion.div
-        initial={{ opacity: 0, y: 16, scale: 0.98 }}
+        initial={{ opacity: 0, y: 14, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={SPRING}
-        className="glass-frosted shadow-floating relative z-10 w-full max-w-md rounded-3xl p-6 text-center sm:p-8"
+        className="relative z-10 w-full max-w-md rounded-3xl border border-border/75 bg-card/90 backdrop-blur-2xl p-6 text-center shadow-floating sm:p-8"
       >
-        <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-2xl bg-primary/15">
+        <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-2xl bg-primary/12 border border-primary/20">
           {icon}
         </div>
-        {kind === "join" && theme && (
-          <p className="text-xs font-semibold" style={{ color: theme.accent }}>
+
+        {kind === "join" && (
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary mb-1">
             Tham gia với vai thành viên
           </p>
         )}
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-2 text-sm text-muted-foreground">{description}</p>}
+
+        <h1 className="text-2xl font-bold font-display tracking-tight text-foreground">
+          {title}
+        </h1>
+        {description && (
+          <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+            {description}
+          </p>
+        )}
 
         {kind === "join" && room && (
           <>
-            <div className="mt-5 flex items-center gap-3 rounded-2xl border border-border/60 bg-background/50 p-3 text-left">
+            <div className="mt-5 flex items-center gap-3 rounded-2xl border border-border/65 bg-surface-1/80 p-3 text-left">
               <ImageWithFallback
-                src={room.currentTrack?.coverImage || "/placeholder.png"}
+                src={room.currentTrack?.coverImage}
                 alt=""
-                className="size-14 shrink-0 rounded-xl object-cover"
+                className="size-14 shrink-0 rounded-xl object-cover bg-media-surface"
               />
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold">
+                <p className="truncate text-sm font-semibold text-foreground">
                   {room.currentTrack?.title || "Phòng đang chờ bài đầu tiên"}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  Host {room.host?.fullName || room.host?.username || "Host"}
+                <p className="truncate text-xs text-muted-foreground mt-0.5">
+                  {room.currentTrack
+                    ? `${formatRoomTrackArtist(room.currentTrack)} · Host ${room.host?.fullName || room.host?.username || "Ẩn danh"}`
+                    : `Host ${room.host?.fullName || room.host?.username || "Ẩn danh"}`}
                 </p>
               </div>
             </div>
             <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1">
-                <Users className="size-3.5" />
-                {room.memberCount}/{room.maxMembers} người
+              <span className="inline-flex items-center gap-1 rounded-full bg-surface-1 border border-border/65 px-3 py-1 font-mono tabular-nums">
+                <Users className="size-3.5 text-primary" />
+                {room.memberCount}/{room.maxMembers}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1">
-                <Music2 className="size-3.5" />
+              <span className="inline-flex items-center gap-1 rounded-full bg-surface-1 border border-border/65 px-3 py-1 font-mono tabular-nums">
+                <Music2 className="size-3.5 text-primary" />
                 {room.roomCode}
               </span>
               {!room.isPublic && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1">
+                <span className="inline-flex items-center gap-1 rounded-full bg-warning/12 border border-warning/25 text-warning px-3 py-1">
                   <Lock className="size-3.5" />
                   Riêng tư
                 </span>
@@ -115,34 +131,50 @@ export const RoomGate = ({
           </>
         )}
 
-        {kind === "password" && (
-          <input
-            type="password"
-            value={password}
-            onChange={(event) => onPasswordChange?.(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") onPrimary?.();
+        {kind === "password" ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              onPrimary?.();
             }}
-            placeholder="Mật khẩu"
-            className="mt-5 w-full rounded-xl border border-border bg-input px-4 py-3 text-sm outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
-          />
+            className="mt-5 space-y-4"
+          >
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => onPasswordChange?.(event.target.value)}
+              placeholder="Nhập mật khẩu phòng"
+              autoFocus
+              className="w-full rounded-2xl border border-border/75 bg-surface-1/90 px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/55 focus:ring-2 focus:ring-ring/40"
+            />
+            {onPrimary && primaryLabel && (
+              <Button
+                type="submit"
+                disabled={!password.trim()}
+                className="w-full rounded-full py-3 h-11 font-semibold shadow-brand"
+              >
+                {primaryLabel}
+              </Button>
+            )}
+          </form>
+        ) : (
+          onPrimary &&
+          primaryLabel && (
+            <Button
+              type="button"
+              onClick={onPrimary}
+              className="mt-6 w-full rounded-full py-3 h-11 font-semibold shadow-brand"
+            >
+              {primaryLabel}
+            </Button>
+          )
         )}
 
-        {onPrimary && primaryLabel && (
-          <button
-            type="button"
-            onClick={onPrimary}
-            className="pressable mt-6 w-full rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground shadow-brand"
-            style={theme ? { background: theme.accent } : undefined}
-          >
-            {primaryLabel}
-          </button>
-        )}
         {onBack && (
           <button
             type="button"
             onClick={onBack}
-            className="mt-3 w-full text-sm text-muted-foreground transition-colors hover:text-foreground"
+            className="mt-3 w-full py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             {backLabel}
           </button>

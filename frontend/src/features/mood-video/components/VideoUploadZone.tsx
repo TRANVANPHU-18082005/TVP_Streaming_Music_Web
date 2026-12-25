@@ -1,6 +1,7 @@
 "use client";
-import React, { useState, useCallback } from "react";
-import { UploadCloud, FileVideo, X } from "lucide-react";
+
+import React, { useState, useCallback, useEffect } from "react";
+import { UploadCloud, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface VideoUploadZoneProps {
@@ -18,13 +19,19 @@ export const VideoUploadZone = ({
     typeof value === "string" ? value : null,
   );
 
+  useEffect(() => {
+    if (value instanceof File) {
+      const url = URL.createObjectURL(value);
+      setPreview(url);
+      return () => URL.revokeObjectURL(url);
+    }
+    setPreview(typeof value === "string" && value ? value : null);
+  }, [value]);
+
   const handleFileChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
-      if (file) {
-        onChange(file);
-        setPreview(URL.createObjectURL(file));
-      }
+      if (file) onChange(file);
     },
     [onChange],
   );
@@ -35,10 +42,10 @@ export const VideoUploadZone = ({
         className={cn(
           "relative rounded-2xl border-2 border-dashed transition-all",
           error
-            ? "border-destructive/50 bg-destructive/5"
-            : "border-border/60 hover:border-primary/40 bg-muted/5",
+            ? "border-destructive/60 bg-destructive/5"
+            : "border-border hover:border-primary/50 bg-surface-1/60",
           preview
-            ? "aspect-[9/16] w-48 mx-auto overflow-hidden"
+            ? "aspect-[9/16] w-48 mx-auto overflow-hidden bg-media-bg"
             : "p-8 text-center",
         )}
       >
@@ -46,35 +53,35 @@ export const VideoUploadZone = ({
           <>
             <video
               src={preview}
-              className="h-full w-full object-cover"
+              className="size-full object-cover"
               muted
               autoPlay
               loop
+              playsInline
             />
             <button
-              onClick={() => {
-                setPreview(null);
-                onChange(null);
-              }}
-              className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white hover:bg-black"
+              type="button"
+              onClick={() => onChange(null)}
+              aria-label="Gỡ video"
+              className="absolute top-2 right-2 p-1.5 rounded-full bg-overlay/75 text-media-fg hover:bg-overlay transition-colors"
             >
-              <X className="size-4" />
+              <X className="size-4" aria-hidden="true" />
             </button>
           </>
         ) : (
           <label className="flex flex-col items-center cursor-pointer">
-            <div className="p-3 rounded-full bg-primary/10 mb-3">
-              <UploadCloud className="size-6 text-primary" />
+            <div className="p-3 rounded-full bg-primary/10 border border-primary/20 mb-3">
+              <UploadCloud className="size-6 text-primary" aria-hidden="true" />
             </div>
-            <span className="text-sm font-bold">
-              Drop your Canvas video here
+            <span className="text-sm font-bold text-foreground">
+              Kéo thả hoặc chọn video Canvas
             </span>
             <span className="text-xs text-muted-foreground mt-1">
-              MP4, WebM (Max 20MB)
+              MP4, MOV, WebM (Tối đa 20MB)
             </span>
             <input
               type="file"
-              accept="video/*"
+              accept="video/mp4,video/quicktime,video/webm"
               className="hidden"
               onChange={handleFileChange}
             />
@@ -82,7 +89,7 @@ export const VideoUploadZone = ({
         )}
       </div>
       {error && (
-        <p className="text-[11px] text-destructive font-medium">{error}</p>
+        <p className="text-xs text-destructive font-medium">{error}</p>
       )}
     </div>
   );

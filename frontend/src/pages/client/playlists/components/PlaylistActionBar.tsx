@@ -7,18 +7,13 @@ import {
   Shuffle,
   ListMusic,
   MoreHorizontal,
+  PenSquare,
+  Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PlaylistLikeButton } from "@/features/interaction/components/LikeButton";
+import { getContrastInk, type Palette } from "@/utils/color";
 import type { IPlaylistDetail } from "@/features/playlist/types";
-
-type Palette = {
-  hex: string;
-  r: (opacity: number) => string;
-  heroGradient: string;
-  hslChannels: string;
-  glowShadow: string;
-};
 
 export interface PlaylistActionBarProps {
   playlist: IPlaylistDetail;
@@ -33,6 +28,8 @@ export interface PlaylistActionBarProps {
   onPlay: (e?: React.MouseEvent) => void;
   onShuffle: () => void;
   onManageTracks: () => void;
+  onEditMeta?: () => void;
+  onDelete?: () => void;
 }
 
 const SP_SNAPPY = { type: "spring", stiffness: 440, damping: 28 } as const;
@@ -45,11 +42,11 @@ const ActionIconButton = React.forwardRef<
     ref={ref}
     type="button"
     className={cn(
-      "size-10 sm:size-11 rounded-full flex items-center justify-center",
-      "border border-border/50 bg-background/25 backdrop-blur-sm",
-      "text-foreground/70 hover:text-foreground hover:bg-muted/60 hover:border-border",
+      "size-9 sm:size-11 shrink-0 rounded-full flex items-center justify-center shadow-raised",
+      "border border-border/60 bg-card/85 backdrop-blur-sm",
+      "text-foreground/80 hover:text-foreground hover:bg-surface-2 hover:border-border-strong",
       "transition-all duration-150 active:scale-90",
-      "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40",
+      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
       "disabled:opacity-40 disabled:cursor-not-allowed",
       className,
     )}
@@ -59,16 +56,6 @@ const ActionIconButton = React.forwardRef<
   </button>
 ));
 ActionIconButton.displayName = "ActionIconButton";
-
-const TooltipAction: React.FC<{
-  label: string;
-  icon: React.ReactNode;
-  onClick: () => void;
-}> = ({ label, icon, onClick }) => (
-  <ActionIconButton onClick={onClick} aria-label={label}>
-    {icon}
-  </ActionIconButton>
-);
 
 export const PlaylistActionBar = memo<PlaylistActionBarProps>(
   ({
@@ -84,14 +71,19 @@ export const PlaylistActionBar = memo<PlaylistActionBarProps>(
     onPlay,
     onShuffle,
     onManageTracks,
+    onEditMeta,
+    onDelete,
   }) => {
     const isCompact = density === "compact";
-    const playSz = isCompact ? "size-12" : "size-14 sm:size-16";
-    const playIconSz = isCompact ? "size-5" : "size-6 sm:size-7";
-    const ctrlSz = isCompact ? "size-10" : "size-10 sm:size-11";
+    const playSz = isCompact ? "size-11" : "size-12 sm:size-14";
+    const playIconSz = isCompact ? "size-4" : "size-5 sm:size-6";
+    const ctrlSz = isCompact ? "size-9" : "size-9 sm:size-11";
     const ctrlIconSz = isCompact ? "size-3.5" : "size-4";
     const canPlay = hasTracks && !isLoadingPlay;
     const canShuffle = hasTracks && !isLoadingShuffle;
+    const inkClass =
+      getContrastInk(palette.hex) === "dark" ? "text-media-bg" : "text-media-fg";
+
     const handleMore = useCallback(
       (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -99,24 +91,25 @@ export const PlaylistActionBar = memo<PlaylistActionBarProps>(
       },
       [playlist, handleMoreOptions],
     );
+
     return (
       <div
-        className="flex items-center gap-3"
+        className="flex items-center flex-nowrap gap-2 sm:gap-2.5 shrink-0"
         role="toolbar"
-        aria-label="Playlist controls"
+        aria-label="Điều khiển phát playlist"
       >
         <motion.button
           type="button"
           onClick={onPlay}
           disabled={!canPlay}
-          aria-label={isPlaying ? "Pause playlist" : "Play playlist"}
+          aria-label={isPlaying ? "Tạm dừng playlist" : "Phát playlist"}
           aria-pressed={isPlaying}
           className={cn(
             playSz,
-            "rounded-full flex items-center justify-center shrink-0 shadow-lg",
+            "rounded-full flex items-center justify-center shrink-0 shadow-brand border border-border/20",
             "transition-[box-shadow,transform] duration-300",
             "disabled:opacity-60 disabled:cursor-not-allowed",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
           )}
           style={{
             backgroundColor: palette.hex,
@@ -138,7 +131,7 @@ export const PlaylistActionBar = memo<PlaylistActionBarProps>(
                 transition={{ duration: 0.15 }}
               >
                 <Loader2
-                  className={cn(playIconSz, "text-white animate-spin")}
+                  className={cn(playIconSz, inkClass, "animate-spin")}
                   aria-hidden="true"
                 />
               </motion.span>
@@ -151,7 +144,7 @@ export const PlaylistActionBar = memo<PlaylistActionBarProps>(
                 transition={SP_SNAPPY}
               >
                 <Pause
-                  className={cn(playIconSz, "text-white fill-white")}
+                  className={cn(playIconSz, inkClass, "fill-current")}
                   aria-hidden="true"
                 />
               </motion.span>
@@ -164,7 +157,7 @@ export const PlaylistActionBar = memo<PlaylistActionBarProps>(
                 transition={SP_SNAPPY}
               >
                 <Play
-                  className={cn(playIconSz, "text-white fill-white ml-0.5")}
+                  className={cn(playIconSz, inkClass, "fill-current ml-0.5")}
                   aria-hidden="true"
                 />
               </motion.span>
@@ -172,22 +165,11 @@ export const PlaylistActionBar = memo<PlaylistActionBarProps>(
           </AnimatePresence>
         </motion.button>
 
-        <motion.button
-          type="button"
+        <ActionIconButton
           onClick={onShuffle}
           disabled={!canShuffle}
-          aria-label="Shuffle playlist"
-          className={cn(
-            ctrlSz,
-            "rounded-full flex items-center justify-center border border-border/50",
-            "bg-background/30 backdrop-blur-sm text-foreground/70",
-            "hover:text-foreground hover:bg-muted/60 hover:border-border",
-            "transition-colors duration-150",
-            "disabled:opacity-40 disabled:cursor-not-allowed",
-            "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40",
-          )}
-          whileTap={canShuffle ? { scale: 0.9 } : undefined}
-          transition={SP_SNAPPY}
+          aria-label="Phát ngẫu nhiên"
+          className={ctrlSz}
         >
           {isLoadingShuffle ? (
             <Loader2
@@ -197,28 +179,59 @@ export const PlaylistActionBar = memo<PlaylistActionBarProps>(
           ) : (
             <Shuffle className={ctrlIconSz} aria-hidden="true" />
           )}
-        </motion.button>
+        </ActionIconButton>
 
-        <PlaylistLikeButton id={playlist._id} variant="detail" />
+        <PlaylistLikeButton
+          id={playlist._id}
+          variant="detail"
+          className={cn("shrink-0", ctrlSz)}
+        />
 
         {isOwner && (
           <>
-            <TooltipAction
-              label="Add tracks"
-              icon={<ListMusic className={ctrlIconSz} aria-hidden="true" />}
+            <ActionIconButton
               onClick={onManageTracks}
-            />
+              aria-label="Quản lý bài hát"
+              title="Quản lý bài hát"
+              className={ctrlSz}
+            >
+              <ListMusic className={ctrlIconSz} aria-hidden="true" />
+            </ActionIconButton>
+
+            {!isCompact && onEditMeta && (
+              <ActionIconButton
+                onClick={onEditMeta}
+                aria-label="Chỉnh sửa thông tin"
+                title="Chỉnh sửa thông tin"
+                className={cn(ctrlSz, "hidden md:inline-flex")}
+              >
+                <PenSquare className={ctrlIconSz} aria-hidden="true" />
+              </ActionIconButton>
+            )}
+
+            {!isCompact && onDelete && (
+              <ActionIconButton
+                onClick={onDelete}
+                aria-label="Xóa danh sách phát"
+                title="Xóa danh sách phát"
+                className={cn(
+                  ctrlSz,
+                  "hidden md:inline-flex hover:text-destructive hover:bg-destructive/10 hover:border-destructive/35",
+                )}
+              >
+                <Trash2 className={ctrlIconSz} aria-hidden="true" />
+              </ActionIconButton>
+            )}
           </>
         )}
 
-        <div className="flex-1" aria-hidden="true" />
-        <button
-          className="rounded-full flex items-center justify-center border border-border/50  size-10  bg-background/30 backdrop-blur-sm text-foreground/70 hover:text-foreground hover:bg-muted/60 hover:border-border active:scale-90 transition-all"
-          aria-label="More options"
+        <ActionIconButton
           onClick={handleMore}
+          aria-label="Tùy chọn khác"
+          className={ctrlSz}
         >
-          <MoreHorizontal className="size-6" strokeWidth={2} />
-        </button>
+          <MoreHorizontal className="size-4 sm:size-5" strokeWidth={2} />
+        </ActionIconButton>
       </div>
     );
   },

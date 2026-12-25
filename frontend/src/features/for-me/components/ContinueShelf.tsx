@@ -60,16 +60,10 @@ const ContinueHeader = memo(({ viewAllHref }: { viewAllHref: string }) => (
   <div className="flex items-start justify-between gap-4 mb-7 sm:mb-8">
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <div
-          className="flex items-center justify-center size-6 rounded-md"
-          style={{
-            background: "hsl(var(--wave-3) / 0.12)",
-            color: "hsl(var(--wave-3))",
-          }}
-        >
+        <div className="flex items-center justify-center size-6 rounded-md bg-wave-3/12 text-wave-3">
           <ListMusic className="size-3.5" />
         </div>
-        <span className="text-overline" style={{ color: "hsl(var(--wave-3))" }}>
+        <span className="text-overline text-wave-3">
           Tiếp tục nghe
         </span>
       </div>
@@ -90,10 +84,9 @@ const ContinueHeader = memo(({ viewAllHref }: { viewAllHref: string }) => (
       to={viewAllHref}
       className={cn(
         "group flex items-center gap-1.5 shrink-0 mt-1",
-        "text-sm font-medium text-wave-3 opacity-70",
+        "text-sm font-medium text-wave-3 opacity-80",
         "hover:text-wave-3 transition-colors duration-200 hover:opacity-100",
       )}
-      style={{ "--tw-text-opacity": 1 } as React.CSSProperties}
     >
       <span>Mở Dành cho tôi</span>
       <ChevronRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type TouchEvent, type WheelEvent } from "react";
 import { QueryErrorResult } from "@/components/ui/QueryState";
+import { Button } from "@/components/ui/button";
+import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import { Link } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { Sparkles } from "lucide-react";
@@ -286,17 +288,23 @@ export const ForMePage = () => {
 
   if (isLoading || (!data && !isError)) {
     return (
-      <div className="flex h-dvh w-full flex-col items-center justify-center gap-4 bg-black">
+      <div className="relative flex h-dvh w-full flex-col items-center justify-center gap-4 media-stage overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute size-72 rounded-full bg-primary/12 blur-3xl"
+        />
         <ForMeHeader />
         <PremiumMusicVisualizer active />
-        <p className="text-sm text-white/80">Đang tải đề xuất của bạn...</p>
+        <p className="relative text-sm font-medium text-media-fg-muted">
+          Đang tải đề xuất của bạn...
+        </p>
       </div>
     );
   }
 
   if (isError) {
     return (
-      <div className="flex h-dvh w-full flex-col items-center justify-center gap-4 bg-black px-6 text-center">
+      <div className="flex h-dvh w-full flex-col items-center justify-center gap-4 media-stage px-6 text-center">
         <ForMeHeader />
         <QueryErrorResult error={error} onRetry={() => { void refetch(); }} />
       </div>
@@ -305,7 +313,7 @@ export const ForMePage = () => {
 
   if (showPicker) {
     return (
-      <div className="relative h-dvh w-full overflow-hidden bg-black">
+      <div className="relative h-dvh w-full overflow-hidden media-stage">
         <ForMeHeader />
         <ForMeGenrePicker
           onSkip={skipTaste}
@@ -317,13 +325,17 @@ export const ForMePage = () => {
 
   if (!current) {
     return (
-      <div className="flex h-dvh w-full flex-col items-center justify-center gap-4 bg-black px-6 text-center">
+      <div className="flex h-dvh w-full flex-col items-center justify-center gap-4 media-stage px-6 text-center">
         <ForMeHeader />
-        <Sparkles className="h-10 w-10 text-white/30" />
-        <p className="text-base text-white/80">Chưa có bài hát phù hợp.</p>
-        <Link to={CLIENT_PATHS.HOME} className="text-sm font-semibold text-white underline">
-          Về trang chủ
-        </Link>
+        <div className="flex size-14 items-center justify-center rounded-2xl bg-media-surface/80 border border-media-border/15 shadow-raised">
+          <Sparkles className="h-6 w-6 text-primary" aria-hidden="true" />
+        </div>
+        <p className="font-display text-lg font-semibold text-media-fg">
+          Chưa có bài hát phù hợp.
+        </p>
+        <Button asChild variant="secondary" className="rounded-full mt-1">
+          <Link to={CLIENT_PATHS.HOME}>Về trang chủ</Link>
+        </Button>
       </div>
     );
   }
@@ -340,7 +352,7 @@ export const ForMePage = () => {
   const hideUI = relaxMode || (lyricsOpen && !controlsVisible);
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-black">
+    <div className="relative h-dvh w-full overflow-hidden media-stage">
       <div className="absolute inset-x-0 top-0 z-[60] pointer-events-auto">
         <ForMeHeader />
       </div>
@@ -368,9 +380,9 @@ export const ForMePage = () => {
       </AnimatePresence>
 
       {!user && sourceIsForMe && index >= 4 && !hideUI && (
-        <div className="absolute left-1/2 top-28 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border border-white/15 bg-black/60 px-4 py-2 text-xs text-white backdrop-blur-md">
+        <div className="absolute left-1/2 top-28 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border border-media-border/15 bg-media-surface/80 px-4 py-2 text-xs text-media-fg backdrop-blur-xl shadow-floating">
           <span>Đăng nhập để giữ gu nghe của bạn.</span>
-          <Link to={AUTH_PATHS.LOGIN} className="font-semibold underline">
+          <Link to={AUTH_PATHS.LOGIN} className="font-semibold text-primary hover:underline">
             Đăng nhập
           </Link>
         </div>
@@ -409,12 +421,19 @@ export const ForMePage = () => {
           />
         </div>
         {!hideUI && (
-          <aside data-tour="for-me-tracks-list" className="hidden w-80 shrink-0 flex-col border-l border-white/10 bg-black/50 pt-16 lg:flex">
-            <p className="px-4 pb-2 text-xs font-semibold uppercase tracking-wide text-white/60">
-              Tiếp theo
-            </p>
+          <aside data-tour="for-me-tracks-list" className="hidden w-80 shrink-0 flex-col border-l border-media-border/12 bg-media-surface/65 backdrop-blur-2xl pt-16 lg:flex">
+            <div className="flex items-center justify-between px-4 pb-3">
+              <p className="font-display text-xs font-bold uppercase tracking-widest text-media-fg-muted">
+                Tiếp theo
+              </p>
+              {upcoming.length > 0 && (
+                <span className="rounded-full bg-media-border/10 px-2 py-0.5 font-mono text-[11px] tabular-nums text-media-fg-muted/80">
+                  {upcoming.length}
+                </span>
+              )}
+            </div>
             {upcoming.length === 0 ? (
-              <p className="px-4 text-sm text-white/50">
+              <p className="px-4 text-sm text-media-fg-muted">
                 {sessionEnded ? "Hết phiên này." : "Hết danh sách phiên này."}
               </p>
             ) : (
@@ -424,18 +443,18 @@ export const ForMePage = () => {
                     <button
                       type="button"
                       onClick={() => dispatch(jumpToIndex(queueIndex))}
-                      className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-white/10"
+                      className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-media-border/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                     >
-                      <img
+                      <ImageWithFallback
                         src={track?.coverImage}
-                        alt=""
-                        className="h-12 w-12 rounded-lg object-cover"
+                        alt={track?.title ?? "Bài hát"}
+                        className="h-12 w-12 shrink-0 rounded-lg object-cover ring-1 ring-media-border/15"
                       />
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-semibold text-white">
+                        <span className="block truncate text-sm font-semibold text-media-fg">
                           {track?.title ?? "Bài hát"}
                         </span>
-                        <span className="block truncate text-xs text-white/60">
+                        <span className="block truncate text-xs text-media-fg-muted">
                           {track?.reason ?? "Trong phiên này"}
                         </span>
                       </span>
@@ -449,7 +468,7 @@ export const ForMePage = () => {
         )}
       </div>
       {sessionEnded && atEnd && !hideUI ? (
-        <div className="absolute inset-x-0 bottom-16 z-30 max-h-[38vh] overflow-y-auto bg-black/85 lg:hidden">
+        <div className="absolute inset-x-0 bottom-16 z-30 max-h-[38vh] overflow-y-auto border-t border-media-border/15 bg-media-surface/92 backdrop-blur-2xl shadow-floating lg:hidden">
           <ForMeEndShelf />
         </div>
       ) : null}

@@ -42,13 +42,13 @@ import { albumKeys } from "@/features/album";
 const AlbumPreviewRow = memo(({ album }: { album: IAlbum }) => {
   const typeLabel = {
     album: "Album",
-    single: "Single",
+    single: "Đĩa đơn",
     ep: "EP",
-    compilation: "Compilation",
+    compilation: "Tuyển tập",
   }[album.type ?? "album"];
 
   return (
-    <div className="flex items-center gap-3 px-5 py-3 border-b border-border">
+    <div className="flex items-center gap-3.5 px-5 py-3.5 border-b border-border/60 bg-surface-1/40">
       {album.coverImage ? (
         <ImageWithFallback
           src={album.coverImage}
@@ -57,33 +57,33 @@ const AlbumPreviewRow = memo(({ album }: { album: IAlbum }) => {
           loading="lazy"
         />
       ) : (
-        <div className="w-14 h-14 rounded-xl bg-muted flex items-center justify-center shrink-0 ring-1 ring-border">
+        <div className="w-14 h-14 rounded-xl bg-surface-2 flex items-center justify-center shrink-0 ring-1 ring-border">
           <Disc3 className="w-6 h-6 text-muted-foreground" aria-hidden />
         </div>
       )}
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-foreground truncate">
+        <p className="font-display text-sm font-bold text-foreground truncate">
           {album.title}
         </p>
         <p className="text-xs text-muted-foreground truncate mt-0.5">
           {typeof album.artist === "object" ? album.artist?.name : ""}
         </p>
-        <div className="flex items-center gap-2 mt-1">
-          <span className="text-[10px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md text-muted-foreground bg-muted">
+        <div className="flex items-center gap-2 mt-1 flex-wrap">
+          <span className="text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded-md text-muted-foreground bg-surface-2/80 border border-border/60">
             {typeLabel}
           </span>
           {album.releaseYear && (
-            <span className="text-[10px] text-muted-foreground">
+            <span className="text-[10px] font-mono tabular-nums text-muted-foreground">
               {album.releaseYear}
             </span>
           )}
           {album.totalTracks !== undefined && (
-            <span className="text-[10px] text-muted-foreground">
+            <span className="text-[10px] font-mono tabular-nums text-muted-foreground">
               {album.totalTracks} bài
             </span>
           )}
           {album.totalDuration && (
-            <span className="text-[10px] text-muted-foreground">
+            <span className="text-[10px] font-mono tabular-nums text-muted-foreground">
               {formatDuration(album.totalDuration)}
             </span>
           )}
@@ -250,7 +250,7 @@ export const AlbumSheet = memo(
         },
       ];
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [album?._id, onOpenAddToPlaylistSheet, onClose]);
+    }, [album?._id, isThisAlbumPlaying, onOpenAddToPlaylistSheet, onClose]);
 
     return (
       <>
@@ -270,7 +270,7 @@ export const AlbumSheet = memo(
             >
               <HandleBar />
               <AlbumPreviewRow album={album} />
-              <div className="py-2">
+              <div className="px-2.5 py-2 space-y-0.5 max-h-[60dvh] overflow-y-auto custom-scrollbar">
                 {actions.map((action) => (
                   <ActionButton key={action.label} {...action} />
                 ))}

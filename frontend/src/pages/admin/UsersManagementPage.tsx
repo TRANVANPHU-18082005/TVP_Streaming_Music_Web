@@ -49,16 +49,18 @@ import { UserDetailDrawer } from "@/features/user/components/UserDetailDrawer";
 import { BulkActionsBar } from "@/features/user/components/BulkActionsBar";
 import { exportUsersToCSV } from "@/features/user/utils/exportUsers";
 
-// --- Hooks Mới ---
+// --- Hooks ---
 import { useUserParams } from "@/features/user/hooks/useUserParams";
 import { useUsersQuery } from "@/features/user/hooks/useUsersQuery";
 import { useUserMutations } from "@/features/user/hooks/useUserMutations";
 import { useSmartBack } from "@/hooks/useSmartBack";
-import { WaveformLoader } from "@/components/ui/MusicLoadingEffects";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { IUser } from "@/features/user";
-import { Genrepageskeleton } from "@/features/genre";
 
 const UsersManagementPage = () => {
+  const onBack = useSmartBack();
+  const isOffline = !useOnlineStatus();
+
   // --- 1. STATE MANAGEMENT (URL) ---
   const {
     filterParams,
@@ -69,7 +71,9 @@ const UsersManagementPage = () => {
   } = useUserParams(APP_CONFIG.PAGINATION_LIMIT);
 
   // --- 2. DATA FETCHING ---
-  const { data, isLoading, isError, error, refetch } = useUsersQuery(filterParams);
+  const { data, isLoading, isError, error, refetch } =
+    useUsersQuery(filterParams);
+
   // --- 3. MUTATIONS ---
   const {
     createUserAsync,
@@ -85,18 +89,38 @@ const UsersManagementPage = () => {
   const [userToBlock, setUserToBlock] = useState<IUser | null>(null);
   const [userToDelete, setUserToDelete] = useState<IUser | null>(null);
   const [userToView, setUserToView] = useState<IUser | null>(null);
-  
-  // Bulk selection state
-  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [isBulkRunning, setIsBulkRunning] = useState(false);
 
-  // Bóc tách data an toàn
-  const userData = data?.users || [];
+  // Bulk selection state
+  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(
+    new Set(),
+  );
+
+  const userData: IUser[] = data?.users || [];
   const meta = data?.meta || {
     totalPages: 1,
     totalItems: 0,
     page: 1,
     pageSize: APP_CONFIG.PAGINATION_LIMIT,
   };
+
+  // --- HELPERS ---
+  const runToggleBlock = (id: string) =>
+    new Promise<void>((resolve, reject) => {
+      toggleBlockUser(id, {
+        onSuccess: () => resolve(),
+        onError: (err) => reject(err),
+      });
+    });
+
+  const runDeleteUser = (id: string) =>
+    new Promise<void>((resolve, reject) => {
+      deleteUser(id, {
+        onSuccess: () => resolve(),
+        onError: (err) => reject(err),
+      });
+    });
 
   // --- HANDLERS ---
   const handleOpenCreate = () => {
@@ -109,19 +133,13 @@ const UsersManagementPage = () => {
     setIsModalOpen(true);
   };
 
-  // 🔥 Xử lý Form Submit (Nhận FormData từ UserModal)
   const handleFormSubmit = async (formData: FormData) => {
-    try {
-      if (userToEdit) {
-        await updateUserAsync({ id: userToEdit._id, data: formData });
-      } else {
-        await createUserAsync(formData);
-      }
-      setIsModalOpen(false);
-    } catch (error) {
-      console.error("Failed to save user", error);
-      // Giữ modal mở nếu lỗi để user sửa
+    if (userToEdit) {
+      await updateUserAsync({ id: userToEdit._id, data: formData });
+    } else {
+      await createUserAsync(formData);
     }
+    setIsModalOpen(false);
   };
 
   const handleConfirmBlock = () => {
@@ -137,10 +155,14 @@ const UsersManagementPage = () => {
       deleteUser(userToDelete._id, {
         onSuccess: () => {
           setUserToDelete(null);
-          // If viewing this user, close the drawer
           if (userToView?._id === userToDelete._id) {
             setUserToView(null);
           }
+          setSelectedUserIds((prev) => {
+            const next = new Set(prev);
+            next.delete(userToDelete._id);
+            return next;
+          });
         },
       });
     }
@@ -157,63 +179,74 @@ const UsersManagementPage = () => {
     if (selectedUserIds.size === userData.length) {
       setSelectedUserIds(new Set());
     } else {
-      setSelectedUserIds(new Set(userData.map((u: IUser) => u._id)));
+      setSelectedUserIds(new Set(userData.map((u) => u._id)));
     }
   };
 
   const toggleSelectUser = (id: string) => {
-    const newSet = new Set(selectedUserIds);
-    if (newSet.has(id)) {
-      newSet.delete(id);
-    } else {
-      newSet.add(id);
-    }
-    setSelectedUserIds(newSet);
+    setSelectedUserIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
   };
 
   const handleBulkBlock = async () => {
-    // In a real production scenario, you would have a bulkBlock API. 
-    // Here we'll execute sequentially or promise.all (sequentially is safer for not spamming if no bulk api)
     const ids = Array.from(selectedUserIds);
+    setIsBulkRunning(true);
     try {
       for (const id of ids) {
-        const user = userData.find((u: IUser) => u._id === id);
+        const user = userData.find((u) => u._id === id);
         if (user && user.isActive) {
-          await toggleBlockUser(id);
+          await runToggleBlock(id);
         }
       }
       setSelectedUserIds(new Set());
-    } catch (e) {
-      console.error(e);
+    } catch {
+      // handled by mutation onError
+    } finally {
+      setIsBulkRunning(false);
     }
   };
 
   const handleBulkUnblock = async () => {
     const ids = Array.from(selectedUserIds);
+    setIsBulkRunning(true);
     try {
       for (const id of ids) {
-        const user = userData.find((u: IUser) => u._id === id);
+        const user = userData.find((u) => u._id === id);
         if (user && !user.isActive) {
-          await toggleBlockUser(id);
+          await runToggleBlock(id);
         }
       }
       setSelectedUserIds(new Set());
-    } catch (e) {
-      console.error(e);
+    } catch {
+      // handled by mutation onError
+    } finally {
+      setIsBulkRunning(false);
     }
   };
 
-  const handleBulkDelete = async () => {
+  const handleConfirmBulkDelete = async () => {
     const ids = Array.from(selectedUserIds);
-    if (confirm(`Bạn có chắc chắn muốn xóa ${ids.length} người dùng? Hành động này không thể hoàn tác.`)) {
-      try {
-        for (const id of ids) {
-          await deleteUser(id);
-        }
-        setSelectedUserIds(new Set());
-      } catch (e) {
-        console.error(e);
+    setIsBulkRunning(true);
+    try {
+      for (const id of ids) {
+        await runDeleteUser(id);
       }
+      setSelectedUserIds(new Set());
+      if (userToView && ids.includes(userToView._id)) {
+        setUserToView(null);
+      }
+      setBulkDeleteOpen(false);
+    } catch {
+      // handled by mutation onError
+    } finally {
+      setIsBulkRunning(false);
     }
   };
 
@@ -223,7 +256,7 @@ const UsersManagementPage = () => {
     if (roleLower === "admin") {
       return (
         <Badge variant="destructive" className="gap-1">
-          <ShieldAlert className="size-3" /> Admin
+          <ShieldAlert className="size-3" /> Quản trị
         </Badge>
       );
     }
@@ -231,46 +264,31 @@ const UsersManagementPage = () => {
       return (
         <Badge
           variant="secondary"
-          className="bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400 gap-1 hover:bg-amber-200"
+          className="bg-warning/15 text-warning border border-warning/25 gap-1 hover:bg-warning/20"
         >
-          <Shield className="size-3" /> Artist
+          <Shield className="size-3" /> Nghệ sĩ
         </Badge>
       );
     }
     return (
       <Badge variant="outline" className="gap-1 text-muted-foreground">
-        <UsersIcon className="size-3" /> User
+        <UsersIcon className="size-3" /> Người dùng
       </Badge>
     );
   };
 
-  const onBack = useSmartBack();
   const hasResults = userData.length > 0;
-  const isFiltering = Boolean(filterParams.keyword);
+  const isFiltering = Boolean(
+    filterParams.keyword ||
+      (filterParams.role && filterParams.role !== "all") ||
+      filterParams.isActive !== undefined ||
+      filterParams.isVerified !== undefined,
+  );
+  const busy = isMutating || isBulkRunning;
 
-  const isOffline = !navigator.onLine;
-  // ── Error state ─────────────────────────────────────────────────────────
-  if (isLoading && !hasResults) {
-    return <Genrepageskeleton cardCount={meta.pageSize} />;
-  }
-  // Switching
-  if (isLoading && hasResults) {
-    return <WaveformLoader glass={false} text="Đang tải" />;
-  }
-  // Deep Error
-  if (isError && !hasResults) {
+  if (isOffline && !hasResults) {
     return (
-      <>
-        <div className="section-container space-y-6 sm:space-y-8 pt-4 pb-4">
-          <QueryErrorResult error={error} onRetry={refetch} />
-        </div>
-      </>
-    );
-  }
-  // Offline
-  if (isOffline) {
-    return (
-      <div className="section-container space-y-6 sm:space-y-8 pt-4 pb-4">
+      <div className="section-container space-y-6 pt-4 pb-4">
         <MusicResult
           variant="error-network"
           onRetry={refetch}
@@ -280,97 +298,122 @@ const UsersManagementPage = () => {
     );
   }
 
+  if (isError && !hasResults) {
+    return (
+      <div className="section-container space-y-6 pt-4 pb-4">
+        <QueryErrorResult error={error} onRetry={refetch} />
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-8 pb-12">
+    <div className="space-y-6 pb-16">
       {/* --- HEADER --- */}
       <PageHeader
-        title="Users Management"
-        subtitle={`Managing ${meta.totalItems} members and their permissions.`}
+        title="Quản lý người dùng"
+        subtitle={`Đang quản lý ${meta.totalItems} thành viên và phân quyền trên hệ thống.`}
         action={
           <Button
+            type="button"
             onClick={handleOpenCreate}
-            className="shadow-md bg-primary text-primary-foreground hover:bg-primary/90 font-bold px-6"
+            className="bg-primary text-primary-foreground hover:bg-primary/90 font-semibold px-5 shadow-raised"
           >
-            <Plus className="size-4 mr-2" /> Add User
+            <Plus className="size-4 mr-2" /> Thêm người dùng
           </Button>
         }
       />
-      
+
       {/* --- STATS CARDS --- */}
       <UserStatsCards />
-      <div className="bg-card rounded-2xl shadow-sm">
-        {/* --- FILTERS --- */}
-        <UserFilters
-          params={filterParams}
-          onSearch={handleSearch}
-          onFilterChange={handleFilterChange}
-          onReset={clearFilters}
-          onExport={handleExportCSV}
-        />
-      </div>
+
+      {/* --- FILTERS --- */}
+      <UserFilters
+        params={filterParams}
+        onSearch={handleSearch}
+        onFilterChange={handleFilterChange}
+        onReset={clearFilters}
+        onExport={handleExportCSV}
+      />
+
+      {/* --- TABLE --- */}
       {isLoading ? (
         <TableSkeleton
           rows={meta.pageSize || APP_CONFIG.PAGINATION_LIMIT}
-          cols={5}
+          cols={6}
           hasAvatar={true}
         />
       ) : !hasResults ? (
-        !isLoading && !isFiltering ? (
+        !isFiltering ? (
           <MusicResult
-            variant="empty-genres"
-            description="Genre hiện đang trống"
+            variant="empty"
+            title="Chưa có người dùng nào"
+            description="Hãy thêm tài khoản đầu tiên hoặc đợi thành viên đăng ký."
+            action={{
+              label: "Thêm người dùng",
+              icon: Plus,
+              onClick: handleOpenCreate,
+            }}
           />
         ) : (
           <MusicResult
-            variant="empty-genres"
-            description="Không có kết quả! Thử bộ lọc khác "
+            variant="empty"
+            title="Không tìm thấy người dùng"
+            description="Không có kết quả khớp với bộ lọc hiện tại. Hãy thử điều kiện khác."
             onClearFilters={clearFilters}
             onBack={onBack}
           />
         )
       ) : (
-        <div className="rounded-xl border bg-card shadow-sm overflow-hidden pb-12 sm:pb-0">
+        <div className="rounded-2xl border border-border bg-card shadow-raised overflow-hidden">
           <Table>
             <TableHeader>
-              <TableRow className="bg-muted/50 hover:bg-muted/50">
-                <TableHead className="w-[40px] px-4">
-                  <input 
-                    type="checkbox" 
-                    className="rounded border-gray-300 text-primary focus:ring-primary size-4 cursor-pointer"
-                    checked={userData.length > 0 && selectedUserIds.size === userData.length}
+              <TableRow className="bg-muted/40 hover:bg-muted/40">
+                <TableHead className="w-[44px] px-4">
+                  <input
+                    type="checkbox"
+                    aria-label="Chọn tất cả người dùng trên trang"
+                    className="rounded border-border text-primary focus:ring-primary size-4 cursor-pointer accent-primary"
+                    checked={
+                      userData.length > 0 &&
+                      selectedUserIds.size === userData.length
+                    }
                     onChange={toggleSelectAll}
                   />
                 </TableHead>
-                <TableHead className="w-[300px]">User Info</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead className="w-[300px]">Thông tin người dùng</TableHead>
+                <TableHead>Vai trò</TableHead>
+                <TableHead>Trạng thái</TableHead>
                 <TableHead className="hidden md:table-cell">
-                  Joined Date
+                  Ngày tham gia
                 </TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead className="text-right">Thao tác</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {userData.map((user: IUser) => (
-                <TableRow 
-                  key={user._id} 
+              {userData.map((user) => (
+                <TableRow
+                  key={user._id}
                   className={cn(
                     "group cursor-pointer transition-colors",
-                    selectedUserIds.has(user._id) && "bg-primary/5"
+                    selectedUserIds.has(user._id) && "bg-primary/5",
                   )}
                   onClick={() => setUserToView(user)}
                 >
-                  <TableCell className="px-4" onClick={(e) => e.stopPropagation()}>
-                    <input 
-                      type="checkbox" 
-                      className="rounded border-gray-300 text-primary focus:ring-primary size-4 cursor-pointer"
+                  <TableCell
+                    className="px-4"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={`Chọn ${user.fullName}`}
+                      className="rounded border-border text-primary focus:ring-primary size-4 cursor-pointer accent-primary"
                       checked={selectedUserIds.has(user._id)}
                       onChange={() => toggleSelectUser(user._id)}
                     />
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-3">
-                      <Avatar className="size-9 border">
+                      <Avatar className="size-9 border border-border">
                         <AvatarImage
                           src={user.avatar}
                           alt={user.username}
@@ -380,11 +423,11 @@ const UsersManagementPage = () => {
                           {getInitialsTextAvartar(user?.fullName)}
                         </AvatarFallback>
                       </Avatar>
-                      <div className="flex flex-col">
-                        <span className="font-medium text-sm text-foreground truncate max-w-[150px]">
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-medium text-sm text-foreground truncate max-w-[180px]">
                           {user.fullName}
                         </span>
-                        <span className="text-xs text-muted-foreground truncate max-w-[150px]">
+                        <span className="text-xs text-muted-foreground truncate max-w-[180px]">
                           {user.email}
                         </span>
                       </div>
@@ -396,24 +439,27 @@ const UsersManagementPage = () => {
                       variant={user.isActive ? "default" : "destructive"}
                       className={cn(
                         "rounded-full font-medium shadow-none",
-                        user.isActive
-                          ? "bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25 border-emerald-500/20 dark:text-emerald-400"
-                          : "",
+                        user.isActive &&
+                          "bg-success/15 text-success hover:bg-success/20 border border-success/25",
                       )}
                     >
-                      {user.isActive ? "Active" : "Blocked"}
+                      {user.isActive ? "Hoạt động" : "Bị khóa"}
                     </Badge>
                   </TableCell>
-                  <TableCell className="hidden md:table-cell text-muted-foreground text-xs font-mono">
-                    {new Date(user.createdAt).toLocaleDateString("en-US", {
+                  <TableCell className="hidden md:table-cell text-muted-foreground text-xs font-mono tabular-nums">
+                    {new Date(user.createdAt).toLocaleDateString("vi-VN", {
                       year: "numeric",
-                      month: "short",
-                      day: "numeric",
+                      month: "2-digit",
+                      day: "2-digit",
                     })}
                   </TableCell>
-                  <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex justify-end items-center gap-2">
+                  <TableCell
+                    className="text-right"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex justify-end items-center gap-1.5">
                       <Button
+                        type="button"
                         variant="ghost"
                         size="sm"
                         onClick={(e) => {
@@ -422,42 +468,45 @@ const UsersManagementPage = () => {
                         }}
                         className="h-8 hidden md:flex opacity-0 group-hover:opacity-100 transition-opacity"
                       >
-                        <PenSquare className="size-4 mr-2" /> Sửa
+                        <PenSquare className="size-3.5 mr-1.5" /> Sửa
                       </Button>
-                      
+
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
+                            type="button"
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8 text-muted-foreground"
                           >
                             <MoreHorizontal className="size-4" />
-                            <span className="sr-only">Open menu</span>
+                            <span className="sr-only">Mở menu thao tác</span>
                           </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-40">
-                          <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                        <DropdownMenuContent align="end" className="w-44">
+                          <DropdownMenuLabel>Thao tác</DropdownMenuLabel>
 
-                          <DropdownMenuItem onClick={() => handleOpenEdit(user)}>
-                            <PenSquare className="mr-2 size-4" /> Edit Details
+                          <DropdownMenuItem
+                            onClick={() => handleOpenEdit(user)}
+                          >
+                            <PenSquare className="mr-2 size-4" /> Chỉnh sửa
                           </DropdownMenuItem>
 
                           <DropdownMenuItem
                             onClick={() => setUserToBlock(user)}
                             className={cn(
                               user.isActive
-                                ? "text-destructive focus:text-destructive focus:bg-destructive/10"
-                                : "text-emerald-600 focus:text-emerald-600 focus:bg-emerald-500/10",
+                                ? "text-warning focus:text-warning focus:bg-warning/10"
+                                : "text-success focus:text-success focus:bg-success/10",
                             )}
                           >
                             {user.isActive ? (
                               <>
-                                <Lock className="mr-2 size-4" /> Block User
+                                <Lock className="mr-2 size-4" /> Khóa tài khoản
                               </>
                             ) : (
                               <>
-                                <Unlock className="mr-2 size-4" /> Unblock User
+                                <Unlock className="mr-2 size-4" /> Mở khóa
                               </>
                             )}
                           </DropdownMenuItem>
@@ -468,7 +517,7 @@ const UsersManagementPage = () => {
                             onClick={() => setUserToDelete(user)}
                             className="text-destructive focus:text-destructive focus:bg-destructive/10"
                           >
-                            <Trash2 className="mr-2 size-4" /> Delete Account
+                            <Trash2 className="mr-2 size-4" /> Xóa tài khoản
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -480,10 +529,10 @@ const UsersManagementPage = () => {
           </Table>
         </div>
       )}
-      {/* --- PAGINATION --- */}
 
+      {/* --- PAGINATION --- */}
       {!isLoading && userData.length > 0 && (
-        <div className="bg-card border rounded-2xl p-4 shadow-sm">
+        <div className="bg-card border border-border rounded-2xl p-4 shadow-raised">
           <Pagination
             currentPage={meta.page}
             totalPages={meta.totalPages}
@@ -493,6 +542,7 @@ const UsersManagementPage = () => {
           />
         </div>
       )}
+
       {/* ================= MODALS ================= */}
 
       {/* 1. Create/Edit User Modal */}
@@ -513,14 +563,14 @@ const UsersManagementPage = () => {
         onConfirm={handleConfirmBlock}
         isLoading={isMutating}
         title={
-          userToBlock?.isActive ? "Block User Account" : "Restore User Access"
+          userToBlock?.isActive ? "Khóa tài khoản người dùng" : "Mở khóa tài khoản"
         }
         description={
           userToBlock?.isActive
-            ? `Are you sure you want to block ${userToBlock.fullName}? They will immediately be logged out and lose access to the platform.`
-            : `Are you sure you want to unblock ${userToBlock?.fullName}? They will regain full access immediately.`
+            ? `Bạn có chắc muốn khóa ${userToBlock.fullName}? Người dùng sẽ bị đăng xuất và tạm ngưng quyền truy cập.`
+            : `Bạn có chắc muốn mở khóa ${userToBlock?.fullName}? Người dùng sẽ khôi phục đầy đủ quyền truy cập.`
         }
-        confirmLabel={userToBlock?.isActive ? "Yes, Block" : "Yes, Unblock"}
+        confirmLabel={userToBlock?.isActive ? "Khóa tài khoản" : "Mở khóa"}
         isDestructive={userToBlock?.isActive}
       />
 
@@ -530,26 +580,38 @@ const UsersManagementPage = () => {
         onCancel={() => setUserToDelete(null)}
         onConfirm={handleConfirmDelete}
         isLoading={isMutating}
-        title="Permanently Delete User?"
+        title="Xóa vĩnh viễn người dùng?"
         description={
           <span>
-            Are you sure you want to delete{" "}
+            Bạn có chắc muốn xóa tài khoản{" "}
             <strong className="text-foreground">
               {userToDelete?.fullName}
             </strong>
             ?
             <br />
-            <span className="text-destructive font-bold text-sm mt-2 block bg-destructive/10 p-2 rounded border border-destructive/20">
-              This action cannot be undone. All data associated with this user
-              will be permanently removed.
+            <span className="text-destructive font-medium text-sm mt-2 block bg-destructive/10 p-2.5 rounded-lg border border-destructive/20">
+              Hành động này không thể hoàn tác. Mọi dữ liệu gắn với tài khoản sẽ
+              bị xóa khỏi hệ thống.
             </span>
           </span>
         }
-        confirmLabel="Yes, Delete Permanently"
+        confirmLabel="Xóa vĩnh viễn"
         isDestructive
       />
-      
-      {/* 4. User Detail Drawer */}
+
+      {/* 4. Bulk Delete Confirmation */}
+      <ConfirmationModal
+        isOpen={bulkDeleteOpen}
+        onCancel={() => setBulkDeleteOpen(false)}
+        onConfirm={handleConfirmBulkDelete}
+        isLoading={isBulkRunning}
+        title={`Xóa ${selectedUserIds.size} người dùng đã chọn?`}
+        description="Hành động này không thể hoàn tác. Toàn bộ tài khoản được chọn sẽ bị xóa vĩnh viễn khỏi hệ thống."
+        confirmLabel="Xóa tất cả"
+        isDestructive
+      />
+
+      {/* 5. User Detail Drawer */}
       <UserDetailDrawer
         isOpen={!!userToView}
         onClose={() => setUserToView(null)}
@@ -565,15 +627,15 @@ const UsersManagementPage = () => {
           setUserToDelete(user);
         }}
       />
-      
-      {/* 5. Bulk Actions Bar */}
+
+      {/* 6. Bulk Actions Bar */}
       <BulkActionsBar
         selectedCount={selectedUserIds.size}
         onClearSelection={() => setSelectedUserIds(new Set())}
         onBlockSelected={handleBulkBlock}
         onUnblockSelected={handleBulkUnblock}
-        onDeleteSelected={handleBulkDelete}
-        isPending={isMutating}
+        onDeleteSelected={() => setBulkDeleteOpen(true)}
+        isPending={busy}
       />
     </div>
   );

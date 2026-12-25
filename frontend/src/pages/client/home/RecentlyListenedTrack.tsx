@@ -38,28 +38,16 @@ const slideUpVariants = {
 const ChartHeader = memo(({ viewAllHref }: { viewAllHref: string }) => (
   <div className="flex items-start justify-between gap-4 mb-7 sm:mb-8">
     <div className="flex flex-col gap-2">
-      {/* Eyebrow — wave-1 (brand violet) tint */}
       <div className="flex items-center gap-2">
-        <div
-          className="flex items-center justify-center size-6 rounded-md"
-          style={{
-            background: "hsl(var(--brand-glow) / 0.12)",
-            color: "hsl(var(--brand-glow))",
-          }}
-        >
+        <div className="flex items-center justify-center size-6 rounded-md bg-primary/12 text-primary border border-primary/20">
           <BellElectric className="size-3.5" aria-hidden="true" />
         </div>
-        <span
-          className="text-overline"
-          style={{ color: "hsl(var(--brand-glow))" }}
-        >
-          Lịch sử
-        </span>
+        <span className="text-overline text-primary">Lịch sử</span>
       </div>
 
       <h2
-        className="text-section-title text-foreground leading-tight"
-        id="top-featured-tracks-heading"
+        className="text-section-title font-display text-foreground leading-tight"
+        id="recently-played-heading"
       >
         Nghe gần đây
       </h2>
@@ -70,15 +58,10 @@ const ChartHeader = memo(({ viewAllHref }: { viewAllHref: string }) => (
       </p>
     </div>
 
-    {/* View all */}
     <Link
       to={viewAllHref}
-      className={cn(
-        "group flex items-center gap-1.5 shrink-0 mt-1",
-        "text-sm font-medium text-brand opacity-70",
-        "hover:text-brand transition-colors duration-200 hover:opacity-100",
-      )}
-      aria-label="Xem tất cả bảng xếp hạng"
+      className="group inline-flex items-center gap-1.5 shrink-0 mt-1 rounded-full px-3 py-1.5 text-xs sm:text-sm font-semibold text-primary bg-primary/[0.06] border border-primary/15 hover:bg-primary/12 hover:border-primary/30 transition-colors"
+      aria-label="Xem tất cả lịch sử nghe"
     >
       <span>Xem tất cả</span>
       <ChevronRight
@@ -201,25 +184,18 @@ export const RecentlyListenedTrack = () => {
     return (
       <section
         className="section-block section-block--alt"
-        aria-labelledby="top-featured-tracks-heading"
+        aria-labelledby="recently-played-heading"
         aria-busy="true"
       >
         <div className="section-container">
-          {/* Wave-1 tinted divider — mirrors FeaturedPlaylists */}
           <div
             className="hidden lg:block h-px mb-8"
             style={{
-              background: `linear-gradient(
-                to right,
-                transparent,
-                hsl(var(--wave-6) / 0.3) 30%,
-                hsl(var(--wave-6) / 0.3) 70%,
-                transparent
-              )`,
-              boxShadow: "0 0 8px hsl(var(--wave-6) / 0.1)",
+              background:
+                "linear-gradient(to right, transparent, hsl(var(--primary) / 0.25) 30%, hsl(var(--primary) / 0.22) 70%, transparent)",
             }}
           />
-          <ChartHeader viewAllHref="/charts" />
+          <ChartHeader viewAllHref={CLIENT_PATHS.TRACK_HISTORY} />
           <SkeletonGrid count={TOP_N} />
         </div>
       </section>
@@ -235,23 +211,17 @@ export const RecentlyListenedTrack = () => {
     return (
       <section
         className="section-block section-block--alt"
-        aria-labelledby="top-featured-tracks-heading"
+        aria-labelledby="recently-played-heading"
       >
         <div className="section-container">
           <div
             className="hidden lg:block h-px mb-8"
             style={{
-              background: `linear-gradient(
-                to right,
-                transparent,
-                hsl(var(--wave-6) / 0.3) 30%,
-                hsl(var(--wave-6) / 0.3) 70%,
-                transparent
-              )`,
-              boxShadow: "0 0 8px hsl(var(--wave-6) / 0.1)",
+              background:
+                "linear-gradient(to right, transparent, hsl(var(--primary) / 0.25) 30%, hsl(var(--primary) / 0.22) 70%, transparent)",
             }}
           />
-          <ChartHeader viewAllHref="/charts" />
+          <ChartHeader viewAllHref={CLIENT_PATHS.TRACK_HISTORY} />
           <AnimatePresence mode="wait">
             <motion.div key="error" {...slideUpVariants}>
               <QueryErrorResult error={tracksError} onRetry={handleRetry} />
@@ -269,23 +239,17 @@ export const RecentlyListenedTrack = () => {
     return (
       <section
         className="section-block section-block--alt"
-        aria-labelledby="top-featured-tracks-heading"
+        aria-labelledby="recently-played-heading"
       >
         <div className="section-container">
           <div
             className="hidden lg:block h-px mb-8"
             style={{
-              background: `linear-gradient(
-                to right,
-                transparent,
-                hsl(var(--wave-6) / 0.3) 30%,
-                hsl(var(--wave-6) / 0.3) 70%,
-                transparent
-              )`,
-              boxShadow: "0 0 8px hsl(var(--wave-6) / 0.1)",
+              background:
+                "linear-gradient(to right, transparent, hsl(var(--primary) / 0.25) 30%, hsl(var(--primary) / 0.22) 70%, transparent)",
             }}
           />
-          <ChartHeader viewAllHref="/charts" />
+          <ChartHeader viewAllHref={CLIENT_PATHS.TRACK_HISTORY} />
           <AnimatePresence mode="wait">
             <motion.div key="error" {...slideUpVariants}>
               <MusicResult variant="error-network" onRetry={refetchTracks} />
@@ -299,42 +263,31 @@ export const RecentlyListenedTrack = () => {
   return (
     <>
       <div
-        className="block h-px"
+        className="h-px"
         style={{
-          background: `linear-gradient(
-              to right,
-              transparent,
-              hsl(var(--wave-6) / 0.3) 30%,
-              hsl(var(--wave-6) / 0.28) 70%,
-              transparent
-            )`,
-          boxShadow: "0 0 8px hsl(var(--wave-6) / 0.1)",
+          background:
+            "linear-gradient(to right, transparent, hsl(var(--primary) / 0.25) 30%, hsl(var(--primary) / 0.22) 70%, transparent)",
         }}
       />
       <section
         className="section-block section-block--alt relative overflow-hidden transition-colors duration-300"
-        aria-labelledby="top-featured-tracks-heading"
+        aria-labelledby="recently-played-heading"
       >
-        {/* Ambient orbs — decorative depth layer */}
-        <SectionAmbient style="wave-6" />
+        <SectionAmbient style="brand" />
 
         <div className="section-container relative z-[1]">
-          {/* Section header — same anatomy as PlaylistsHeader */}
           <ChartHeader viewAllHref={CLIENT_PATHS.TRACK_HISTORY} />
 
-          {/* Track list + live-update overlay */}
-          {/* Track list + live-update overlay */}
           <div className="relative">
             <AnimatePresence mode="popLayout" initial={false}>
-              {/* Bọc motion.div vào đây để nhận ref */}
               <motion.div
-                key="recently-played-container" // Cần có key để AnimatePresence nhận diện
-                layout // Giúp các bài hát bên dưới tự động nhảy lên mượt mà
+                key="recently-played-container"
+                layout
               >
                 <TrackList
                   {...trackListProps}
                   maxHeight={500}
-                  moodColor={`var(--wave-6)`}
+                  moodColor="var(--primary)"
                   skeletonCount={APP_CONFIG.PAGINATION_LIMIT}
                   staggerAnimation={true}
                 />

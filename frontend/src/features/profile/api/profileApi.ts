@@ -62,12 +62,12 @@ const profileApi = {
   },
 
   /**
-   * 6. Cập nhật hồ sơ (Hỗ trợ upload ảnh qua FormData)
+   * 6. Cập nhật hồ sơ (Hỗ trợ upload ảnh qua FormData, dùng /users/profile để cleanup ảnh cũ trên Cloudinary)
    */
   updateProfile: async (data: FormData) => {
     const isFormData = data instanceof FormData;
     const response = await api.patch<ApiResponse<IUser>>(
-      "/profile/update",
+      "/users/profile",
       data,
       {
         headers: {

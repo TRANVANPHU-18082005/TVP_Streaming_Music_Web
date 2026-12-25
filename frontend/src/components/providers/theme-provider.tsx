@@ -6,7 +6,7 @@ import {
   type Theme,
   type Skin,
 } from "@/hooks/useTheme";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 
 type ThemeProviderProps = {
   children: React.ReactNode;
@@ -31,6 +31,16 @@ export function ThemeProvider({
     defaultTheme === "light" ? "light" : "dark",
   );
   const [isMounted, setIsMounted] = useState(false);
+  const transitionTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+      document.documentElement.classList.remove("theme-transitioning");
+    };
+  }, []);
 
   // 2. Load dữ liệu từ localStorage sau khi Component đã mount (Client-side)
   useEffect(() => {
@@ -67,22 +77,35 @@ export function ThemeProvider({
   }, [theme, skin, isMounted]);
 
   // 4. Memoize value để tránh re-render Provider vô ích
-  const value = useMemo(
-    () => ({
+  const value = useMemo(() => {
+    const triggerThemeTransition = () => {
+      const root = window.document.documentElement;
+      root.classList.add("theme-transitioning");
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+      transitionTimerRef.current = window.setTimeout(() => {
+        root.classList.remove("theme-transitioning");
+        transitionTimerRef.current = null;
+      }, 420);
+    };
+
+    return {
       theme,
       resolvedTheme,
       skin,
       setTheme: (t: Theme) => {
+        triggerThemeTransition();
         localStorage.setItem(storageKey, t);
         setTheme(t);
       },
       setSkin: (s: Skin) => {
+        triggerThemeTransition();
         localStorage.setItem(skinStorageKey, s);
         setSkin(s);
       },
-    }),
-    [theme, resolvedTheme, skin, storageKey, skinStorageKey],
-  );
+    };
+  }, [theme, resolvedTheme, skin, storageKey, skinStorageKey]);
 
   // 5. Ngăn chặn Flash bằng cách return null hoặc một Fragment trong lúc chờ mount
   // (Nếu bạn dùng Next.js, điều này cực kỳ quan trọng)

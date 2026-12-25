@@ -6,11 +6,15 @@ import { profileKeys } from "../utils/profileKeys";
  * 1. Hook Dashboard (Sử dụng cho cả HomePage và ProfilePage)
  * @param mode 'essential' (Dữ liệu nhẹ cho Home) | 'full' (Đầy đủ cho Profile)
  */
-export const useProfileDashboard = (mode: "full" | "essential" = "full") => {
+export const useProfileDashboard = (
+  mode: "full" | "essential" = "full",
+  options?: { enabled?: boolean },
+) => {
   return useQuery({
     // Thêm mode vào queryKey để React Query phân biệt cache giữa Home và Profile
     queryKey: [...profileKeys.dashboard(), mode],
     queryFn: () => profileApi.getDashboard({ mode }),
+    enabled: options?.enabled ?? true,
     staleTime: mode === "essential" ? 1 * 60 * 1000 : 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     select: (res) => res.data,
@@ -92,7 +96,7 @@ export const useRecentlyPlayedInfinite = (limit = 20) => {
       meta: data.pages[data.pages.length - 1]?.data.meta,
     }),
 
-    // Recently played nên để staleTime thấp hoặc = 0 để luôn cập nhật bài vừa nghe xong
-    staleTime: 0,
+    // Giữ cache 30s để chuyển tab qua lại mượt mà không spam request
+    staleTime: 30 * 1000,
   });
 };

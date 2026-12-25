@@ -234,7 +234,7 @@ const TrackCover = memo(
         )}
       />
       <motion.div
-        className="absolute inset-0 flex items-center justify-center dark:bg-black/40 bg-black/30 backdrop-blur-[1px]"
+        className="absolute inset-0 flex items-center justify-center bg-media-bg/50 backdrop-blur-[1px]"
         initial={{ opacity: 0 }}
         whileHover={{ opacity: 1 }}
         animate={{
@@ -247,11 +247,11 @@ const TrackCover = memo(
       >
         <AnimatePresence mode="wait">
           {isLoading ? (
-            <Loader2 className="size-4 text-foreground animate-spin" />
+            <Loader2 className="size-4 text-media-fg animate-spin" />
           ) : isCurrentPlaying ? (
-            <Pause className="size-4 text-white fill-white" />
+            <Pause className="size-4 text-media-fg fill-media-fg" />
           ) : (
-            <Play className="size-4 text-white fill-white ml-0.5" />
+            <Play className="size-4 text-media-fg fill-media-fg ml-0.5" />
           )}
         </AnimatePresence>
       </motion.div>
@@ -977,7 +977,7 @@ export const QueuePanel = memo(
     return (
       <div className="flex flex-col h-full">
         {/* ── Header ── */}
-        <header className="shrink-0 flex items-center justify-between px-4 py-3 border-b border-white/[0.06]">
+        <header className="shrink-0 flex items-center justify-between px-4 py-3 border-b border-[var(--fp-border)]">
           <div className="flex items-center gap-2">
             <ListMusic
               className="size-3.5 text-[hsl(var(--primary))]"
@@ -992,7 +992,7 @@ export const QueuePanel = memo(
                 initial={{ scale: 0.7, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={SP.snappy}
-                className="text-[10px] text-brand bg-[hsl(var(--primary)/0.12)] border border-[hsl(var(--primary)/0.2)] px-1.5 py-0.5 rounded-full font-mono tabular-nums"
+                className="text-[10px] text-primary bg-primary/12 border border-primary/25 px-1.5 py-0.5 rounded-full font-mono tabular-nums"
                 aria-label={`${activeQueueIds.length} bài trong hàng chờ`}
               >
                 {activeQueueIds.length}
@@ -1003,7 +1003,7 @@ export const QueuePanel = memo(
             <motion.button
               whileTap={{ scale: 0.88 }}
               onClick={onClose}
-              className="size-7 flex items-center font-semibold text-[var(--fp-fg)] truncate leading-snug justify-center rounded-full text-[var(--fp-fg)] hover:text-[var(--fp-fg-active)] hover:bg-[var(--fp-hover-bg)] transition-colors"
+              className="size-7 flex items-center justify-center rounded-full text-[var(--fp-fg-muted)] hover:text-[var(--fp-fg)] hover:bg-[var(--fp-hover-bg)] transition-colors"
               aria-label="Đóng hàng chờ"
             >
               <X className="size-4" />
@@ -1029,17 +1029,17 @@ export const QueuePanel = memo(
               transition={{ duration: 0.3, ease: "easeOut" }}
               className="flex flex-col items-center justify-center h-full gap-4 px-6 text-center py-16"
             >
-              <div className="size-16 rounded-3xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center shadow-inner">
+              <div className="size-16 rounded-3xl bg-surface-1 border border-border/60 flex items-center justify-center shadow-inner">
                 <ListMusic
-                  className="size-7 text-white/15"
+                  className="size-7 text-muted-foreground/45"
                   aria-hidden="true"
                 />
               </div>
               <div className="space-y-1.5">
-                <p className="text-[13px] font-semibold text-white/30">
+                <p className="text-[13px] font-semibold text-foreground/75">
                   Hàng chờ trống
                 </p>
-                <p className="text-[11px] text-white/18">
+                <p className="text-[11px] text-muted-foreground">
                   Thêm bài hát để bắt đầu
                 </p>
               </div>

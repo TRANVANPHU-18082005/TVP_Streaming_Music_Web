@@ -13,10 +13,45 @@ export interface RoomTrackMini {
   title: string;
   coverImage: string;
   duration: number;
-  artist?: { _id: string; name: string };
+  artist?: { _id: string; name: string; slug?: string; avatar?: string };
+  featuringArtists?: Array<{ _id: string; name: string; slug?: string }>;
   hlsUrl?: string;
   trackUrl?: string;
   moodVideo?: { _id: string; videoUrl: string; };
+}
+
+type ArtistLike = { _id?: string; name?: string } | string | null | undefined;
+
+export function formatRoomTrackArtist(
+  track?: {
+    artist?: ArtistLike;
+    featuringArtists?: ArtistLike[] | null;
+  } | null,
+): string {
+  const primary =
+    track?.artist && typeof track.artist === "object" ? track.artist : null;
+  const primaryName = primary?.name?.trim();
+  if (!primaryName) return "Nghệ sĩ ẩn danh";
+
+  const seen = new Set<string>([
+    primary?._id ? String(primary._id) : "",
+    primaryName.toLowerCase(),
+  ]);
+  const featNames: string[] = [];
+  for (const feat of track?.featuringArtists ?? []) {
+    if (!feat || typeof feat !== "object") continue;
+    const name = feat.name?.trim();
+    const id = feat._id ? String(feat._id) : "";
+    if (!name) continue;
+    if ((id && seen.has(id)) || seen.has(name.toLowerCase())) continue;
+    if (id) seen.add(id);
+    seen.add(name.toLowerCase());
+    featNames.push(name);
+  }
+
+  return featNames.length > 0
+    ? `${primaryName} feat. ${featNames.join(", ")}`
+    : primaryName;
 }
 
 export interface RoomMoodVideoMini {
@@ -24,6 +59,7 @@ export interface RoomMoodVideoMini {
   title: string;
   videoUrl: string;
   thumbnailUrl?: string;
+  tags?: string[];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -176,33 +212,33 @@ export const ROOM_THEMES: Record<RoomTheme, {
 }> = {
   bar: {
     label: "Bar Lounge",
-    gradient: "from-amber-100 via-orange-100 to-yellow-50 dark:from-amber-950 dark:via-red-950 dark:to-zinc-950",
-    accent: "#f59e0b",
-    glow: "rgba(245,158,11,0.3)",
+    gradient: "from-warning/25 via-primary/15 to-background",
+    accent: "hsl(var(--warning))",
+    glow: "hsl(var(--warning) / 0.28)",
   },
   lounge: {
     label: "Lounge",
-    gradient: "from-violet-100 via-purple-100 to-fuchsia-50 dark:from-violet-950 dark:via-purple-950 dark:to-zinc-950",
-    accent: "#8b5cf6",
-    glow: "rgba(139,92,246,0.3)",
+    gradient: "from-wave-1/25 via-primary/15 to-background",
+    accent: "hsl(var(--wave-1))",
+    glow: "hsl(var(--wave-1) / 0.28)",
   },
   festival: {
     label: "Festival",
-    gradient: "from-pink-100 via-rose-100 to-orange-50 dark:from-pink-950 dark:via-orange-950 dark:to-yellow-950",
-    accent: "#ec4899",
-    glow: "rgba(236,72,153,0.3)",
+    gradient: "from-primary/30 via-wave-4/20 to-background",
+    accent: "hsl(var(--primary))",
+    glow: "hsl(var(--primary) / 0.30)",
   },
   chill: {
     label: "Chill Waves",
-    gradient: "from-teal-100 via-cyan-100 to-sky-50 dark:from-teal-950 dark:via-cyan-950 dark:to-slate-950",
-    accent: "#14b8a6",
-    glow: "rgba(20,184,166,0.3)",
+    gradient: "from-info/25 via-wave-2/15 to-background",
+    accent: "hsl(var(--info))",
+    glow: "hsl(var(--info) / 0.28)",
   },
   hype: {
     label: "Hype",
-    gradient: "from-yellow-100 via-amber-100 to-orange-50 dark:from-yellow-950 dark:via-orange-950 dark:to-red-950",
-    accent: "#eab308",
-    glow: "rgba(234,179,8,0.3)",
+    gradient: "from-wave-4/30 via-warning/20 to-background",
+    accent: "hsl(var(--wave-4))",
+    glow: "hsl(var(--wave-4) / 0.30)",
   },
 };
 

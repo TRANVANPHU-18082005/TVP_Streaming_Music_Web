@@ -211,7 +211,7 @@ export const PlayerControls = memo(
             exit={reduced ? {} : { scale: 0.5, opacity: 0 }}
             transition={SP.pop}
           >
-            <Play className={cn(sizeCls, "fill-current")} />
+            <Play className={cn(sizeCls, "fill-current ml-0.5")} />
           </motion.span>
         )}
       </AnimatePresence>
@@ -238,7 +238,7 @@ export const PlayerControls = memo(
             transition={SP.pop}
             aria-label={isPlaying ? "Tạm dừng" : "Phát"}
             aria-pressed={isPlaying}
-            className="relative flex items-center justify-center rounded-full size-9 bg-primary text-primary-foreground shadow-md focus-visible:ring-2 focus-visible:ring-primary/50"
+            className="relative flex items-center justify-center rounded-full size-9 bg-primary text-primary-foreground shadow-brand focus-visible:ring-2 focus-visible:ring-primary/50"
           >
             {renderMainIcon("size-4")}
           </motion.button>
@@ -287,7 +287,7 @@ export const PlayerControls = memo(
           transition={SP.pop}
           aria-label={isPlaying ? "Tạm dừng" : "Phát"}
           aria-pressed={isPlaying}
-          className="relative flex items-center justify-center rounded-full size-16 bg-primary text-primary-foreground shadow-xl focus-visible:ring-2 focus-visible:ring-primary/50 disabled:opacity-40 disabled:pointer-events-none"
+          className="relative flex items-center justify-center rounded-full size-16 bg-primary text-primary-foreground shadow-brand focus-visible:ring-2 focus-visible:ring-primary/50 disabled:opacity-40 disabled:pointer-events-none"
         >
           {renderMainIcon("size-8")}
         </motion.button>

@@ -51,26 +51,18 @@ const MashupsHeader = memo(({ viewAllHref, user }: { viewAllHref: string, user: 
     <div className="flex items-start justify-between gap-4 mb-7 sm:mb-8">
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
-          <div
-            className="flex items-center justify-center size-6 rounded-md"
-            style={{
-              background: "hsl(var(--wave-4) / 0.12)",
-              color: "hsl(var(--wave-4))",
-            }}
-          >
-            <Layers className="size-3.5" />
+          <div className="flex items-center justify-center size-6 rounded-md bg-primary/12 text-primary border border-primary/20">
+            <Layers className="size-3.5" aria-hidden="true" />
           </div>
-          <span className="text-overline" style={{ color: "hsl(var(--wave-4))" }}>
-            Bản Mix
-          </span>
+          <span className="text-overline text-primary">Bản Mix</span>
         </div>
 
-        <h2 className="text-section-title text-foreground leading-tight flex items-center gap-2" id="mashup-heading">
+        <h2 className="text-section-title font-display text-foreground leading-tight flex items-center gap-2" id="mashup-heading">
           Mashup Hot
           <motion.span
             animate={{ opacity: [1, 0.3, 1], scale: [1, 1.2, 1] }}
             transition={{ repeat: Infinity, duration: 2 }}
-            className="size-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]"
+            className="size-2 rounded-full bg-destructive shadow-[0_0_8px_hsl(var(--destructive)/0.65)]"
           />
         </h2>
 
@@ -79,26 +71,22 @@ const MashupsHeader = memo(({ viewAllHref, user }: { viewAllHref: string, user: 
         </p>
       </div>
 
-      <div className="flex items-center gap-4 mt-1">
+      <div className="flex items-center gap-3 mt-1">
         {user && (
           <button
+            type="button"
             onClick={() => navigate("/mashups/create")}
-            className="group hidden items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-4 py-1.5 text-xs font-semibold text-primary transition-all hover:border-primary/30 hover:bg-primary/10 sm:flex"
+            className="group hidden items-center gap-2 rounded-full border border-primary/20 bg-primary/[0.06] px-3.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-primary/35 hover:bg-primary/12 sm:flex"
           >
             <Plus className="size-3.5" /> Tạo Mashup
           </button>
         )}
         <Link
           to={viewAllHref}
-          className={cn(
-            "group flex items-center gap-1.5 shrink-0",
-            "text-sm font-medium text-wave-4 opacity-70",
-            "hover:text-wave-4 transition-colors duration-200 hover:opacity-100",
-          )}
-          style={{ "--tw-text-opacity": 1 } as React.CSSProperties}
+          className="group inline-flex items-center gap-1.5 shrink-0 rounded-full px-3 py-1.5 text-xs sm:text-sm font-semibold text-primary bg-primary/[0.06] border border-primary/15 hover:bg-primary/12 hover:border-primary/30 transition-colors"
         >
           <span>Xem tất cả</span>
-          <ChevronRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+          <ChevronRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
         </Link>
       </div>
     </div>
@@ -140,11 +128,12 @@ const CreateMashupCard = ({ user }: { user: any }) => {
   const navigate = useNavigate();
   return (
     <button
+      type="button"
       onClick={() => navigate(user ? "/mashups/create" : "/login")}
       className="group flex flex-col gap-3 relative album-card !overflow-visible p-2 rounded-2xl transition-all duration-300 w-full h-full min-h-[220px]"
     >
-      <div className="relative aspect-square overflow-hidden rounded-[18px] transition-all duration-500 bg-primary/5 border-2 border-dashed border-primary/30 group-hover:border-primary/60 group-hover:bg-primary/10 flex flex-col items-center justify-center gap-3">
-        <div className="relative flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/20 to-purple-500/20 text-primary shadow-inner ring-1 ring-primary/20 transition-transform duration-500 group-hover:rotate-12 group-hover:scale-110">
+      <div className="relative aspect-square overflow-hidden rounded-2xl transition-all duration-500 bg-primary/[0.06] border-2 border-dashed border-primary/30 group-hover:border-primary/60 group-hover:bg-primary/12 flex flex-col items-center justify-center gap-3">
+        <div className="relative flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5 text-primary shadow-inner ring-1 ring-primary/20 transition-transform duration-500 group-hover:rotate-12 group-hover:scale-110">
           <Disc3 className="size-6" />
         </div>
         <p className="text-sm font-bold text-foreground transition-colors group-hover:text-primary">
@@ -232,20 +221,14 @@ export const MashupHomeSection = () => {
   return (
     <>
       <div
-        className="lg:block h-px"
+        className="h-px"
         style={{
-          background: `linear-gradient(
-              to right,
-              transparent,
-              hsl(var(--wave-4) / 0.3) 30%,
-              hsl(var(--wave-4) / 0.28) 70%,
-              transparent
-            )`,
-          boxShadow: "0 0 8px hsl(var(--wave-4) / 0.1)",
+          background:
+            "linear-gradient(to right, transparent, hsl(var(--primary) / 0.25) 30%, hsl(var(--primary) / 0.22) 70%, transparent)",
         }}
       />
       <section className="section-block section-block--alt" aria-labelledby="mashup-heading">
-        <SectionAmbient style="wave-4" />
+        <SectionAmbient style="brand" />
         <div className="section-container">
           <MashupsHeader viewAllHref="/mashups/feed" user={user} />
           

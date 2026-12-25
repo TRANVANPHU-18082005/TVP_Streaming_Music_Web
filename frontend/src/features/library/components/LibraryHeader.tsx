@@ -6,10 +6,6 @@ import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { EASE_EXPO, type LibraryTab, type TabConfig } from "../types/index";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CHIP TAB BUTTON
-// ─────────────────────────────────────────────────────────────────────────────
-
 const ChipTab = memo(
   ({
     tab,
@@ -22,62 +18,46 @@ const ChipTab = memo(
     hasData: boolean;
     onClick: () => void;
   }) => {
-    const waveColor = `hsl(var(${tab.wave}))`;
     if (!hasData) return null;
 
     return (
       <button
+        type="button"
         role="tab"
         aria-selected={isActive}
         aria-controls={`library-panel-${tab.id}`}
         id={`library-tab-${tab.id}`}
         onClick={onClick}
         className={cn(
-          "relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-full",
-          "text-sm font-medium transition-all duration-200",
+          "relative flex items-center gap-1.5 h-8 px-3.5 rounded-xl shrink-0 whitespace-nowrap",
+          "text-sm transition-colors duration-150",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           "select-none",
           isActive
-            ? "text-background shadow-sm"
-            : "text-muted-foreground hover:text-foreground",
+            ? "text-foreground font-semibold"
+            : "text-muted-foreground font-medium hover:text-foreground",
         )}
-        style={
-          isActive ? { background: waveColor } : { background: "transparent" }
-        }
       >
         {isActive && (
           <motion.span
-            layoutId="chip-active"
-            className="absolute inset-0 rounded-full"
-            style={{ background: waveColor }}
-            transition={{ type: "spring", stiffness: 500, damping: 35 }}
+            layoutId="library-chip-active"
+            className="absolute inset-0 rounded-xl bg-card border border-border/70 shadow-sm"
+            transition={{ type: "spring", stiffness: 400, damping: 34 }}
           />
         )}
 
-        <span className="relative z-1 items-center gap-1.5 hidden md:flex">
-          {tab.icon}
-          {tab.label}
+        <span className="relative z-10 flex items-center gap-1.5">
+          <span className={cn("transition-colors", isActive ? "text-primary" : "text-muted-foreground")}>
+            {tab.icon}
+          </span>
+          <span className="hidden md:inline">{tab.label}</span>
+          <span className="md:hidden">{tab.shortLabel || tab.label}</span>
         </span>
-        <span className="relative z-1 flex items-center gap-1.5 md:hidden">
-          {tab.icon}
-          {tab.shortLabel}
-        </span>
-
-        {!isActive && hasData && (
-          <span
-            className="relative z-[1] size-1.5 rounded-full shrink-0"
-            style={{ background: waveColor, opacity: 0.7 }}
-          />
-        )}
       </button>
     );
   },
 );
 ChipTab.displayName = "ChipTab";
-
-// ─────────────────────────────────────────────────────────────────────────────
-// SWIPE DOTS (mobile indicator)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const SwipeDots = memo(
   ({
@@ -105,17 +85,20 @@ export const SwipeDots = memo(
           return (
             <button
               key={tab.id}
+              type="button"
               onClick={() => onDotClick(tab.id)}
               className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
               tabIndex={-1}
             >
               <motion.span
-                className="block rounded-full"
+                className={cn(
+                  "block rounded-full transition-colors",
+                  isActive ? "bg-primary" : "bg-foreground/25",
+                )}
                 animate={{
                   width: isActive ? 20 : 6,
                   height: 6,
-                  opacity: isActive ? 1 : 0.35,
-                  background: `hsl(var(${tab.wave}))`,
+                  opacity: isActive ? 1 : 0.45,
                 }}
                 transition={{ type: "spring", stiffness: 500, damping: 35 }}
               />
@@ -127,10 +110,6 @@ export const SwipeDots = memo(
   },
 );
 SwipeDots.displayName = "SwipeDots";
-
-// ─────────────────────────────────────────────────────────────────────────────
-// LIBRARY HEADER
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const LibraryHeader = memo(
   ({
@@ -157,32 +136,17 @@ export const LibraryHeader = memo(
 
     return (
       <div className="flex flex-col gap-4 mb-7 sm:mb-8">
-        {/* Top row */}
         <div className="flex items-start justify-between gap-4">
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
-              <div
-                className="flex items-center justify-center size-6 rounded-md transition-colors duration-300"
-                style={{
-                  background: `hsl(var(${activeConfig.wave}) / 0.12)`,
-                  color: `hsl(var(${activeConfig.wave}))`,
-                }}
-              >
+              <div className="flex items-center justify-center size-6 rounded-md bg-primary/12 text-primary border border-primary/20">
                 {activeConfig.icon}
               </div>
-              <motion.span
-                key={activeTab}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="text-overline transition-colors duration-300"
-                style={{ color: `hsl(var(${activeConfig.wave}))` }}
-              >
-                Thư viện
-              </motion.span>
+              <span className="text-overline text-primary">Thư viện</span>
             </div>
 
             <h2
-              className="text-section-title text-foreground leading-tight"
+              className="text-section-title font-display text-foreground leading-tight"
               id="library-section-heading"
             >
               Yêu thích{" "}
@@ -191,8 +155,7 @@ export const LibraryHeader = memo(
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.2, ease: EASE_EXPO }}
-                className="inline-block transition-colors duration-300"
-                style={{ color: `hsl(var(${activeConfig.wave}))` }}
+                className="inline-block text-primary"
               >
                 {activeConfig.label}
               </motion.span>
@@ -202,12 +165,7 @@ export const LibraryHeader = memo(
           <Link
             to={activeConfig.viewAllHref}
             aria-label={activeConfig.viewAllLabel}
-            className={cn(
-              "group flex items-center gap-1.5 shrink-0 mt-1",
-              "text-sm font-medium opacity-70 transition-all duration-200",
-              "hover:opacity-100",
-            )}
-            style={{ color: `hsl(var(${activeConfig.wave}))` }}
+            className="group inline-flex items-center gap-1.5 shrink-0 mt-1 rounded-full px-3 py-1.5 text-xs sm:text-sm font-semibold text-primary bg-primary/[0.06] border border-primary/15 hover:bg-primary/12 hover:border-primary/30 transition-colors"
           >
             <span>Xem tất cả</span>
             <ChevronRight
@@ -217,14 +175,10 @@ export const LibraryHeader = memo(
           </Link>
         </div>
 
-        {/* Chip tabs */}
         <div
           role="tablist"
           aria-label="Loại nội dung trong thư viện"
-          className={cn(
-            "flex items-center gap-1.5 p-1 rounded-full w-fit",
-            "bg-muted/50 border border-border/50",
-          )}
+          className="inline-flex items-center gap-1 p-1 rounded-2xl w-fit max-w-full overflow-x-auto no-scrollbar bg-surface-1/85 backdrop-blur-md border border-border/70 shadow-xs"
         >
           {tabs.map((tab) => (
             <ChipTab

@@ -43,68 +43,95 @@ Sk.displayName = "Sk";
 const HeroSkeleton = memo(() => (
   <section
     aria-hidden="true"
-    className="relative pt-12 pb-12 md:pt-20 md:pb-16 overflow-hidden"
+    className="relative pt-8 pb-8 md:pt-12 md:pb-12 overflow-hidden"
   >
-    {/* Ambient blobs — same markup as real HeroSection, no shimmer needed */}
+    {/* Ambient blob — same markup as real HeroSection, no shimmer needed */}
     <div
       className="absolute inset-0 pointer-events-none -z-10"
       style={{ contain: "strict" }}
     >
-      <div
-        className="absolute top-0 left-1/2 -translate-x-1/2 w-[min(1000px,100%)] h-80 blur-[100px] rounded-full"
-        style={{ background: "hsl(var(--primary)/0.05)" }}
-      />
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[min(1000px,100%)] h-80 blur-[100px] rounded-full bg-primary/10" />
     </div>
 
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-5xl">
       {/* Live badge pill */}
-      <div className="flex justify-center mb-7">
+      <div className="flex justify-center mb-5">
         <Sk className="skeleton-pill h-7 w-36" />
       </div>
 
-      {/* Title block */}
-      <div className="flex flex-col items-center gap-3 mb-11">
+      {/* Title + subtitle block */}
+      <div className="flex flex-col items-center gap-3 mb-8 md:mb-10">
         <Sk
           className="rounded-2xl"
           style={{
-            width: "clamp(200px, 45vw, 380px)",
-            height: "clamp(52px, 10vw, 84px)",
+            width: "clamp(190px, 40vw, 340px)",
+            height: "clamp(46px, 9vw, 76px)",
           }}
         />
-        <Sk className="skeleton-pill h-4 w-56" />
+        <Sk className="skeleton-pill h-4 w-64 max-w-full" />
       </div>
 
-      {/* Chart card */}
-      <div className="rounded-2xl border border-border/50 dark:border-primary/15 shadow-brand p-0 md:p-4">
-        <div className="rounded-2xl overflow-hidden border border-border/50 dark:border-border/30 glass-frosted shadow-elevated">
-          {/* Card header */}
-          <div className="flex items-center justify-between px-5 py-4 border-b border-border/40 dark:border-border/25 bg-muted/20 dark:bg-muted/10">
-            {/* Left: icon + labels */}
-            <div className="flex items-center gap-3">
-              <Sk className="w-9 h-9 rounded-xl shrink-0" />
-              <div className="flex flex-col gap-1.5">
-                <Sk className="skeleton-pill h-[13px] w-32" />
-                <Sk className="skeleton-pill h-[11px] w-24" />
-              </div>
-            </div>
-            {/* Right: leader avatars */}
-            <div className="flex items-center gap-3">
-              <Sk className="skeleton-pill h-[10px] w-9 hidden sm:block" />
-              <div className="flex -space-x-2.5">
-                {[0, 1, 2].map((i) => (
-                  <Sk
-                    key={i}
-                    className="skeleton-avatar w-8 h-8 border-[2.5px] border-background"
-                    style={{ zIndex: 3 - i }}
-                  />
-                ))}
-              </div>
+      {/* Chart card — single crisp surface matching HeroSection */}
+      <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-border/70 bg-card/90 glass-frosted shadow-card">
+        <div className="h-[2px] w-full bg-primary/20" />
+        {/* Card header */}
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border/50 bg-muted/20 dark:bg-muted/10">
+          {/* Left: icon + labels */}
+          <div className="flex items-center gap-3">
+            <Sk className="w-9 h-9 rounded-xl shrink-0" />
+            <div className="flex flex-col gap-1.5">
+              <Sk className="skeleton-pill h-4 w-32" />
+              <Sk className="skeleton-pill h-3 w-40" />
             </div>
           </div>
+          {/* Right: leader avatars */}
+          <div className="flex items-center gap-3">
+            <Sk className="skeleton-pill h-2.5 w-9 hidden sm:block" />
+            <div className="flex -space-x-2.5">
+              {[0, 1, 2].map((i) => (
+                <Sk
+                  key={i}
+                  className="skeleton-avatar w-8 h-8 border-[2.5px] border-background"
+                  style={{ zIndex: 3 - i }}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
 
-          {/* ChartLine area */}
-          <div className="p-4 sm:p-5">
+        {/* ChartLine area: 3-card legend + 220/288px chart + 3 peak stat cards */}
+        <div className="p-4 sm:p-5 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="flex items-center gap-2.5 rounded-xl border border-border/60 bg-surface-1/75 dark:bg-surface-2/45 px-3 py-2.5"
+              >
+                <Sk className="w-[22px] h-[22px] rounded-md shrink-0" />
+                <Sk className="w-9 h-9 rounded-lg shrink-0" />
+                <div className="flex-1 space-y-1.5 min-w-0">
+                  <Sk className="skeleton-pill h-3 w-3/4" />
+                  <Sk className="skeleton-pill h-2.5 w-1/2" />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="rounded-xl border border-border/60 bg-surface-1/65 dark:bg-surface-2/40 overflow-hidden p-4 h-[220px] sm:h-[288px] flex items-center">
             <ChartLineSkeleton />
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="rounded-xl border border-border/60 bg-surface-1/75 dark:bg-surface-2/45 px-3.5 py-2.5 flex flex-col gap-1.5"
+              >
+                <Sk className="skeleton-pill h-2.5 w-10" />
+                <Sk className="skeleton-pill h-4 w-14" />
+                <Sk className="skeleton-pill h-3 w-3/4" />
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -119,11 +146,11 @@ HeroSkeleton.displayName = "HeroSkeleton";
 // ─────────────────────────────────────────────────────────────────────────────
 
 const ChartLineSkeleton = memo(() => (
-  <div style={{ height: 120 }}>
+  <div className="w-full h-full flex items-end">
     <svg
       width="100%"
-      height="120"
-      viewBox="0 0 820 120"
+      height="100%"
+      viewBox="0 0 820 180"
       preserveAspectRatio="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
@@ -131,19 +158,19 @@ const ChartLineSkeleton = memo(() => (
       <polyline
         fill="none"
         stroke="hsl(var(--border))"
-        strokeWidth="2"
+        strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"
-        points="0,90 60,72 120,60 200,45 280,55 360,38 440,50 520,30 600,42 680,28 760,38 820,35"
+        points="0,135 60,108 120,90 200,66 280,82 360,55 440,74 520,42 600,62 680,40 760,56 820,50"
         opacity="0.7"
       />
       <polyline
         fill="none"
         stroke="hsl(var(--border))"
-        strokeWidth="1.5"
+        strokeWidth="1.6"
         strokeLinecap="round"
         strokeLinejoin="round"
-        points="0,100 60,88 120,80 200,70 280,78 360,65 440,72 520,58 600,68 680,55 760,62 820,58"
+        points="0,150 60,132 120,120 200,105 280,117 360,96 440,108 520,86 600,102 680,82 760,92 820,86"
         opacity="0.45"
       />
       <polyline
@@ -152,7 +179,7 @@ const ChartLineSkeleton = memo(() => (
         strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
-        points="0,108 60,98 120,92 200,85 280,90 360,80 440,86 520,75 600,82 680,70 760,76 820,72"
+        points="0,162 60,148 120,138 200,128 280,135 360,120 440,129 520,112 600,123 680,105 760,114 820,108"
         opacity="0.28"
       />
     </svg>
@@ -169,7 +196,7 @@ const TrackRowSkeleton = memo(({ index }: { index: number }) => {
   const w = SKELETON_WIDTHS[index % SKELETON_WIDTHS.length];
   return (
     <div
-      className="flex items-center gap-3 px-3 py-3 rounded-xl"
+      className="flex items-center gap-2 md:gap-3 px-3 py-3 rounded-xl"
       style={{ animationDelay: `${index * 52}ms` }}
       aria-hidden="true"
     >
@@ -180,7 +207,7 @@ const TrackRowSkeleton = memo(({ index }: { index: number }) => {
       </div>
 
       {/* Cover */}
-      <Sk className="skeleton-cover w-11 h-11 sm:w-12 sm:h-12 shrink-0" />
+      <Sk className="skeleton-cover size-11 sm:size-12 rounded-lg shrink-0" />
 
       {/* Title + artist */}
       <div className="flex-1 space-y-2 min-w-0">
@@ -189,10 +216,10 @@ const TrackRowSkeleton = memo(({ index }: { index: number }) => {
       </div>
 
       {/* Album / genre — hidden on small screens */}
-      <Sk className="skeleton-pill h-3 w-[140px] hidden lg:block" />
+      <Sk className="skeleton-pill h-3 w-[172px] xl:w-[208px] hidden lg:block" />
 
       {/* Duration */}
-      <Sk className="skeleton-pill h-3 w-9 hidden sm:block" />
+      <Sk className="skeleton-pill h-3 w-10 hidden sm:block" />
     </div>
   );
 });
@@ -205,24 +232,24 @@ TrackRowSkeleton.displayName = "TrackRowSkeleton";
 
 const TrackListSkeleton = memo(() => (
   <section
-    aria-label="Loading chart rankings"
+    aria-label="Đang tải danh sách bài hát"
     className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-5xl mt-2 pb-4"
   >
     {/* Static header: flame icon + "Top N" + Vietnam badge + rules button */}
     <div className="flex items-center justify-between gap-3 mb-6 flex-wrap">
       <div className="flex items-center gap-2.5 flex-wrap min-w-0">
         <Sk className="skeleton-avatar w-[18px] h-[18px] shrink-0" />
-        <Sk className="rounded-lg h-6 w-16" />
-        <Sk className="rounded-lg h-6 w-16" />
+        <Sk className="rounded-lg h-6 w-20" />
+        <Sk className="rounded-lg h-6 w-20" />
       </div>
-      <Sk className="skeleton-pill h-8 w-24" />
+      <Sk className="skeleton-pill h-8 w-32" />
     </div>
 
     {/* Track rows */}
     <div
       className="flex flex-col gap-0.5"
       role="status"
-      aria-label="Loading tracks"
+      aria-label="Đang tải danh sách bài hát"
       aria-live="polite"
     >
       {Array.from({ length: TRACK_COUNT }, (_, i) => (
@@ -248,8 +275,8 @@ TrackListSkeleton.displayName = "TrackListSkeleton";
 export const TopChartPageSkeleton = memo(() => (
   <main
     aria-busy="true"
-    aria-label="Loading chart"
-    className="min-h-screen bg-background overflow-x-hidden pb-24"
+    aria-label="Đang tải bảng xếp hạng"
+    className="min-h-screen bg-background overflow-x-clip pb-[calc(7rem+env(safe-area-inset-bottom,0px))]"
   >
     <HeroSkeleton />
     <TrackListSkeleton />

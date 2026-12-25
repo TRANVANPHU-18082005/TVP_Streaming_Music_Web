@@ -1,36 +1,35 @@
-import React, { memo, useMemo } from "react";
-import { motion, AnimatePresence, PanInfo, Variants } from "framer-motion";
+import { memo, useMemo } from "react";
+import { AnimatePresence } from "framer-motion";
+import { Heart, ListPlus } from "lucide-react";
 
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
-import { SP, SheetBackdrop, HandleBar } from "../sheetPrimitives";
-import { Heart, ListPlus } from "lucide-react";
-import { cn } from "@/lib/utils";
+import {
+  ActionButton,
+  type ActionItem,
+  CancelFooter,
+  HandleBar,
+  SheetBackdrop,
+  SheetWrapper,
+} from "../sheetPrimitives";
 import { ITrack } from "@/features/track";
 import { useInteraction } from "@/features/interaction";
 import { useAppSelector } from "@/store/hooks";
 import { selectIsInteracted } from "@/features/interaction/slice/interactionSlice";
-// ─────────────────────────────────────────────────────────────────────────────
-// SHARED: TRACK PREVIEW ROW
-// ─────────────────────────────────────────────────────────────────────────────
-const SHEET_VARIANTS: Variants = {
-  hidden: { y: "100%", opacity: 0 },
-  show: { y: 0, opacity: 1 },
-  exit: { y: "100%", opacity: 0 },
-};
+
 const TrackPreviewRow = memo(({ track }: { track: ITrack }) => {
   const artistName =
     typeof track.artist === "object"
-      ? (track.artist?.name ?? "Unknown")
-      : "Unknown";
+      ? (track.artist?.name ?? "Không rõ nghệ sĩ")
+      : "Không rõ nghệ sĩ";
   return (
-    <div className="flex items-center gap-3 px-5 py-3 border-b border-border/[0.06]">
+    <div className="flex items-center gap-3.5 px-5 py-3.5 border-b border-border/60 bg-surface-1/40">
       <ImageWithFallback
         src={track.coverImage}
         alt={track.title}
         className="w-12 h-12 rounded-xl object-cover ring-1 ring-border shrink-0"
       />
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-foreground truncate">
+        <p className="font-display text-sm font-bold text-foreground truncate">
           {track.title}
         </p>
         <p className="text-xs text-muted-foreground truncate mt-0.5">
@@ -56,7 +55,7 @@ export const TrackSheet = memo(
       selectIsInteracted(state, track?._id || "", "track"),
     );
 
-    const options = useMemo(() => {
+    const actions = useMemo<ActionItem[]>(() => {
       if (!track) return [];
       return [
         {
@@ -66,8 +65,8 @@ export const TrackSheet = memo(
         },
         {
           icon: Heart,
-          label: `${isLiked ? "Bỏ thích" : "Thêm vào yêu thích"}`,
-          color: isLiked ? "text-red-500" : "text-muted-foreground",
+          label: isLiked ? "Bỏ thích" : "Thêm vào yêu thích",
+          variant: isLiked ? "active" : "default",
           onClick: () => {
             handleToggle(track?._id || "", "track");
             onClose();
@@ -86,67 +85,21 @@ export const TrackSheet = memo(
 
         <AnimatePresence>
           {isOpen && track && (
-            <motion.div
+            <SheetWrapper
               key="option-sheet"
-              variants={SHEET_VARIANTS}
-              initial="hidden"
-              animate="show"
-              exit="exit"
-              transition={SP.sheet}
-              className="fixed bottom-0 left-0 right-0 bg-background border-t border-border rounded-t-3xl"
-              style={{ zIndex: 91 }}
-              role="dialog"
-              aria-modal="true"
-              aria-label={`Tùy chọn cho ${track.title}`}
-              drag="y"
-              dragConstraints={{ top: 0, bottom: 0 }}
-              dragElastic={{ top: 0, bottom: 0.28 }}
-              dragMomentum={false}
-              onDragEnd={(_event: unknown, info: PanInfo) => {
-                if (info.offset.y > 60 || info.velocity.y > 400) onClose();
-              }}
+              ariaLabel={`Tùy chọn cho ${track.title}`}
+              zIndex={91}
+              onClose={onClose}
             >
               <HandleBar />
               <TrackPreviewRow track={track} />
-
-              <div className="py-2 pb-safe">
-                {options.map(({ icon: Icon, label, onClick, color }) => (
-                  <motion.button
-                    key={label}
-                    whileTap={{ backgroundColor: "hsl(var(--muted) / 0.8)" }}
-                    onClick={onClick}
-                    className={cn(
-                      "w-full flex items-center gap-4 px-5 py-3.5",
-                      "text-muted-foreground hover:text-foreground hover:bg-muted",
-                      "transition-colors text-left",
-                    )}
-                  >
-                    <Icon className={cn("w-5 h-5 shrink-0", color)} />
-                    <span
-                      className={cn(
-                        "text-[15px] font-medium leading-none ",
-                        color,
-                      )}
-                    >
-                      {label}
-                    </span>
-                  </motion.button>
+              <div className="px-2.5 py-2 space-y-0.5">
+                {actions.map((action) => (
+                  <ActionButton key={action.label} {...action} />
                 ))}
               </div>
-
-              <div className="px-4 pb-6 pt-1">
-                <motion.button
-                  whileTap={{ scale: 0.97 }}
-                  transition={SP.snappy}
-                  onClick={onClose}
-                  className="w-full py-3.5 rounded-2xl bg-secondary
-             text-secondary-foreground text-[14px] font-semibold
-             hover:bg-secondary/80 transition-colors"
-                >
-                  Hủy
-                </motion.button>
-              </div>
-            </motion.div>
+              <CancelFooter onClose={onClose} />
+            </SheetWrapper>
           )}
         </AnimatePresence>
       </>

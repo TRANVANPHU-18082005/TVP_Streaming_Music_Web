@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { TransitionType } from "../types";
 
@@ -11,7 +10,7 @@ interface MashupTransitionEffectProps {
 
 /**
  * Visual overlay effects for DJ mashup transitions.
- * Renders fullscreen overlays matching the audio transition effect.
+ * Renders fullscreen overlays using semantic media & primary tokens.
  */
 export const MashupTransitionEffect = ({
   transitionState,
@@ -25,15 +24,15 @@ export const MashupTransitionEffect = ({
     <AnimatePresence>
       {isActive && (
         <>
-          {/* ── Crossfade: soft white flash ──────────────────────────── */}
+          {/* ── Crossfade: soft light flash ──────────────────────────── */}
           {transitionType === "crossfade" && (
             <motion.div
               key="crossfade"
               initial={{ opacity: 0 }}
-              animate={{ opacity: [0, 0.15, 0] }}
+              animate={{ opacity: [0, 0.14, 0] }}
               exit={{ opacity: 0 }}
               transition={{ duration: 1.2, times: [0, 0.3, 1] }}
-              className="absolute inset-0 z-30 bg-white pointer-events-none"
+              className="absolute inset-0 z-30 bg-media-fg pointer-events-none"
             />
           )}
 
@@ -41,11 +40,11 @@ export const MashupTransitionEffect = ({
           {transitionType === "cut" && (
             <motion.div
               key="cut"
-              initial={{ opacity: 0.8 }}
+              initial={{ opacity: 0.7 }}
               animate={{ opacity: 0 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
-              className="absolute inset-0 z-30 bg-white pointer-events-none"
+              className="absolute inset-0 z-30 bg-media-fg pointer-events-none"
             />
           )}
 
@@ -88,7 +87,7 @@ export const MashupTransitionEffect = ({
               className="absolute inset-0 z-30 pointer-events-none overflow-hidden"
             >
               <motion.div
-                className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black to-transparent"
+                className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-media-bg to-transparent"
                 initial={{ height: "0%" }}
                 animate={{ height: ["0%", "100%", "0%"] }}
                 transition={{ duration: 1.8, times: [0, 0.55, 1] }}
@@ -100,9 +99,9 @@ export const MashupTransitionEffect = ({
           {transitionType === "stutter" && (
             <motion.div
               key="stutter"
-              className="absolute inset-0 z-30 bg-black pointer-events-none"
+              className="absolute inset-0 z-30 bg-media-bg pointer-events-none"
               animate={{
-                opacity: [0, 0.9, 0, 0.9, 0, 0.9, 0, 0.7, 0],
+                opacity: [0, 0.85, 0, 0.85, 0, 0.85, 0, 0.65, 0],
               }}
               transition={{
                 duration: 0.8,
@@ -118,14 +117,12 @@ export const MashupTransitionEffect = ({
               key="build-drop"
               className="absolute inset-0 z-30 pointer-events-none"
             >
-              {/* Dark buildup */}
               <motion.div
-                className="absolute inset-0 bg-black"
+                className="absolute inset-0 bg-media-bg"
                 initial={{ opacity: 0 }}
-                animate={{ opacity: [0, 0.85, 0] }}
+                animate={{ opacity: [0, 0.82, 0] }}
                 transition={{ duration: 1.5, times: [0, 0.8, 1] }}
               />
-              {/* Flash on drop */}
               <motion.div
                 className="absolute inset-0 bg-primary/30"
                 initial={{ opacity: 0 }}
@@ -144,7 +141,7 @@ export const MashupTransitionEffect = ({
               {[20, 40, 55, 70, 85].map((top, i) => (
                 <motion.div
                   key={i}
-                  className="absolute h-px bg-white/80 left-0 right-0"
+                  className="absolute h-px bg-media-fg/80 left-0 right-0"
                   style={{ top: `${top}%` }}
                   initial={{ scaleX: 0, opacity: 0 }}
                   animate={{
@@ -155,7 +152,7 @@ export const MashupTransitionEffect = ({
                 />
               ))}
               <motion.div
-                className="absolute inset-0 bg-black/60"
+                className="absolute inset-0 bg-media-bg/60"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: [0, 0.6, 0] }}
                 transition={{ duration: 0.5 }}
@@ -172,15 +169,15 @@ export const MashupTransitionEffect = ({
               animate={{ opacity: [0, 1, 1, 0], y: [10, 0, 0, -10], scale: [0.9, 1, 1, 0.95] }}
               transition={{ duration: 1.8, times: [0, 0.2, 0.7, 1] }}
             >
-              <div className="bg-black/70 backdrop-blur-xl border border-white/10 rounded-2xl px-6 py-4 flex flex-col items-center gap-1 shadow-2xl">
-                <span className="text-white/50 text-[10px] uppercase tracking-widest font-semibold">
+              <div className="bg-media-surface/85 backdrop-blur-xl border border-media-border/15 rounded-2xl px-6 py-4 flex flex-col items-center gap-1 shadow-floating">
+                <span className="text-media-fg-muted text-[10px] uppercase tracking-widest font-semibold">
                   ▶ Tiếp theo
                 </span>
-                <span className="text-white font-bold text-lg leading-tight text-center">
+                <span className="text-media-fg font-display font-bold text-lg leading-tight text-center">
                   {nextTrackTitle}
                 </span>
                 {nextTrackArtist && (
-                  <span className="text-white/60 text-sm">{nextTrackArtist}</span>
+                  <span className="text-media-fg-muted text-sm">{nextTrackArtist}</span>
                 )}
               </div>
             </motion.div>

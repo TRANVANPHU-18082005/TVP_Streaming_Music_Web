@@ -14,7 +14,7 @@ import {
   selectRoomMessages,
 } from "../store/roomSlice";
 
-export const useRoomChat = (roomCode: string | undefined) => {
+export const useRoomChat = (roomCode: string | undefined, enabled = true) => {
   const dispatch = useDispatch();
   const messages = useSelector(selectRoomMessages);
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -47,9 +47,15 @@ export const useRoomChat = (roomCode: string | undefined) => {
     return () => observer.disconnect();
   }, [chatEndRef, chatContainerRef]);
 
-  // Load lịch sử chat trang đầu khi vào phòng
+  // Reset pagination khi đổi phòng
   useEffect(() => {
-    if (!roomCode) return;
+    setHistoryPage(1);
+    setHasMoreHistory(true);
+  }, [roomCode]);
+
+  // Load lịch sử chat trang đầu khi đã vào phòng
+  useEffect(() => {
+    if (!roomCode || !enabled) return;
 
     const loadInitialHistory = async () => {
       try {
@@ -67,7 +73,7 @@ export const useRoomChat = (roomCode: string | undefined) => {
     };
 
     loadInitialHistory();
-  }, [roomCode, dispatch, scrollToBottom]);
+  }, [roomCode, enabled, dispatch, scrollToBottom]);
 
   // Load thêm tin nhắn cũ (kéo lên)
   const loadMoreHistory = useCallback(async () => {

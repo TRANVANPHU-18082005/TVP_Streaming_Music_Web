@@ -230,20 +230,41 @@ const roomSlice = createSlice({
         }
       }
     },
-    appendKaraokeQueue(state, action: PayloadAction<any>) {
-      if (state.currentRoom) {
-        if (!state.currentRoom.karaokeQueue) {
-           state.currentRoom.karaokeQueue = [];
-        }
-        state.currentRoom.karaokeQueue.push(action.payload);
+    appendKaraokeQueue(
+      state,
+      action: PayloadAction<{ queueItem?: any; karaokeQueue?: any[] } | any>,
+    ) {
+      if (!state.currentRoom) return;
+      const payload = action.payload;
+      if (payload && typeof payload === "object" && Array.isArray(payload.karaokeQueue)) {
+        state.currentRoom.karaokeQueue = payload.karaokeQueue;
+        return;
       }
+      const item =
+        payload && typeof payload === "object" && "queueItem" in payload
+          ? payload.queueItem
+          : payload;
+      if (!item) return;
+      if (!state.currentRoom.karaokeQueue) {
+        state.currentRoom.karaokeQueue = [];
+      }
+      const itemId = item._id ? String(item._id) : "";
+      if (itemId && state.currentRoom.karaokeQueue.some((q: any) => String(q._id ?? "") === itemId)) {
+        return;
+      }
+      state.currentRoom.karaokeQueue.push(item);
     },
-    setNextKaraokeSinger(state, action: PayloadAction<{ videoId: string, singer: any }>) {
+    setNextKaraokeSinger(
+      state,
+      action: PayloadAction<{ videoId: string; singer: any; karaokeQueue?: any[] }>,
+    ) {
       if (state.currentRoom) {
         state.currentRoom.currentKaraokeVideoId = action.payload.videoId;
         state.currentRoom.currentSinger = action.payload.singer;
-        if (state.currentRoom.karaokeQueue && state.currentRoom.karaokeQueue.length > 0) {
-           state.currentRoom.karaokeQueue.shift();
+        if (Array.isArray(action.payload.karaokeQueue)) {
+          state.currentRoom.karaokeQueue = action.payload.karaokeQueue;
+        } else if (state.currentRoom.karaokeQueue && state.currentRoom.karaokeQueue.length > 0) {
+          state.currentRoom.karaokeQueue.shift();
         }
       }
     },
@@ -257,15 +278,21 @@ const roomSlice = createSlice({
     // ── Chat ─────────────────────────────────────────────────────────────────
 
     prependMessages(state, action: PayloadAction<RoomMessage[]>) {
-      // Thêm messages cũ vào đầu (phân trang ngược)
-      state.messages = [...action.payload, ...state.messages];
+      // Thêm messages cũ vào đầu (phân trang ngược), loại trùng theo _id
       if (action.payload.length === 0) {
         state.hasMoreMessages = false;
+        return;
       }
+      const existingIds = new Set(state.messages.map((m) => String(m._id)));
+      const uniqueOlder = action.payload.filter((m) => !existingIds.has(String(m._id)));
+      state.messages = [...uniqueOlder, ...state.messages];
     },
 
     appendMessage(state, action: PayloadAction<RoomMessage>) {
-      // Tin nhắn realtime mới → thêm vào cuối
+      // Tin nhắn realtime mới → thêm vào cuối (bỏ qua nếu trùng _id)
+      if (state.messages.some((m) => String(m._id) === String(action.payload._id))) {
+        return;
+      }
       state.messages = [...state.messages, action.payload];
       // Giới hạn 500 tin nhắn trong memory
       if (state.messages.length > 500) {

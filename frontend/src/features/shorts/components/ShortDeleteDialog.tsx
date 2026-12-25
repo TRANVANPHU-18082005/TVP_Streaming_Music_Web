@@ -32,7 +32,7 @@ export const ShortDeleteDialog = ({
             <div className="w-10 h-10 rounded-xl bg-destructive/15 border border-destructive/20 flex items-center justify-center flex-shrink-0">
               <AlertTriangle className="w-5 h-5 text-destructive" />
             </div>
-            <DialogTitle>Xác nhận xóa Short</DialogTitle>
+            <DialogTitle className="font-display">Xác nhận xóa Short</DialogTitle>
           </div>
           <DialogDescription className="text-sm leading-relaxed">
             Bạn có chắc chắn muốn xóa{" "}
@@ -49,6 +49,7 @@ export const ShortDeleteDialog = ({
 
         <DialogFooter className="gap-2 sm:gap-0 pt-2">
           <Button
+            type="button"
             variant="ghost"
             onClick={onClose}
             disabled={isLoading}
@@ -57,6 +58,7 @@ export const ShortDeleteDialog = ({
             Hủy bỏ
           </Button>
           <Button
+            type="button"
             variant="destructive"
             onClick={onConfirm}
             disabled={isLoading}
@@ -64,7 +66,7 @@ export const ShortDeleteDialog = ({
           >
             {isLoading ? (
               <>
-                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                <span className="size-4 border-2 border-destructive-foreground/30 border-t-destructive-foreground rounded-full animate-spin" />
                 Đang xóa...
               </>
             ) : (

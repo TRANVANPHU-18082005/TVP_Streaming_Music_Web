@@ -41,6 +41,17 @@ export const useContinuePlaylists = (limit: number = 8) => {
   });
 };
 
+export const useHiddenGems = (limit: number = 12, excludeIds: string[] = []) => {
+  const excludeKey = excludeIds.join(",");
+  return useQuery({
+    queryKey: ["for-me-hidden-gems", limit, excludeKey],
+    queryFn: () => recommendationApi.getHiddenGems({ limit, excludeIds }),
+    select: (response) => response?.data?.tracks ?? [],
+    staleTime: 2 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+};
+
 export const useUnifiedFeed = (limit: number = 50) => {
   return useQuery({
     queryKey: ["for-you-unified-feed", limit],

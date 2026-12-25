@@ -145,10 +145,14 @@ export const useMyArtistProfile = () => {
 /**
  * Hook lấy danh sách Nghệ sĩ mà user đang follow
  */
-export const useMyFollowedArtists = (params: ArtistFilterParams) => {
+export const useMyFollowedArtists = (
+  params: ArtistFilterParams,
+  options?: { enabled?: boolean },
+) => {
   return useQuery({
     queryKey: artistKeys.following(params),
     queryFn: () => artistApi.getMyFollowedArtists(params),
+    enabled: options?.enabled ?? true,
     placeholderData: keepPreviousData,
     staleTime: 1000 * 60 * 5,
     select: (response) => ({

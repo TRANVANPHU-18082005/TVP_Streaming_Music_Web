@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { format } from "date-fns";
+import { toast } from "sonner";
 import {
   Check,
   X,
@@ -7,12 +8,15 @@ import {
   Clock,
   ShieldCheck,
   ShieldAlert,
-  Filter,
   User,
   Mail,
   Link as LinkIcon,
   FileImage,
+  Search,
+  Loader2,
 } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -32,14 +36,38 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { useVerification } from "@/features/verification/hooks/useVerification";
-import PageHeader from "@/components/ui/PageHeader"; // Giả sử đã có
-import Pagination from "@/utils/pagination"; // Giả sử đã có
-import MusicResult from "@/components/ui/Result"; // Giả sử đã có
+import PageHeader from "@/components/ui/PageHeader";
+import Pagination from "@/utils/pagination";
+import MusicResult from "@/components/ui/Result";
 import { QueryErrorResult } from "@/components/ui/QueryState";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import TableSkeleton from "@/components/ui/TableSkeleton"; // Giả sử đã có
+import TableSkeleton from "@/components/ui/TableSkeleton";
 import { APP_CONFIG } from "@/config/constants";
+
+const STATUS_META = {
+  pending: {
+    label: "Chờ duyệt",
+    badgeClass: "bg-warning/12 text-warning border-warning/25",
+    icon: Clock,
+  },
+  approved: {
+    label: "Đã duyệt",
+    badgeClass: "bg-success/12 text-success border-success/25",
+    icon: ShieldCheck,
+  },
+  rejected: {
+    label: "Từ chối",
+    badgeClass: "bg-destructive/12 text-destructive border-destructive/25",
+    icon: ShieldAlert,
+  },
+} as const;
+
+const QUICK_REJECT_REASONS = [
+  "Ảnh CCCD bị mờ hoặc lóa sáng",
+  "Thông tin họ tên không khớp giấy tờ",
+  "Thiếu liên kết mạng xã hội xác thực chính chủ",
+] as const;
 
 export const VerificationManager = () => {
   const {
@@ -49,6 +77,7 @@ export const VerificationManager = () => {
     error,
     refetch,
     reviewRequest,
+    isReviewing,
     filterParams,
     setFilterParams,
     handlePageChange,
@@ -56,14 +85,33 @@ export const VerificationManager = () => {
   } = useVerification();
   const totalPages = meta.totalPages || 0;
   const totalItems = meta.totalItems || 0;
-  // State Modal
+
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [isRejectMode, setIsRejectMode] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+
+  const filteredRequests = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return requests;
+    return requests.filter((req: any) => {
+      const hay = `${req.artistName || ""} ${req.realName || ""} ${req.user?.email || ""} ${req.emailWork || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [requests, searchTerm]);
+
+  const getInitials = (name?: string) =>
+    (name || "U")
+      .split(" ")
+      .filter(Boolean)
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2);
 
   const handleReview = (status: "approved" | "rejected") => {
-    if (status === "rejected" && !rejectReason) {
-      alert("Vui lòng nhập lý do từ chối");
+    if (status === "rejected" && !rejectReason.trim()) {
+      toast.error("Vui lòng nhập lý do từ chối");
       return;
     }
 
@@ -71,7 +119,7 @@ export const VerificationManager = () => {
       {
         id: selectedRequest._id,
         status,
-        rejectReason: status === "rejected" ? rejectReason : undefined,
+        rejectReason: status === "rejected" ? rejectReason.trim() : undefined,
       },
       {
         onSuccess: () => {
@@ -83,71 +131,81 @@ export const VerificationManager = () => {
     );
   };
 
-  const statusColors = {
-    pending:
-      "bg-yellow-500/10 text-yellow-600 border-yellow-200 dark:border-yellow-800",
-    approved:
-      "bg-emerald-500/10 text-emerald-600 border-emerald-200 dark:border-emerald-800",
-    rejected: "bg-red-500/10 text-red-600 border-red-200 dark:border-red-800",
-  };
-
-  const statusIcons = {
-    pending: <Clock className="w-3 h-3 mr-1" />,
-    approved: <ShieldCheck className="w-3 h-3 mr-1" />,
-    rejected: <ShieldAlert className="w-3 h-3 mr-1" />,
-  };
-
   return (
-    <div className="space-y-8 pb-12">
-      {/* --- HEADER --- */}
+    <div className="space-y-6 pb-12">
+      {/* Header */}
       <PageHeader
-        title="Verification Requests"
-        subtitle="Manage artist verification applications."
+        title="Duyệt xác minh Nghệ sĩ"
+        subtitle="Xem xét và cấp huy hiệu tích xanh cho các hồ sơ đăng ký nghệ sĩ."
         action={
-          <div className="flex gap-2">
-            {["pending", "approved", "rejected"].map((status) => (
+          <div className="flex flex-wrap gap-2">
+            {(["pending", "approved", "rejected"] as const).map((status) => (
               <Button
                 key={status}
+                type="button"
                 variant={filterParams.status === status ? "default" : "outline"}
                 size="sm"
                 onClick={() =>
                   setFilterParams({
                     ...filterParams,
-                    status: status as any,
+                    status,
                     page: 1,
                   })
                 }
                 className={cn(
-                  "capitalize font-bold border-input",
-                  filterParams.status === status && "shadow-md",
+                  "rounded-xl font-bold border-border/60",
+                  filterParams.status === status && "shadow-brand",
                 )}
               >
-                {status}
+                {STATUS_META[status].label}
               </Button>
             ))}
           </div>
         }
       />
 
-      {/* --- TABLE CONTENT --- */}
-      <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+      {/* Toolbar: Search + Total pill */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="relative flex-1 max-w-sm">
+          <Search
+            className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Tìm theo nghệ danh, họ tên, email…"
+            className="pl-9 h-10 rounded-xl bg-card border-border/60"
+          />
+        </div>
+        <span className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1.5 rounded-full text-xs font-semibold bg-surface-1 border border-border/60 text-muted-foreground">
+          {STATUS_META[filterParams.status as keyof typeof STATUS_META]?.label || "Tất cả"}:
+          <strong className="font-mono tabular-nums text-foreground">
+            {totalItems.toLocaleString("vi-VN")}
+          </strong>
+        </span>
+      </div>
+
+      {/* Table */}
+      <div className="rounded-2xl border border-border/60 bg-card shadow-raised overflow-hidden">
         <Table>
-          <TableHeader className="bg-secondary/50 hover:bg-secondary/50">
-            <TableRow className="border-b border-border">
-              <TableHead className="w-[300px] font-bold text-foreground/80 tracking-wide">
-                User / Applicant
+          <TableHeader className="bg-surface-1/80">
+            <TableRow className="border-b border-border/60">
+              <TableHead className="w-[300px] font-bold text-xs uppercase tracking-wider text-muted-foreground">
+                Người đăng ký
               </TableHead>
-              <TableHead className="font-bold text-foreground/80 tracking-wide">
-                Artist Name
+              <TableHead className="font-bold text-xs uppercase tracking-wider text-muted-foreground">
+                Nghệ danh
               </TableHead>
-              <TableHead className="hidden md:table-cell font-bold text-foreground/80 tracking-wide">
-                Date
+              <TableHead className="hidden md:table-cell font-bold text-xs uppercase tracking-wider text-muted-foreground">
+                Ngày gửi
               </TableHead>
-              <TableHead className="font-bold text-foreground/80 tracking-wide">
-                Status
+              <TableHead className="font-bold text-xs uppercase tracking-wider text-muted-foreground">
+                Trạng thái
               </TableHead>
-              <TableHead className="text-right font-bold text-foreground/80 tracking-wide">
-                Action
+              <TableHead className="text-right font-bold text-xs uppercase tracking-wider text-muted-foreground">
+                Thao tác
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -157,80 +215,100 @@ export const VerificationManager = () => {
             ) : isError ? (
               <TableRow>
                 <TableCell colSpan={5} className="h-64 text-center">
-                  <QueryErrorResult error={error} onRetry={() => void refetch()} size="sm" />
+                  <QueryErrorResult
+                    error={error}
+                    onRetry={() => void refetch()}
+                    size="sm"
+                  />
                 </TableCell>
               </TableRow>
-            ) : requests.length === 0 ? (
+            ) : filteredRequests.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={5} className="h-64 text-center">
                   <MusicResult
                     variant="empty"
-                    title="No requests found"
-                    description="There are no verification requests matching your filter."
+                    title="Chưa có yêu cầu nào"
+                    description={
+                      searchTerm.trim()
+                        ? "Không tìm thấy hồ sơ khớp từ khóa trên trang này."
+                        : "Không có hồ sơ xác minh nào khớp với trạng thái đang lọc."
+                    }
                   />
                 </TableCell>
               </TableRow>
             ) : (
-              requests.map((req: any) => (
-                <TableRow
-                  key={req._id}
-                  className="group hover:bg-muted/40 transition-colors border-b border-border/50"
-                >
-                  <TableCell>
-                    <div className="flex items-center gap-3">
-                      <div className="size-10 rounded-full bg-muted border border-border overflow-hidden shrink-0">
-                        <img
-                          src={req.user?.avatar || "/default-avatar.png"}
-                          className="w-full h-full object-cover"
-                          alt=""
-                        />
+              filteredRequests.map((req: any) => {
+                const statusKey = (req.status as keyof typeof STATUS_META) || "pending";
+                const metaInfo = STATUS_META[statusKey] || STATUS_META.pending;
+                const StatusIcon = metaInfo.icon;
+                return (
+                  <TableRow
+                    key={req._id}
+                    className="group hover:bg-surface-1/60 transition-colors border-b border-border/50"
+                  >
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        <Avatar className="size-10 border border-border/60 shrink-0">
+                          <AvatarImage
+                            src={req.user?.avatar || undefined}
+                            alt={req.realName}
+                            className="object-cover"
+                          />
+                          <AvatarFallback className="text-xs font-bold bg-primary/12 text-primary">
+                            {getInitials(req.realName || req.artistName)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex flex-col gap-0.5 min-w-0">
+                          <span className="font-bold text-sm text-foreground truncate">
+                            {req.realName}
+                          </span>
+                          <span className="text-xs text-muted-foreground font-medium flex items-center gap-1 truncate">
+                            <Mail className="size-3 shrink-0" aria-hidden="true" />
+                            {req.user?.email}
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-bold text-sm text-foreground">
-                          {req.realName}
-                        </span>
-                        <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
-                          <Mail className="size-3" /> {req.user?.email}
-                        </span>
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <span className="font-bold text-base text-primary">
-                      {req.artistName}
-                    </span>
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell text-sm text-muted-foreground font-medium">
-                    {format(new Date(req.createdAt), "dd MMM yyyy, HH:mm")}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "capitalize font-bold shadow-sm px-2.5 py-0.5",
-                        statusColors[req.status as keyof typeof statusColors],
-                      )}
-                    >
-                      {statusIcons[req.status as keyof typeof statusIcons]}
-                      {req.status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setSelectedRequest(req)}
-                      className="font-bold text-xs uppercase hover:bg-primary/10 hover:text-primary transition-colors"
-                    >
-                      <Eye className="w-4 h-4 mr-2" /> Review
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))
+                    </TableCell>
+                    <TableCell>
+                      <span className="font-display font-bold text-base text-primary">
+                        {req.artistName}
+                      </span>
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell font-mono tabular-nums text-xs text-muted-foreground font-medium">
+                      {format(new Date(req.createdAt), "dd/MM/yyyy HH:mm")}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "font-bold shadow-raised px-2.5 py-0.5",
+                          metaInfo.badgeClass,
+                        )}
+                      >
+                        <StatusIcon className="size-3 mr-1" aria-hidden="true" />
+                        {metaInfo.label}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setSelectedRequest(req)}
+                        className="rounded-lg font-bold text-xs uppercase hover:bg-primary/10 hover:text-primary transition-colors"
+                      >
+                        <Eye className="size-4 mr-1.5" aria-hidden="true" />
+                        Xét duyệt
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>
       </div>
+
       {requests.length > 0 && (
         <Pagination
           currentPage={filterParams.page}
@@ -240,213 +318,250 @@ export const VerificationManager = () => {
           pageSize={APP_CONFIG.PAGINATION_LIMIT || 10}
         />
       )}
-      {/* --- REVIEW MODAL --- */}
+
+      {/* Review Dialog */}
       {selectedRequest && (
         <Dialog
           open={!!selectedRequest}
           onOpenChange={() => {
             setSelectedRequest(null);
             setIsRejectMode(false);
+            setRejectReason("");
           }}
         >
-          <DialogContent className="max-w-4xl h-[100dvh] sm:h-[90vh] flex flex-col p-0 gap-0 overflow-hidden border-none sm:border sm:border-border sm:rounded-2xl">
-            <DialogHeader className="px-6 py-4 border-b border-border bg-background shrink-0">
-              <DialogTitle className="flex items-center gap-3 text-xl">
-                <div className="p-2 bg-primary/10 rounded-lg text-primary">
-                  <ShieldCheck className="w-6 h-6" />
+          <DialogContent className="max-w-4xl h-[100dvh] sm:h-[90vh] flex flex-col p-0 gap-0 overflow-hidden border-none sm:border sm:border-border/70 sm:rounded-2xl shadow-floating">
+            <DialogHeader className="px-6 py-4 border-b border-border/60 bg-card shrink-0">
+              <DialogTitle className="flex items-center gap-3 text-lg sm:text-xl">
+                <div className="p-2 bg-primary/10 border border-primary/20 rounded-xl text-primary">
+                  <ShieldCheck className="size-5" aria-hidden="true" />
                 </div>
-                <div className="flex flex-col">
-                  <span>Review Verification</span>
-                  <span className="text-xs font-normal text-muted-foreground mt-0.5 uppercase tracking-wider">
-                    Request ID: {selectedRequest._id.slice(-8)}
+                <div className="flex flex-col text-left">
+                  <span className="font-display font-bold">
+                    Xét duyệt yêu cầu Nghệ sĩ
+                  </span>
+                  <span className="text-xs font-mono tabular-nums font-normal text-muted-foreground mt-0.5 uppercase tracking-wider">
+                    Mã hồ sơ: {selectedRequest._id.slice(-8)} · {selectedRequest.artistName}
                   </span>
                 </div>
               </DialogTitle>
             </DialogHeader>
 
-            <ScrollArea className="flex-1 bg-muted/5">
-              <div className="p-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
-                {/* Cột trái: Thông tin Text */}
+            <ScrollArea className="flex-1 bg-background/60">
+              <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
+                {/* Left: Info */}
                 <div className="space-y-6">
                   <div className="space-y-4">
-                    <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground border-b border-border pb-2">
-                      Applicant Information
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border/60 pb-2">
+                      Thông tin người đăng ký
                     </h3>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="bg-card border border-border p-4 rounded-xl shadow-sm">
-                        <div className="flex items-center gap-2 mb-2">
-                          <User className="size-4 text-primary" />
-                          <span className="text-xs font-bold uppercase text-muted-foreground">
-                            Real Name
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div className="bg-card border border-border/60 p-4 rounded-2xl shadow-raised">
+                        <div className="flex items-center gap-2 mb-1.5">
+                          <User className="size-4 text-primary" aria-hidden="true" />
+                          <span className="text-[11px] font-bold uppercase text-muted-foreground">
+                            Họ và tên thật
                           </span>
                         </div>
-                        <p className="font-bold text-lg">
+                        <p className="font-display font-bold text-base text-foreground">
                           {selectedRequest.realName}
                         </p>
                       </div>
-                      <div className="bg-card border border-border p-4 rounded-xl shadow-sm">
-                        <div className="flex items-center gap-2 mb-2">
-                          <Mail className="size-4 text-primary" />
-                          <span className="text-xs font-bold uppercase text-muted-foreground">
-                            Work Email
+                      <div className="bg-card border border-border/60 p-4 rounded-2xl shadow-raised">
+                        <div className="flex items-center gap-2 mb-1.5">
+                          <Mail className="size-4 text-primary" aria-hidden="true" />
+                          <span className="text-[11px] font-bold uppercase text-muted-foreground">
+                            Email công việc
                           </span>
                         </div>
-                        <p className="font-bold text-base break-all">
+                        <p className="font-bold text-sm text-foreground break-all">
                           {selectedRequest.emailWork}
                         </p>
                       </div>
                     </div>
 
-                    <div className="bg-card border border-border p-4 rounded-xl shadow-sm">
+                    <div className="bg-card border border-border/60 p-4 rounded-2xl shadow-raised">
                       <div className="flex items-center gap-2 mb-3">
-                        <LinkIcon className="size-4 text-primary" />
-                        <span className="text-xs font-bold uppercase text-muted-foreground">
-                          Social Presence
+                        <LinkIcon className="size-4 text-primary" aria-hidden="true" />
+                        <span className="text-[11px] font-bold uppercase text-muted-foreground">
+                          Liên kết mạng xã hội
                         </span>
                       </div>
                       <div className="flex flex-col gap-2">
-                        {selectedRequest.socialLinks.map(
-                          (link: string, i: number) => (
-                            <a
-                              key={i}
-                              href={link}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-sm font-medium text-blue-600 hover:text-blue-700 hover:underline bg-blue-50 dark:bg-blue-900/20 px-3 py-2 rounded-lg border border-blue-100 dark:border-blue-800 transition-colors truncate block"
-                            >
-                              {link}
-                            </a>
-                          ),
+                        {(selectedRequest.socialLinks || []).length > 0 ? (
+                          (selectedRequest.socialLinks || []).map(
+                            (link: string, i: number) => (
+                              <a
+                                key={i}
+                                href={link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-sm font-medium text-info hover:underline bg-info/10 px-3 py-2 rounded-xl border border-info/25 transition-colors truncate block"
+                              >
+                                {link}
+                              </a>
+                            ),
+                          )
+                        ) : (
+                          <p className="text-xs text-muted-foreground italic">
+                            Không có liên kết mạng xã hội.
+                          </p>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  {/* REJECT FORM (Nếu bật) */}
+                  {/* Reject Reason Form */}
                   {isRejectMode && (
-                    <div className="bg-destructive/5 border border-destructive/30 p-5 rounded-xl animate-in fade-in zoom-in-95 duration-200">
-                      <div className="flex items-center gap-2 text-destructive mb-3">
-                        <ShieldAlert className="size-5" />
-                        <span className="font-bold text-sm uppercase">
-                          Rejection Reason
+                    <div className="bg-destructive/10 border border-destructive/30 p-4 sm:p-5 rounded-2xl space-y-3 animate-in fade-in zoom-in-95 duration-200">
+                      <div className="flex items-center gap-2 text-destructive">
+                        <ShieldAlert className="size-5" aria-hidden="true" />
+                        <span className="font-bold text-xs uppercase tracking-wider">
+                          Lý do từ chối
                         </span>
                       </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {QUICK_REJECT_REASONS.map((reason) => (
+                          <button
+                            key={reason}
+                            type="button"
+                            onClick={() => setRejectReason(reason)}
+                            className={cn(
+                              "px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors",
+                              rejectReason === reason
+                                ? "bg-destructive text-destructive-foreground border-destructive"
+                                : "bg-card text-muted-foreground border-border/60 hover:text-destructive hover:border-destructive/40",
+                            )}
+                          >
+                            {reason}
+                          </button>
+                        ))}
+                      </div>
+
                       <Textarea
                         value={rejectReason}
                         onChange={(e) => setRejectReason(e.target.value)}
-                        placeholder="Please provide a reason for rejection (e.g., blurry ID, mismatch info)..."
-                        className="bg-background border-destructive/30 focus-visible:ring-destructive/30 min-h-[100px]"
+                        placeholder="Nhập lý do từ chối để người dùng bổ sung hoặc chỉnh sửa hồ sơ…"
+                        className="bg-card border-destructive/30 focus-visible:ring-destructive/30 min-h-[96px] rounded-xl"
                       />
                     </div>
                   )}
                 </div>
 
-                {/* Cột phải: Ảnh CCCD */}
-                <div className="space-y-6">
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground border-b border-border pb-2 flex items-center gap-2">
-                    <FileImage className="size-4" /> Identity Verification
-                    Documents
+                {/* Right: KYC Images */}
+                <div className="space-y-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border/60 pb-2 flex items-center gap-2">
+                    <FileImage className="size-4 text-primary" aria-hidden="true" />
+                    Giấy tờ xác minh danh tính
                   </h3>
                   <div className="space-y-4">
-                    <div className="space-y-2">
-                      <span className="text-xs font-bold text-muted-foreground uppercase ml-1">
-                        Front Side
-                      </span>
-                      <div className="rounded-xl overflow-hidden border-2 border-border shadow-sm bg-black/5 aspect-[1.6]">
-                        <img
-                          src={selectedRequest.idCardImages[0]}
-                          className="w-full h-full object-contain hover:scale-105 transition-transform cursor-zoom-in"
-                          alt="ID Front"
-                          onClick={() =>
-                            window.open(
-                              selectedRequest.idCardImages[0],
-                              "_blank",
-                            )
-                          }
-                        />
+                    {[
+                      { label: "Mặt trước CCCD", url: selectedRequest.idCardImages?.[0] },
+                      { label: "Mặt sau CCCD", url: selectedRequest.idCardImages?.[1] },
+                    ].map(({ label, url }) => (
+                      <div key={label} className="space-y-1.5">
+                        <span className="text-[11px] font-bold text-muted-foreground uppercase ml-1">
+                          {label}
+                        </span>
+                        <div className="rounded-2xl overflow-hidden border border-border/70 shadow-raised bg-surface-2 aspect-[1.6] flex items-center justify-center">
+                          {url ? (
+                            <img
+                              src={url}
+                              className="w-full h-full object-contain hover:scale-105 transition-transform cursor-zoom-in"
+                              alt={label}
+                              onClick={() =>
+                                window.open(url, "_blank", "noopener,noreferrer")
+                              }
+                            />
+                          ) : (
+                            <div className="flex flex-col items-center gap-1.5 text-muted-foreground/70">
+                              <FileImage className="size-6" aria-hidden="true" />
+                              <span className="text-xs font-medium">Chưa có ảnh</span>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                    <div className="space-y-2">
-                      <span className="text-xs font-bold text-muted-foreground uppercase ml-1">
-                        Back Side
-                      </span>
-                      <div className="rounded-xl overflow-hidden border-2 border-border shadow-sm bg-black/5 aspect-[1.6]">
-                        <img
-                          src={selectedRequest.idCardImages[1]}
-                          className="w-full h-full object-contain hover:scale-105 transition-transform cursor-zoom-in"
-                          alt="ID Back"
-                          onClick={() =>
-                            window.open(
-                              selectedRequest.idCardImages[1],
-                              "_blank",
-                            )
-                          }
-                        />
-                      </div>
-                    </div>
+                    ))}
                   </div>
                 </div>
               </div>
             </ScrollArea>
 
-            <DialogFooter className="p-4 sm:p-6 border-t border-border bg-background shrink-0 gap-3">
+            <DialogFooter className="p-4 sm:p-5 border-t border-border/60 bg-card shrink-0 gap-3">
               {selectedRequest.status === "pending" ? (
-                <>
-                  {!isRejectMode ? (
-                    <div className="flex flex-col-reverse sm:flex-row gap-3 w-full sm:justify-between items-center">
+                !isRejectMode ? (
+                  <div className="flex flex-col-reverse sm:flex-row gap-3 w-full sm:justify-between items-center">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setIsRejectMode(true)}
+                      className="w-full sm:w-auto text-destructive hover:bg-destructive/10 font-bold rounded-xl"
+                    >
+                      <X className="size-4 mr-1.5" aria-hidden="true" />
+                      Từ chối yêu cầu
+                    </Button>
+                    <div className="flex gap-2.5 w-full sm:w-auto">
                       <Button
-                        variant="ghost"
-                        onClick={() => setIsRejectMode(true)}
-                        className="w-full sm:w-auto text-destructive hover:bg-destructive/10 font-bold"
+                        type="button"
+                        variant="outline"
+                        onClick={() => setSelectedRequest(null)}
+                        className="flex-1 sm:flex-none font-bold rounded-xl border-border/60"
                       >
-                        <X className="w-4 h-4 mr-2" /> Reject Request
-                      </Button>
-                      <div className="flex gap-3 w-full sm:w-auto">
-                        <Button
-                          variant="outline"
-                          onClick={() => setSelectedRequest(null)}
-                          className="flex-1 sm:flex-none font-bold"
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          onClick={() => handleReview("approved")}
-                          className="flex-1 sm:flex-none bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-lg shadow-emerald-600/20"
-                        >
-                          <Check className="w-4 h-4 mr-2" /> Approve & Verify
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex gap-3 w-full justify-end">
-                      <Button
-                        variant="ghost"
-                        onClick={() => setIsRejectMode(false)}
-                        className="font-bold"
-                      >
-                        Back
+                        Đóng
                       </Button>
                       <Button
-                        variant="destructive"
-                        onClick={() => handleReview("rejected")}
-                        className="font-bold shadow-lg shadow-destructive/20"
+                        type="button"
+                        onClick={() => handleReview("approved")}
+                        disabled={isReviewing}
+                        className="flex-1 sm:flex-none bg-success hover:bg-success/90 text-primary-foreground font-bold rounded-xl shadow-raised"
                       >
-                        Confirm Rejection
+                        {isReviewing ? (
+                          <Loader2 className="size-4 mr-1.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Check className="size-4 mr-1.5" aria-hidden="true" />
+                        )}
+                        Phê duyệt & Cấp tích xanh
                       </Button>
                     </div>
-                  )}
-                </>
+                  </div>
+                ) : (
+                  <div className="flex gap-2.5 w-full justify-end">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setIsRejectMode(false)}
+                      disabled={isReviewing}
+                      className="font-bold rounded-xl"
+                    >
+                      Quay lại
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      onClick={() => handleReview("rejected")}
+                      disabled={isReviewing}
+                      className="font-bold rounded-xl shadow-raised"
+                    >
+                      {isReviewing && (
+                        <Loader2 className="size-4 mr-1.5 animate-spin" aria-hidden="true" />
+                      )}
+                      Xác nhận từ chối
+                    </Button>
+                  </div>
+                )
               ) : (
                 <div
                   className={cn(
-                    "w-full text-center py-3 rounded-lg font-bold uppercase tracking-wide border",
+                    "w-full text-center py-2.5 rounded-xl font-bold uppercase text-xs tracking-wider border",
                     selectedRequest.status === "approved"
-                      ? "bg-emerald-500/10 text-emerald-600 border-emerald-200"
-                      : "bg-red-500/10 text-red-600 border-red-200",
+                      ? "bg-success/12 text-success border-success/25"
+                      : "bg-destructive/12 text-destructive border-destructive/25",
                   )}
                 >
-                  Request already processed: {selectedRequest.status}
+                  Hồ sơ đã được xử lý:{" "}
+                  {STATUS_META[selectedRequest.status as keyof typeof STATUS_META]?.label ||
+                    selectedRequest.status}
                 </div>
               )}
             </DialogFooter>

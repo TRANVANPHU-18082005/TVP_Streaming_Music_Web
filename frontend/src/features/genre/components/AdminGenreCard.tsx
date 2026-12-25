@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   MoreVertical,
@@ -8,10 +9,12 @@ import {
   RotateCcw,
   PowerOff,
   Power,
-  Hash
+  Hash,
+  ExternalLink,
+  Music2,
+  FolderTree,
 } from "lucide-react";
 
-// UI Components
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -22,9 +25,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
-import ConfirmationModal from "@/components/ui/ConfirmationModal";
+import { getContrastInk } from "@/utils/color";
+import { cn } from "@/lib/utils";
 import { IGenre } from "../types";
-import { Link } from "react-router-dom";
 
 interface AdminGenreCardProps {
   genre: IGenre;
@@ -43,183 +46,261 @@ const AdminGenreCard: React.FC<AdminGenreCardProps> = ({
   onToggleStatus,
   isMutating,
 }) => {
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const navigate = useNavigate();
 
   const handleAction = (e: React.MouseEvent, action: () => void) => {
     e.stopPropagation();
     action();
   };
 
+  const parentName =
+    typeof genre.parentId === "object" && genre.parentId?.name
+      ? genre.parentId.name
+      : null;
+
+  const monogramInk =
+    genre.color && getContrastInk(genre.color) === "dark"
+      ? "text-media-bg/60"
+      : "text-media-fg/55";
+
   return (
-    <>
-      <motion.div
-        whileHover={{ y: -4 }}
-        transition={{ type: "spring", stiffness: 260, damping: 22 }}
-        className="group bg-card rounded-xl border border-border shadow-sm hover:shadow-md hover:border-primary/40 transition-all duration-300 flex flex-col overflow-hidden"
+    <motion.div
+      whileHover={{ y: -3 }}
+      transition={{ type: "spring", stiffness: 280, damping: 24 }}
+      onClick={() => navigate(`/genres/${genre.slug}`)}
+      className={cn(
+        "group cursor-pointer rounded-2xl border bg-card shadow-raised transition-all duration-300 flex flex-col overflow-hidden",
+        genre.isDeleted
+          ? "border-destructive/40 opacity-85 hover:opacity-100"
+          : !genre.isActive
+            ? "border-warning/35 hover:border-warning/60"
+            : "border-border/60 hover:border-primary/40 hover:shadow-floating",
+      )}
+    >
+      {/* ================= ARTWORK ================= */}
+      <div
+        className="relative aspect-square overflow-hidden bg-media-bg"
+        style={{
+          background: genre.gradient || genre.color || undefined,
+        }}
       >
-        {/* ================= ARTWORK ================= */}
-        <div
-          className="relative aspect-square overflow-hidden bg-muted cursor-pointer"
-          style={{ background: genre.gradient || genre.color || "var(--muted)" }}
-        >
-          {genre.image ? (
-            <ImageWithFallback
-              src={genre.image}
-              alt={genre.name}
-              className="size-full object-cover transition-transform duration-700 group-hover:scale-105 mix-blend-overlay opacity-80 group-hover:opacity-100"
-            />
+        {genre.image ? (
+          <ImageWithFallback
+            src={genre.image}
+            alt={genre.name}
+            className={cn(
+              "size-full object-cover transition-transform duration-700 group-hover:scale-105",
+              (genre.isDeleted || !genre.isActive) && "grayscale-[0.45]",
+            )}
+          />
+        ) : (
+          <div
+            className={cn(
+              "size-full flex items-center justify-center font-display font-extrabold text-4xl uppercase tracking-wider select-none",
+              monogramInk,
+            )}
+          >
+            {genre.name.substring(0, 2)}
+          </div>
+        )}
+
+        {/* Scrim */}
+        <div className="absolute inset-0 bg-gradient-to-t from-media-bg/90 via-media-bg/20 to-media-bg/40 opacity-70 group-hover:opacity-85 transition-opacity" />
+
+        {/* Deleted Ribbon */}
+        {genre.isDeleted && (
+          <div className="absolute top-3 -right-8 z-20 rotate-45 bg-destructive text-destructive-foreground px-9 py-0.5 text-[10px] font-bold uppercase tracking-widest shadow-raised">
+            Đã xóa
+          </div>
+        )}
+
+        {/* Top Badges */}
+        <div className="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-1.5 flex-wrap z-10">
+          {genre.isTrending ? (
+            <Badge className="text-[10px] font-bold uppercase tracking-wider bg-overlay/75 hover:bg-overlay/90 text-warning backdrop-blur-md border border-warning/35 flex items-center gap-1">
+              <TrendingUp className="size-3" /> Thịnh hành
+            </Badge>
           ) : (
-            <div className="size-full flex items-center justify-center text-white/30 font-bold text-4xl uppercase tracking-wider mix-blend-overlay">
-              {genre.name.substring(0, 2)}
-            </div>
+            <Badge className="text-[10px] font-semibold bg-overlay/75 text-media-fg backdrop-blur-md border border-media-border/50 flex items-center gap-1">
+              <FolderTree className="size-2.5" />
+              {parentName ? parentName : "Thể loại gốc"}
+            </Badge>
           )}
 
-          {/* Gradient Overlay for Text/Badges */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/40 opacity-60 group-hover:opacity-80 transition-opacity" />
-
-          {/* Top Badges */}
-          <div className="absolute top-2.5 left-2.5 right-2.5 flex justify-between items-start z-10 gap-1 flex-wrap">
+          {!genre.isDeleted && !genre.isActive && (
             <Badge
-              style={{ backgroundColor: genre.color || "#121212" }}
-              className="text-[10px] uppercase tracking-widest text-white backdrop-blur-md border border-white/20 shadow-sm shadow-black/50"
+              variant="outline"
+              className="text-[10px] font-bold uppercase tracking-wider bg-overlay/75 text-warning border-warning/40 backdrop-blur-md"
             >
-              Genre
+              Đang ẩn
             </Badge>
-
-            {genre.isTrending && (
-              <Badge
-                className="text-[10px] uppercase tracking-widest shadow-md flex items-center gap-1 bg-amber-500/90 text-white border-none hover:bg-amber-500"
-              >
-                <TrendingUp className="size-3" /> Trending
-              </Badge>
-            )}
-
-            {!genre.isActive && (
-              <Badge
-                variant="destructive"
-                className="text-[10px] uppercase tracking-widest shadow-md flex items-center gap-1 bg-red-500/90 hover:bg-red-500"
-              >
-                Inactive
-              </Badge>
-            )}
-          </div>
+          )}
         </div>
 
-        {/* ================= INFO AREA ================= */}
-        <div className="p-2 md:p-4 flex flex-col gap-2 flex-1">
-          <div className="flex justify-between items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <Link
-                to={`/genres/${genre.slug}`}
-                className="font-bold text-sm md:text-base leading-tight truncate text-foreground group-hover:text-primary transition-colors"
-                title={genre.name}
-              >
-                {genre.name}
-              </Link>
-              <p className="text-xs md:text-sm text-muted-foreground truncate mt-0.5" title={genre.description}>
-                {genre.description || <span className="italic opacity-60">No description</span>}
-              </p>
-            </div>
+        {/* Bottom Color Swatch & Track Count */}
+        <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 z-10 text-media-fg">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-overlay/75 backdrop-blur-md border border-media-border/50 px-2 py-0.5 text-[10px] font-mono uppercase">
+            <span
+              className="size-2.5 rounded-full border border-media-border shrink-0"
+              style={{ backgroundColor: genre.color || undefined }}
+              aria-hidden="true"
+            />
+            {genre.color || "—"}
+          </span>
 
-            {/* Action Menu */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 -mr-2 text-muted-foreground hover:text-foreground shrink-0"
-                >
-                  <MoreVertical className="size-4" />
-                  <span className="sr-only">Open menu</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44 rounded-xl">
-                <DropdownMenuItem
-                  onClick={(e) => handleAction(e, () => onEdit(genre))}
-                  className="font-medium cursor-pointer"
-                >
-                  <Edit className="mr-2 size-4 text-primary" /> Edit details
-                </DropdownMenuItem>
-
-                <DropdownMenuItem
-                  onClick={(e) => handleAction(e, () => onToggleStatus(genre))}
-                  className="font-medium cursor-pointer"
-                >
-                  {genre.isActive ? (
-                    <>
-                      <PowerOff className="mr-2 size-4 text-warning" /> Hide genre
-                    </>
-                  ) : (
-                    <>
-                      <Power className="mr-2 size-4 text-success" /> Show genre
-                    </>
-                  )}
-                </DropdownMenuItem>
-
-                <DropdownMenuSeparator />
-                {genre.isDeleted ? (
-                  <DropdownMenuItem
-                    onClick={(e) => handleAction(e, () => onRestore(genre))}
-                    className="font-medium cursor-pointer text-success"
-                  >
-                    <RotateCcw className="mr-2 size-4" /> Restore genre
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem
-                    onClick={(e) => handleAction(e, () => setShowDeleteConfirm(true))}
-                    className="font-medium text-destructive focus:text-destructive cursor-pointer focus:bg-destructive/10"
-                  >
-                    <Trash2 className="mr-2 size-4" /> Delete genre
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-
-          {/* Metadata Footer */}
-          <div className="flex items-center gap-3 mt-auto pt-3 border-t border-border/50 text-[7px] md:text-[11px] text-muted-foreground font-semibold uppercase tracking-wider">
-            <div className="flex items-center gap-1.5" title="Priority">
-              <Hash className="size-3.5 opacity-70" />
-              <span>Priority: {genre.priority || 0}</span>
-            </div>
-            <div className="size-1 rounded-full bg-border" />
-            <div className="flex items-center gap-1.5" title="Tracks">
-              <span>{genre.trackCount || 0} tracks</span>
-            </div>
-          </div>
+          <span className="inline-flex items-center gap-1 rounded-full bg-overlay/75 backdrop-blur-md border border-media-border/50 px-2 py-0.5 text-[10px] font-mono font-bold tabular-nums">
+            <Music2 className="size-3 text-primary" aria-hidden="true" />
+            {(genre.trackCount || 0).toLocaleString("vi-VN")}
+          </span>
         </div>
-      </motion.div>
+      </div>
 
-      {/* Delete Confirmation */}
-      <ConfirmationModal
-        isOpen={showDeleteConfirm}
-        onCancel={() => setShowDeleteConfirm(false)}
-        onConfirm={() => {
-          onDelete(genre);
-          setShowDeleteConfirm(false);
-        }}
-        title="Xóa thể loại?"
-        variant="destructive"
-        isLoading={isMutating}
-        countdownSeconds={3}
-        description={
-          <div className="space-y-4">
-            <p className="text-sm text-foreground/80">
-              Bạn có chắc chắn muốn xóa thể loại{" "}
-              <strong className="text-foreground text-base">
-                {genre.name}
-              </strong>
-              ?
+      {/* ================= INFO AREA ================= */}
+      <div className="p-3.5 sm:p-4 flex flex-col gap-2.5 flex-1">
+        <div className="flex justify-between items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <Link
+              to={`/genres/${genre.slug}`}
+              onClick={(e) => e.stopPropagation()}
+              className="block font-display font-bold text-[15px] leading-tight truncate text-foreground group-hover:text-primary transition-colors"
+              title={genre.name}
+            >
+              {genre.name}
+            </Link>
+            <p
+              className="text-xs text-muted-foreground truncate mt-1"
+              title={genre.description}
+            >
+              {genre.description || (
+                <span className="italic opacity-65">Chưa có mô tả</span>
+              )}
             </p>
-            <div className="p-3 bg-destructive/5 border border-destructive/20 rounded-xl text-xs text-destructive leading-relaxed font-medium">
-              Thao tác này không thể hoàn tác. Các bài hát liên quan sẽ mất liên kết với thể loại này.
-            </div>
           </div>
-        }
-        confirmLabel="Xóa"
-        isDestructive
-      />
-    </>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Mở menu tùy chọn"
+                className="size-8 -mr-1.5 text-muted-foreground hover:text-foreground shrink-0 rounded-lg"
+              >
+                <MoreVertical className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              className="w-48 rounded-xl border-border/60 bg-popover shadow-floating"
+            >
+              <DropdownMenuItem
+                onClick={(e) =>
+                  handleAction(e, () => navigate(`/genres/${genre.slug}`))
+                }
+                className="font-medium cursor-pointer"
+              >
+                <ExternalLink className="mr-2 size-4 text-muted-foreground" />
+                Xem trang chi tiết
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={(e) => handleAction(e, () => onEdit(genre))}
+                className="font-medium cursor-pointer"
+              >
+                <Edit className="mr-2 size-4 text-primary" />
+                Chỉnh sửa thông tin
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={(e) => handleAction(e, () => onToggleStatus(genre))}
+                disabled={isMutating || genre.isDeleted}
+                className="font-medium cursor-pointer"
+              >
+                {genre.isActive ? (
+                  <>
+                    <PowerOff className="mr-2 size-4 text-warning" />
+                    Ẩn thể loại
+                  </>
+                ) : (
+                  <>
+                    <Power className="mr-2 size-4 text-success" />
+                    Hiện thể loại
+                  </>
+                )}
+              </DropdownMenuItem>
+
+              <DropdownMenuSeparator />
+
+              {genre.isDeleted ? (
+                <DropdownMenuItem
+                  onClick={(e) => handleAction(e, () => onRestore(genre))}
+                  disabled={isMutating}
+                  className="font-medium cursor-pointer text-success focus:text-success focus:bg-success/10"
+                >
+                  <RotateCcw className="mr-2 size-4" />
+                  Khôi phục thể loại
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem
+                  onClick={(e) => handleAction(e, () => onDelete(genre))}
+                  disabled={isMutating}
+                  className="font-medium text-destructive focus:text-destructive cursor-pointer focus:bg-destructive/10"
+                >
+                  <Trash2 className="mr-2 size-4" />
+                  Xóa thể loại
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+
+        {/* Metadata */}
+        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground font-mono tabular-nums">
+          <div className="flex items-center gap-1" title="Độ ưu tiên">
+            <Hash className="size-3 opacity-70" aria-hidden="true" />
+            <span>Ưu tiên: {genre.priority ?? 0}</span>
+          </div>
+          <span>{(genre.trackCount || 0).toLocaleString("vi-VN")} bài hát</span>
+        </div>
+
+        {/* 1-Click Quick Actions */}
+        <div className="mt-auto pt-2.5 border-t border-border/50 grid grid-cols-2 gap-1.5">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={(e) => handleAction(e, () => onEdit(genre))}
+            className="h-8 rounded-lg text-[11px] font-bold bg-surface-2 hover:bg-primary/15 hover:text-primary border border-transparent hover:border-primary/25 transition-colors"
+          >
+            <Edit className="size-3.5 mr-1" />
+            Sửa
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={isMutating || genre.isDeleted}
+            onClick={(e) => handleAction(e, () => onToggleStatus(genre))}
+            className={cn(
+              "h-8 rounded-lg text-[11px] font-bold bg-surface-2 border border-transparent transition-colors",
+              genre.isActive
+                ? "hover:bg-warning/15 hover:text-warning hover:border-warning/25"
+                : "hover:bg-success/15 hover:text-success hover:border-success/25",
+            )}
+          >
+            {genre.isActive ? (
+              <>
+                <PowerOff className="size-3.5 mr-1" />
+                Ẩn
+              </>
+            ) : (
+              <>
+                <Power className="size-3.5 mr-1" />
+                Hiện
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+    </motion.div>
   );
 };
 

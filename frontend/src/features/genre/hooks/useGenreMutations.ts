@@ -9,8 +9,9 @@ export const useGenreMutations = () => {
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: genreKeys.lists() });
-    queryClient.invalidateQueries({ queryKey: genreKeys.tree() }); // Nếu có API lấy cây danh mục
+    queryClient.invalidateQueries({ queryKey: genreKeys.tree() });
   };
+
   // 1. Create Genre
   const createMutation = useMutation({
     mutationFn: (data: FormData) => genreApi.create(data),
@@ -20,6 +21,7 @@ export const useGenreMutations = () => {
     },
     onError: (err) => handleError(err, "Lỗi tạo thể loại"),
   });
+
   // 2. Update Genre
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: FormData }) =>
@@ -30,6 +32,7 @@ export const useGenreMutations = () => {
     },
     onError: (err) => handleError(err, "Lỗi cập nhật"),
   });
+
   // 3. Toggle Genre Status
   const toggleMutation = useMutation({
     mutationFn: (id: string) => genreApi.toggleStatus(id),
@@ -39,6 +42,7 @@ export const useGenreMutations = () => {
     },
     onError: (err) => handleError(err, "Lỗi cập nhật trạng thái"),
   });
+
   // 4. Delete Genre
   const deleteMutation = useMutation({
     mutationFn: genreApi.delete,
@@ -63,6 +67,7 @@ export const useGenreMutations = () => {
     createGenreAsync: createMutation.mutateAsync,
     updateGenreAsync: updateMutation.mutateAsync,
     deleteGenre: deleteMutation.mutate,
+    deleteGenreAsync: deleteMutation.mutateAsync,
     toggleGenreStatus: toggleMutation.mutateAsync,
     restoreGenre: restoreMutation.mutate,
     restoreGenreAsync: restoreMutation.mutateAsync,
@@ -70,6 +75,7 @@ export const useGenreMutations = () => {
       createMutation.isPending ||
       updateMutation.isPending ||
       deleteMutation.isPending ||
+      toggleMutation.isPending ||
       restoreMutation.isPending,
   };
 };

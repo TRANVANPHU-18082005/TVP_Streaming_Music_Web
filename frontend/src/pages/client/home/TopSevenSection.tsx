@@ -16,32 +16,24 @@ type TopSevenPeriod = "day" | "week" | "month";
 interface TabConfig {
   id: TopSevenPeriod;
   label: string;
-  shortLabel: string;
   icon: React.ReactNode;
-  wave: string;
 }
 
 const TABS: TabConfig[] = [
   {
     id: "day",
     label: "Hôm nay",
-    shortLabel: "D",
     icon: <Calendar className="size-3.5" aria-hidden="true" />,
-    wave: "--wave-1",
   },
   {
     id: "week",
     label: "Tuần này",
-    shortLabel: "W",
     icon: <CalendarDays className="size-3.5" aria-hidden="true" />,
-    wave: "--wave-2",
   },
   {
     id: "month",
     label: "Tháng này",
-    shortLabel: "M",
     icon: <CalendarRange className="size-3.5" aria-hidden="true" />,
-    wave: "--wave-3",
   },
 ];
 
@@ -56,7 +48,6 @@ export function TopSevenSection() {
   const tracks = data?.data || [];
 
   const activeTabConfig = TABS.find((t) => t.id === activeTab)!;
-  const moodColor = `var(${activeTabConfig.wave})`;
 
   // ── Edge detection ────────────────────────────────────────────────────────
   const currentIndex = TABS.findIndex((t) => t.id === activeTab);
@@ -141,16 +132,10 @@ export function TopSevenSection() {
   return (
     <>
       <div
-        className="block h-px transition-all duration-500"
+        className="h-px"
         style={{
-          background: `linear-gradient(
-            to right,
-            transparent,
-            hsl(var(${activeTabConfig.wave}) / 0.3) 30%,
-            hsl(var(${activeTabConfig.wave}) / 0.28) 70%,
-            transparent
-          )`,
-          boxShadow: `0 0 8px hsl(var(${activeTabConfig.wave}) / 0.1)`,
+          background:
+            "linear-gradient(to right, transparent, hsl(var(--primary) / 0.25) 30%, hsl(var(--primary) / 0.22) 70%, transparent)",
         }}
       />
 
@@ -158,39 +143,24 @@ export function TopSevenSection() {
         className="section-block section-block--alt relative overflow-hidden transition-colors duration-300"
         aria-labelledby="top-seven-heading"
       >
-        <SectionAmbient
-          key={activeTab}
-          style={activeTabConfig.wave.replace("--", "") as any}
-        />
+        <SectionAmbient style="brand" />
 
         <div className="section-container relative z-[1]">
           {/* Header */}
           <div className="flex flex-col gap-4 mb-7 sm:mb-8">
             <div className="flex items-start justify-between gap-4">
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-2">
-                  <div
-                    className="flex items-center justify-center size-6 rounded-md transition-colors duration-300"
-                    style={{
-                      background: `hsl(var(${activeTabConfig.wave}) / 0.12)`,
-                      color: `hsl(var(${activeTabConfig.wave}))`,
-                    }}
-                  >
-                    <Trophy className="size-3.5" />
+                  <div className="flex items-center justify-center size-6 rounded-md bg-primary/12 text-primary border border-primary/20">
+                    <Trophy className="size-3.5" aria-hidden="true" />
                   </div>
-                  <motion.span
-                    key={activeTab}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    className="text-overline transition-colors duration-300"
-                    style={{ color: `hsl(var(${activeTabConfig.wave}))` }}
-                  >
+                  <span className="text-overline text-primary">
                     Bảng xếp hạng
-                  </motion.span>
+                  </span>
                 </div>
 
                 <h2
-                  className="text-section-title text-foreground leading-tight"
+                  className="text-section-title font-display text-foreground leading-tight"
                   id="top-seven-heading"
                 >
                   Top 7{" "}
@@ -199,8 +169,7 @@ export function TopSevenSection() {
                     initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.2, ease: EASE_EXPO }}
-                    className="inline-block transition-colors duration-300"
-                    style={{ color: `hsl(var(${activeTabConfig.wave}))` }}
+                    className="inline-block text-primary"
                   >
                     {activeTabConfig.label}
                   </motion.span>
@@ -208,50 +177,45 @@ export function TopSevenSection() {
               </div>
             </div>
 
-            {/* Chip tabs */}
+            {/* Segmented tabs */}
             <div
               role="tablist"
-              className={cn(
-                "flex items-center gap-1.5 p-1 rounded-full w-fit",
-                "bg-muted/50 border border-border/50",
-              )}
+              aria-label="Khoảng thời gian xếp hạng"
+              className="inline-flex items-center gap-1 p-1 rounded-2xl w-fit max-w-full overflow-x-auto no-scrollbar bg-surface-1/85 backdrop-blur-md border border-border/70 shadow-xs"
             >
               {TABS.map((tab) => {
                 const isActive = activeTab === tab.id;
-                const waveColor = `hsl(var(${tab.wave}))`;
-                const isMobile = window.innerWidth < 768;
 
                 return (
                   <button
                     key={tab.id}
+                    type="button"
                     role="tab"
                     aria-selected={isActive}
                     onClick={() => navigateToTab(tab.id)}
                     className={cn(
-                      "relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-full",
-                      "text-sm font-medium transition-all duration-200",
+                      "relative flex items-center gap-1.5 h-8 px-3.5 rounded-xl shrink-0 whitespace-nowrap",
+                      "text-sm transition-colors duration-150",
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       "select-none",
                       isActive
-                        ? "text-background shadow-sm"
-                        : "text-muted-foreground hover:text-foreground",
+                        ? "text-foreground font-semibold"
+                        : "text-muted-foreground font-medium hover:text-foreground",
                     )}
-                    style={
-                      isActive ? { background: waveColor } : { background: "transparent" }
-                    }
                   >
                     {isActive && (
                       <motion.span
                         layoutId="top-seven-chip-active"
-                        className="absolute inset-0 rounded-full"
-                        style={{ background: waveColor }}
-                        transition={{ type: "spring", stiffness: 500, damping: 35 }}
+                        className="absolute inset-0 rounded-xl bg-card border border-border/70 shadow-sm"
+                        transition={{ type: "spring", stiffness: 400, damping: 34 }}
                       />
                     )}
 
-                    <span className="relative z-[1] flex items-center gap-1.5">
-                      {tab.icon}
-                      {isMobile ? tab.shortLabel : tab.label}
+                    <span className="relative z-10 flex items-center gap-1.5">
+                      <span className={cn("transition-colors", isActive ? "text-primary" : "text-muted-foreground")}>
+                        {tab.icon}
+                      </span>
+                      <span>{tab.label}</span>
                     </span>
                   </button>
                 );

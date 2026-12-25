@@ -155,21 +155,32 @@ export const aiGenerateMashup = catchAsync(async (req: Request, res: Response) =
 
   const trackIds = trackCandidates.map(t => t._id);
 
+  const autoShortPopulate = [
+    {
+      path: "track",
+      populate: [
+        { path: "artist", select: "name slug avatar" },
+        { path: "featuringArtists", select: "name slug" },
+      ],
+    },
+    { path: "moodVideo", select: "videoUrl thumbnailUrl" },
+  ];
+
   // 3. Find shorts for these tracks
   let candidateShorts: any[] = await mongoose.model('TrackShort').find({
     track: { $in: trackIds },
     isPublished: true
-  }).populate('track').lean() as any[];
+  }).populate(autoShortPopulate).lean() as any[];
 
   if (candidateShorts.length < 2) {
     // Fallback: Get ANY published shorts in the system
     candidateShorts = await mongoose.model('TrackShort').find({
       isPublished: true
-    }).populate('track').lean() as any[];
+    }).populate(autoShortPopulate).lean() as any[];
     
     if (candidateShorts.length < 2) {
       // Final fallback: Get ANY shorts (even unpublished) for dev testing
-      candidateShorts = await mongoose.model('TrackShort').find({}).populate('track').lean() as any[];
+      candidateShorts = await mongoose.model('TrackShort').find({}).populate(autoShortPopulate).lean() as any[];
       
       if (candidateShorts.length < 2) {
         return res.status(httpStatus.NOT_FOUND).json({ success: false, message: "Hệ thống chưa có đủ video (TrackShort) để tạo mashup. Vui lòng tạo ít nhất 2 short video trước!" });

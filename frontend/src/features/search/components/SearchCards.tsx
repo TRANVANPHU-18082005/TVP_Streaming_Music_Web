@@ -27,7 +27,7 @@ export const SectionHeader = ({
   onMore,
 }: SectionHeaderProps) => (
   <div className="flex items-center justify-between mb-4">
-    <h2 className="text-[11px] font-black uppercase tracking-[0.2em] dark:text-white/45 text-gray-500">
+    <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">
       {title}
     </h2>
     {showMore && (
@@ -35,7 +35,7 @@ export const SectionHeader = ({
         onClick={onMore}
         whileHover={{ x: 2 }}
         transition={SPRING_MEDIUM}
-        className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-[0.12em] dark:text-white/40 text-gray-500 hover:text-primary transition-colors"
+        className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground hover:text-primary transition-colors"
       >
         Xem tất cả <ArrowUpRight className="size-3.5" />
       </motion.button>
@@ -59,9 +59,9 @@ export const SearchArtistCard = React.memo(
       variants={fadeUp}
       whileHover={{ y: -4 }}
       transition={SPRING_MEDIUM}
-      className="group relative flex flex-col gap-3 p-4 rounded-xl cursor-pointer dark:hover:bg-white/[0.04] hover:bg-black/[0.03] transition-colors"
+      className="group relative flex flex-col gap-3 p-4 rounded-xl cursor-pointer hover:bg-accent/50 transition-colors"
     >
-      <div className="relative aspect-square rounded-full overflow-hidden shadow-md dark:bg-white/5 bg-black/5">
+      <div className="relative aspect-square rounded-full overflow-hidden shadow-card bg-muted/60">
         <ImageWithFallback
           src={artist.avatar}
           alt={artist.name}
@@ -70,12 +70,12 @@ export const SearchArtistCard = React.memo(
       </div>
       <div className="flex flex-col items-center text-center">
         <h3
-          className="text-[14px] font-bold truncate w-full dark:text-white/90 text-gray-900 group-hover:text-primary transition-colors"
+          className="text-[14px] font-bold truncate w-full text-foreground group-hover:text-primary transition-colors"
           dangerouslySetInnerHTML={{
             __html: artist.highlightHtml || artist.name,
           }}
         />
-        <p className="text-[12px] dark:text-white/40 text-gray-500 mt-0.5">
+        <p className="text-[12px] text-muted-foreground mt-0.5">
           Nghệ sĩ
         </p>
       </div>
@@ -99,9 +99,9 @@ export const SearchAlbumCard = React.memo(
       variants={fadeUp}
       whileHover={{ y: -4 }}
       transition={SPRING_MEDIUM}
-      className="group relative flex flex-col gap-3 p-4 rounded-xl cursor-pointer dark:hover:bg-white/[0.04] hover:bg-black/[0.03] transition-colors"
+      className="group relative flex flex-col gap-3 p-4 rounded-xl cursor-pointer hover:bg-accent/50 transition-colors"
     >
-      <div className="relative aspect-square rounded-xl overflow-hidden shadow-md dark:bg-white/5 bg-black/5">
+      <div className="relative aspect-square rounded-xl overflow-hidden shadow-card bg-muted/60">
         <ImageWithFallback
           src={album.coverImage}
           alt={album.title}
@@ -110,12 +110,12 @@ export const SearchAlbumCard = React.memo(
       </div>
       <div className="flex flex-col">
         <h3
-          className="text-[14px] font-bold truncate w-full dark:text-white/90 text-gray-900 group-hover:text-primary transition-colors"
+          className="text-[14px] font-bold truncate w-full text-foreground group-hover:text-primary transition-colors"
           dangerouslySetInnerHTML={{
             __html: album.highlightHtml || album.title,
           }}
         />
-        <p className="text-[12px] dark:text-white/40 text-gray-500 mt-0.5 truncate">
+        <p className="text-[12px] text-muted-foreground mt-0.5 truncate">
           {(typeof album.artist === "object" ? album.artist?.name : null) || "Đĩa nhạc"}
         </p>
       </div>
@@ -139,9 +139,9 @@ export const SearchPlaylistCard = React.memo(
       variants={fadeUp}
       whileHover={{ y: -4 }}
       transition={SPRING_MEDIUM}
-      className="group relative flex flex-col gap-3 p-4 rounded-xl cursor-pointer dark:hover:bg-white/[0.04] hover:bg-black/[0.03] transition-colors"
+      className="group relative flex flex-col gap-3 p-4 rounded-xl cursor-pointer hover:bg-accent/50 transition-colors"
     >
-      <div className="relative aspect-square rounded-xl overflow-hidden shadow-md dark:bg-white/5 bg-black/5">
+      <div className="relative aspect-square rounded-xl overflow-hidden shadow-card bg-muted/60">
         <ImageWithFallback
           src={playlist.coverImage}
           alt={playlist.title}
@@ -150,12 +150,12 @@ export const SearchPlaylistCard = React.memo(
       </div>
       <div className="flex flex-col">
         <h3
-          className="text-[14px] font-bold truncate w-full dark:text-white/90 text-gray-900 group-hover:text-primary transition-colors"
+          className="text-[14px] font-bold truncate w-full text-foreground group-hover:text-primary transition-colors"
           dangerouslySetInnerHTML={{
             __html: playlist.highlightHtml || playlist.title,
           }}
         />
-        <p className="text-[12px] dark:text-white/40 text-gray-500 mt-0.5 truncate">
+        <p className="text-[12px] text-muted-foreground mt-0.5 truncate">
           Danh sách phát
         </p>
       </div>
@@ -180,12 +180,12 @@ export const SearchGenreCard = React.memo(
       whileHover={{ scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
       transition={SPRING_MEDIUM}
-      className="group relative aspect-[4/3] rounded-xl overflow-hidden cursor-pointer shadow-sm hover:shadow-md transition-shadow"
-      style={{ backgroundColor: genre.color || "#6366f1" }}
+      className="group relative aspect-[4/3] rounded-xl overflow-hidden cursor-pointer shadow-card hover:shadow-elevated transition-shadow"
+      style={{ backgroundColor: genre.color || "hsl(var(--primary))" }}
     >
-      <div className="absolute inset-0 bg-black/10 group-hover:bg-black/0 transition-colors" />
+      <div className="absolute inset-0 bg-overlay/15 group-hover:bg-overlay/0 transition-colors" />
       <h3
-        className="absolute top-4 left-4 text-white text-lg font-black tracking-tight"
+        className="absolute top-4 left-4 text-media-fg text-lg font-black tracking-tight"
         dangerouslySetInnerHTML={{ __html: genre.highlightHtml || genre.name }}
       />
       <ImageWithFallback

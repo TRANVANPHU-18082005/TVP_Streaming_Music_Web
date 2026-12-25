@@ -59,10 +59,48 @@ export const recommendationApi = {
     const response = await api.post(`/tracks/recommendations/refresh`, {});
     return response.data;
   },
-  sendFeedback: async (trackId: string, action: "skip" | "dismiss") => {
+  sendFeedback: async (
+    trackId: string,
+    action: "skip" | "dismiss" | "complete",
+  ) => {
     const response = await api.post(`/tracks/recommendations/feedback`, {
       trackId,
       action,
+    });
+    return response.data;
+  },
+  getUpNext: async (
+    seedTrackId: string,
+    options?: { limit?: number; excludeIds?: string[] },
+  ): Promise<RecommendationResponse> => {
+    const response = await api.get(`/tracks/recommendations/up-next`, {
+      params: {
+        seedTrackId,
+        limit: options?.limit ?? 10,
+        excludeIds: options?.excludeIds?.length
+          ? options.excludeIds.join(",")
+          : undefined,
+      },
+    });
+    return response.data;
+  },
+  getHiddenGems: async (options?: {
+    limit?: number;
+    excludeIds?: string[];
+    genreIds?: string[];
+    mood?: "focus" | "sad" | "energy";
+  }): Promise<RecommendationResponse> => {
+    const response = await api.get(`/tracks/recommendations/hidden-gems`, {
+      params: {
+        limit: options?.limit ?? 12,
+        excludeIds: options?.excludeIds?.length
+          ? options.excludeIds.join(",")
+          : undefined,
+        genreIds: options?.genreIds?.length
+          ? options.genreIds.join(",")
+          : undefined,
+        mood: options?.mood,
+      },
     });
     return response.data;
   },

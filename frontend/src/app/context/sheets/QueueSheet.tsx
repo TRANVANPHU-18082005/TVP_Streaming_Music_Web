@@ -42,7 +42,7 @@ export const QueueSheet = memo(({ isOpen, onClose }: QueueSheetProps) => {
             animate="show"
             exit="exit"
             transition={QUEUE_SHEET_SPRING}
-            className="absolute bottom-0 left-0 right-0 flex flex-col rounded-t-[28px] overflow-hidden sheet-surface"
+            className="absolute bottom-0 inset-x-0 mx-auto w-full sm:max-w-lg sm:bottom-4 flex flex-col rounded-t-3xl sm:rounded-3xl overflow-hidden bg-popover/95 text-popover-foreground backdrop-blur-2xl border-t sm:border border-border/75 shadow-floating"
             style={{ zIndex: 95, maxHeight: "88dvh" }}
             role="dialog"
             aria-modal="true"
@@ -58,6 +58,10 @@ export const QueueSheet = memo(({ isOpen, onClose }: QueueSheetProps) => {
               if (info.offset.y > 60 || info.velocity.y > 400) onClose();
             }}
           >
+            <div
+              aria-hidden="true"
+              className="h-0.5 w-full bg-gradient-to-r from-transparent via-primary/55 to-transparent shrink-0"
+            />
             <QsHandleBar />
             <QueuePanel onClose={onClose} showCloseButton />
           </motion.div>

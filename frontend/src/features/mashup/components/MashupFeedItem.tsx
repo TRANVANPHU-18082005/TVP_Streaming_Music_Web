@@ -1,11 +1,20 @@
 import { IMashup } from "../types";
-import { TRANSITION_META } from "../types";
 import { useMashupPlayer } from "../hooks/useMashupPlayer";
 import { VideoMoodEngine } from "@/features/player/components/VideoMoodEngine";
-import { Play, Layers, ChevronRight, Zap } from "lucide-react";
+import {
+  Play,
+  Loader2,
+  ChevronRight,
+  Share2,
+  FileText,
+  Wand2,
+  Repeat,
+  ChevronDown,
+  Heart,
+  MoreHorizontal,
+} from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
-import { MarqueeText } from "@/features/player/components/MarqueeText";
 import { useNavigate } from "react-router-dom";
 import { useCallback, useState, useRef, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
@@ -18,12 +27,12 @@ import {
   SheetBackdrop,
   SheetWrapper,
 } from "@/app/context/sheetPrimitives";
-import { Share2, FileText, Wand2, Repeat, ChevronDown, Heart } from "lucide-react";
 import { MashupTransitionEffect } from "./MashupTransitionEffect";
-import { MashupWaveformBar } from "./MashupWaveformBar";
 import { CLIENT_PATHS } from "@/config/paths";
 import { buildShareUrl, shareOrCopy } from "@/utils/share";
 import { mashupApi } from "../api/mashupApi";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 interface MashupFeedItemProps {
   mashup: IMashup;
@@ -33,65 +42,46 @@ interface MashupFeedItemProps {
   onToggleAutoNext?: () => void;
 }
 
-/** Countdown "3 2 1" shown in the last 3s before a transition */
-const CountdownDot = ({ seconds }: { seconds: number }) => (
-  <AnimatePresence>
-    {seconds > 0 && (
-      <motion.div
-        key={seconds}
-        initial={{ opacity: 0, scale: 1.6 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.6 }}
-        transition={{ duration: 0.25 }}
-        className="text-white/80 font-mono font-black text-5xl drop-shadow-2xl select-none"
-      >
-        {seconds}
-      </motion.div>
-    )}
-  </AnimatePresence>
-);
-
-export const MashupFeedItem = ({ mashup, isActive, onEnd, isAutoNext, onToggleAutoNext }: MashupFeedItemProps) => {
+export const MashupFeedItem = ({
+  mashup,
+  isActive,
+  onEnd,
+  isAutoNext,
+  onToggleAutoNext,
+}: MashupFeedItemProps) => {
   const navigate = useNavigate();
-  const [countdown, setCountdown] = useState(0);
-  const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [liked, setLiked] = useState(false);
+  const [likeCount, setLikeCount] = useState(mashup.likeCount || 0);
 
-  const onTransitionStart = useCallback((fromIdx: number, toIdx: number) => {
-    // 3-second countdown before transition
-    setCountdown(3);
-    let c = 3;
-    if (countdownRef.current) clearInterval(countdownRef.current);
-    countdownRef.current = setInterval(() => {
-      c--;
-      setCountdown(c);
-      if (c <= 0) {
-        clearInterval(countdownRef.current!);
-        countdownRef.current = null;
-      }
-    }, 1000);
-  }, []);
+  useEffect(() => {
+    setLikeCount(mashup.likeCount || 0);
+  }, [mashup._id, mashup.likeCount]);
+
+  const hasShorts = Boolean(mashup.shorts?.length);
 
   const {
     isPlaying,
-    progress,
+    isLoading,
+    segmentProgress,
     currentIndex,
     transitionState,
     activeTransitionType,
-    analyserNode,
     autoplayBlocked,
     togglePlay,
     skipTo,
-  } = useMashupPlayer(mashup, isActive, onTransitionStart, onEnd);
+  } = useMashupPlayer(
+    hasShorts ? mashup : null,
+    isActive && hasShorts,
+    undefined,
+    onEnd,
+  );
 
-  useEffect(() => {
-    return () => {
-      if (countdownRef.current) clearInterval(countdownRef.current);
-    };
-  }, []);
-
-  const currentShort = mashup.shorts[currentIndex]?.short;
-  const nextShort = mashup.shorts[currentIndex + 1]?.short;
-  const transitionMeta = activeTransitionType ? TRANSITION_META[activeTransitionType] : null;
+  const currentShort = mashup.shorts?.[currentIndex]?.short;
+  const nextShort = mashup.shorts?.[currentIndex + 1]?.short;
+  const fallbackCover =
+    currentShort?.track?.coverImage ||
+    mashup.coverImage ||
+    mashup.shorts?.[0]?.short?.track?.coverImage;
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isDescExpanded, setIsDescExpanded] = useState(false);
@@ -101,10 +91,45 @@ export const MashupFeedItem = ({ mashup, isActive, onEnd, isAutoNext, onToggleAu
     setIsDrawerOpen(true);
   }, 500);
 
-  const handleNavigateDetail = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation();
-    navigate(`/mashups/${mashup._id}`);
-  }, [navigate, mashup._id]);
+  const handleNavigateDetail = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      navigate(`/mashups/${mashup._id}`);
+    },
+    [navigate, mashup._id],
+  );
+
+  const handleLike = useCallback(
+    async (e?: React.MouseEvent) => {
+      e?.stopPropagation();
+      try {
+        const res = await mashupApi.likeMashup(mashup._id);
+        setLiked(Boolean(res.data?.liked));
+        if (typeof res.data?.likeCount === "number") {
+          setLikeCount(res.data.likeCount);
+        }
+      } catch {
+        toast.error("Đăng nhập để thả tim Mashup");
+      }
+    },
+    [mashup._id],
+  );
+
+  const handleShare = useCallback(
+    async (e?: React.MouseEvent) => {
+      e?.stopPropagation();
+      const url = buildShareUrl(`/mashups/${mashup._id}`);
+      const result = await shareOrCopy({ title: mashup.title, url });
+      if (result !== "dismissed") {
+        try {
+          await mashupApi.shareMashup(mashup._id);
+        } catch {
+          /* ignore */
+        }
+      }
+    },
+    [mashup._id, mashup.title],
+  );
 
   const actions = useMemo<ActionItem[]>(() => {
     const list: ActionItem[] = [
@@ -121,7 +146,9 @@ export const MashupFeedItem = ({ mashup, isActive, onEnd, isAutoNext, onToggleAu
     if (onToggleAutoNext) {
       list.push({
         icon: isAutoNext ? ChevronDown : Repeat,
-        label: isAutoNext ? 'Tự động lướt: Đang BẬT' : 'Tự động lướt: Đang TẮT',
+        label: isAutoNext
+          ? "Tự động lướt: Đang BẬT"
+          : "Tự động lướt: Đang TẮT",
         onClick: () => {
           onToggleAutoNext();
           setIsDrawerOpen(false);
@@ -130,14 +157,6 @@ export const MashupFeedItem = ({ mashup, isActive, onEnd, isAutoNext, onToggleAu
     }
 
     list.push(
-      {
-        icon: Heart,
-        label: "Thả tim",
-        onClick: () => {
-          void mashupApi.likeMashup(mashup._id).catch(() => undefined);
-          setIsDrawerOpen(false);
-        },
-      },
       {
         icon: Wand2,
         label: "Tạo Mashup",
@@ -150,30 +169,30 @@ export const MashupFeedItem = ({ mashup, isActive, onEnd, isAutoNext, onToggleAu
         icon: Share2,
         label: "Chia sẻ",
         onClick: () => {
-          void (async () => {
-            const url = buildShareUrl(`/mashups/${mashup._id}`);
-            const result = await shareOrCopy({ title: mashup.title, url });
-            if (result !== "dismissed") {
-              try {
-                await mashupApi.shareMashup(mashup._id);
-              } catch {
-                /* dismissed */
-              }
-            }
-            setIsDrawerOpen(false);
-          })();
+          void handleShare();
+          setIsDrawerOpen(false);
         },
-      }
+      },
     );
     return list;
-  }, [mashup._id, mashup.title, isAutoNext, onToggleAutoNext, navigate]);
+  }, [mashup._id, isAutoNext, onToggleAutoNext, navigate, handleShare]);
+
+  if (!hasShorts) {
+    return (
+      <div className="relative w-full h-full media-stage snap-start snap-always flex items-center justify-center p-6 text-center">
+        <p className="text-sm text-media-fg-muted">
+          Mashup này chưa có đoạn nhạc khả dụng.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div
-      className="relative w-full bg-black snap-start snap-always overflow-hidden select-none"
+      className="relative w-full media-stage snap-start snap-always overflow-hidden select-none"
       style={{ height: "100%" }}
       {...longPress}
-      onClick={(e) => {
+      onClick={() => {
         if (longPressTriggeredRef.current) {
           longPressTriggeredRef.current = false;
           return;
@@ -181,34 +200,63 @@ export const MashupFeedItem = ({ mashup, isActive, onEnd, isAutoNext, onToggleAu
         togglePlay();
       }}
     >
+      {/* Autoplay blocked prompt */}
       {isActive && autoplayBlocked && (
         <button
           type="button"
-          className="absolute inset-0 z-40 flex items-center justify-center bg-black/35"
+          className="absolute inset-0 z-40 flex items-center justify-center bg-media-bg/45"
           onClick={(e) => {
             e.stopPropagation();
             togglePlay();
           }}
         >
-          <span className="px-5 py-2.5 rounded-full bg-white text-black text-sm font-semibold">
+          <span className="px-5 py-2.5 rounded-full bg-media-fg text-media-bg text-sm font-semibold shadow-floating">
             Chạm để bật tiếng
           </span>
         </button>
       )}
-      {/* ── Background Mood Video ─────────────────────────────────────── */}
-      <div className="absolute inset-0 z-0">
-        <VideoMoodEngine
-          src={currentShort?.moodVideo?.videoUrl || null}
-          isPlaying={isPlaying}
-          blur={0}
-        />
+
+      {/* ── Background Media (Mood Video OR Blurred Cover Fallback) ───── */}
+      <div className="absolute inset-0 z-0 bg-media-surface">
+        {currentShort?.moodVideo?.videoUrl ? (
+          <>
+            {currentShort.moodVideo.thumbnailUrl && (
+              <ImageWithFallback
+                src={currentShort.moodVideo.thumbnailUrl}
+                className="absolute inset-0 size-full object-cover"
+              />
+            )}
+            <VideoMoodEngine
+              src={currentShort.moodVideo.videoUrl}
+              isPlaying={isActive && isPlaying}
+              blur={0}
+            />
+          </>
+        ) : (
+          <>
+            <ImageWithFallback
+              src={fallbackCover}
+              className="absolute inset-0 size-full object-cover scale-125 blur-3xl opacity-65"
+            />
+            <div className="absolute inset-0 flex items-center justify-center pb-24 pointer-events-none">
+              <div className="size-44 sm:size-48 rounded-3xl overflow-hidden shadow-floating ring-1 ring-media-border/20 bg-media-surface">
+                <ImageWithFallback
+                  src={fallbackCover}
+                  className={cn(
+                    "size-full object-cover transition-transform duration-1000",
+                    isPlaying && "scale-105",
+                  )}
+                />
+              </div>
+            </div>
+          </>
+        )}
       </div>
 
-      {/* Cinematic gradient layers */}
-      <div className="absolute inset-0 z-10 bg-gradient-to-b from-black/60 via-transparent to-black/90 pointer-events-none" />
-      <div className="absolute inset-0 z-10 bg-gradient-to-r from-black/30 via-transparent to-transparent pointer-events-none" />
+      {/* Single clean scrim */}
+      <div className="absolute inset-0 z-10 bg-gradient-to-b from-media-bg/40 via-transparent to-media-bg/90 pointer-events-none" />
 
-      {/* ── Visual Transition Effects ─────────────────────────────────── */}
+      {/* Transition Overlay (only fires briefly during track switch) */}
       <MashupTransitionEffect
         transitionState={transitionState}
         transitionType={activeTransitionType}
@@ -216,260 +264,228 @@ export const MashupFeedItem = ({ mashup, isActive, onEnd, isAutoNext, onToggleAu
         nextTrackArtist={nextShort?.track?.artist?.name}
       />
 
-      {/* ── Pause indicator ─────────────────────────────────────────────── */}
+      {/* ── Center Loading / Pause Indicator ─────────────────────────── */}
       <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
-        <AnimatePresence>
-          {!isPlaying && isActive && (
+        <AnimatePresence mode="wait">
+          {isLoading && isActive ? (
             <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
+              key="loading"
+              initial={{ opacity: 0, scale: 0.85 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.8 }}
-              transition={{ duration: 0.2 }}
-              className="w-24 h-24 rounded-full bg-black/50 backdrop-blur-xl flex items-center justify-center border border-white/10 shadow-2xl"
+              exit={{ opacity: 0, scale: 0.85 }}
+              transition={{ duration: 0.15 }}
+              className="size-16 rounded-full bg-media-bg/60 backdrop-blur-md flex items-center justify-center border border-media-border/15"
             >
-              <Play className="w-12 h-12 text-white opacity-90" fill="white" />
+              <Loader2 className="size-7 text-media-fg animate-spin" />
             </motion.div>
-          )}
+          ) : !isPlaying && isActive && !isLoading && !autoplayBlocked ? (
+            <motion.div
+              key="paused"
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.85 }}
+              transition={{ duration: 0.15 }}
+              className="size-18 rounded-full bg-media-bg/55 backdrop-blur-md flex items-center justify-center border border-media-border/15 shadow-floating"
+            >
+              <Play className="size-8 text-media-fg fill-media-fg ml-1" />
+            </motion.div>
+          ) : null}
         </AnimatePresence>
       </div>
 
-      {/* ── Transition Countdown ─────────────────────────────────────────── */}
-      <div className="absolute inset-0 flex items-center justify-center z-25 pointer-events-none">
-        <CountdownDot seconds={countdown} />
-      </div>
-
-      {/* ── DJ HUD (top-right) ────────────────────────────────────────── */}
-      <div className="absolute top-16 right-4 z-30 flex flex-col items-end gap-2 pointer-events-none">
-        {/* Live badge */}
-        {isPlaying && (
-          <motion.div
-            initial={{ opacity: 0, x: 10 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="flex items-center gap-1.5 bg-red-500/90 backdrop-blur px-2 py-1 rounded-md"
+      {/* ── Right Action Rail (3 clean buttons, matching /shorts) ────── */}
+      <div
+        className="absolute right-3 bottom-20 z-30 flex flex-col items-center gap-3.5"
+        onMouseDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+      >
+        <div className="flex flex-col items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => void handleLike(e)}
+            aria-label={liked ? "Bỏ thích mashup" : "Thích mashup"}
+            aria-pressed={liked}
+            className={cn(
+              "size-10 rounded-full media-control flex items-center justify-center transition-transform active:scale-90",
+              liked && "text-destructive border-destructive/40 bg-destructive/15",
+            )}
           >
-            <motion.div
-              className="w-1.5 h-1.5 bg-white rounded-full"
-              animate={{ opacity: [1, 0, 1] }}
-              transition={{ repeat: Infinity, duration: 1 }}
-            />
-            <span className="text-white text-[10px] font-black uppercase tracking-widest">Live</span>
-          </motion.div>
-        )}
-
-        {/* Active transition effect badge */}
-        <AnimatePresence>
-          {transitionMeta && (
-            <motion.div
-              key={activeTransitionType}
-              initial={{ opacity: 0, y: -8, scale: 0.9 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 8, scale: 0.9 }}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide border backdrop-blur-md"
-              style={{
-                backgroundColor: `${transitionMeta.color}20`,
-                borderColor: `${transitionMeta.color}50`,
-                color: transitionMeta.color,
-              }}
-            >
-              <span>{transitionMeta.icon}</span>
-              <span>{transitionMeta.label}</span>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Energy bar */}
-        {isPlaying && (
-          <div className="flex flex-col items-end gap-0.5">
-            <span className="text-white/40 text-[9px] font-medium uppercase tracking-wide">Energy</span>
-            <div className="flex items-end gap-0.5 h-5">
-              {[...Array(5)].map((_, i) => (
-                <motion.div
-                  key={i}
-                  className="w-1 rounded-t-sm bg-primary"
-                  animate={{ height: [`${30 + i * 10}%`, `${60 + i * 8}%`, `${30 + i * 10}%`] }}
-                  transition={{ repeat: Infinity, duration: 0.6 + i * 0.1, ease: "easeInOut" }}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* ── Main Content ─────────────────────────────────────────────────── */}
-      <div className="relative z-20 w-full h-full flex flex-col justify-end pb-4 pointer-events-none">
-
-        {/* Waveform visualizer strip */}
-        <div className="px-4 mb-3 pointer-events-none">
-          <MashupWaveformBar
-            analyserNode={analyserNode}
-            isPlaying={isPlaying}
-            bars={40}
-            color="rgba(255,255,255,0.6)"
-            height={32}
-          />
+            <Heart className={cn("size-5", liked && "fill-current")} />
+          </button>
+          <span className="text-[10px] font-mono tabular-nums text-media-fg/90 drop-shadow-sm">
+            {likeCount}
+          </span>
         </div>
 
-        <div className="flex items-end justify-between gap-4 px-4 md:px-6 w-full max-w-7xl mx-auto pointer-events-auto">
+        <button
+          type="button"
+          onClick={(e) => void handleShare(e)}
+          aria-label="Chia sẻ mashup"
+          className="size-10 rounded-full media-control flex items-center justify-center text-media-fg transition-transform active:scale-90"
+        >
+          <Share2 className="size-5" />
+        </button>
 
-          {/* Left: Info */}
-          <div className="flex-1 flex flex-col gap-2 min-w-0">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsDrawerOpen(true);
+          }}
+          aria-label="Thêm tùy chọn"
+          className="size-10 rounded-full media-control flex items-center justify-center text-media-fg transition-transform active:scale-90"
+        >
+          <MoreHorizontal className="size-5" />
+        </button>
+      </div>
 
-            {/* Mashup tag + track dots */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="flex items-center gap-1 px-2 py-0.5 bg-primary/50 backdrop-blur rounded-md text-[10px] font-black text-white uppercase tracking-wider shadow-sm">
-                <Layers className="w-2.5 h-2.5" /> Mashup
-              </span>
-              {/* Track dots */}
-              <div
-                className="flex gap-1.5 items-center"
-                onMouseDown={(e) => e.stopPropagation()}
-                onTouchStart={(e) => e.stopPropagation()}
-              >
-                {mashup.shorts.map((_, i) => (
-                  <button
-                    key={i}
-                    onClick={e => { e.stopPropagation(); skipTo(i); }}
-                    className={`rounded-full transition-all duration-300 ${i === currentIndex
-                      ? 'w-5 h-2 bg-primary shadow-[0_0_6px_rgba(99,102,241,0.8)]'
-                      : 'w-2 h-2 bg-white/30 hover:bg-white/60'
-                      }`}
-                  />
-                ))}
-              </div>
-              <span className="text-white/40 text-[10px] font-mono">{currentIndex + 1}/{mashup.shorts.length}</span>
-            </div>
-
-            {/* Mashup title */}
-            <div
-              className="cursor-pointer group relative z-30"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleNavigateDetail(e);
-              }}
-              onMouseDown={(e) => e.stopPropagation()}
-              onTouchStart={(e) => e.stopPropagation()}
-            >
-              <MarqueeText
-                text={mashup.title}
-                className="text-lg md:text-xl font-black text-white drop-shadow-lg group-hover:text-primary transition-colors"
-                speed={30}
-              />
-              <div
-                className="mt-0.5"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const desc = mashup.description || "";
-                  if (desc.length > 60) setIsDescExpanded(!isDescExpanded);
-                }}
-              >
-                <p
-                  className={`text-[13px] text-white/80 drop-shadow-md leading-relaxed whitespace-pre-wrap transition-all duration-300 ${isDescExpanded ? 'max-h-[35vh] overflow-y-auto pr-2' : 'line-clamp-2'
-                    }`}
-                  style={isDescExpanded ? { overscrollBehavior: 'contain' } : {}}
-                >
-                  {mashup.description || `${mashup.shorts.length} tracks • DJ Mashup`}
-                </p>
-                {(mashup.description?.length || 0) > 60 && (
-                  <span className="text-white font-bold text-[12px] mt-0.5 drop-shadow-md hover:underline inline-block">
-                    {isDescExpanded ? 'Thu gọn' : 'Xem thêm'}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Current track card */}
+      {/* ── Bottom Info & Tappable Segmented Progress ────────────────── */}
+      <div className="absolute inset-x-0 bottom-0 z-20 px-4 pb-[max(0.85rem,env(safe-area-inset-bottom))] pointer-events-none">
+        <div className="pr-14 space-y-1.5 pointer-events-auto">
+          {/* Compact current-track pill + inline segment counter */}
+          <div className="flex items-center gap-2 min-w-0">
             <AnimatePresence mode="wait">
               <motion.button
                 key={currentIndex}
-                initial={{ opacity: 0, y: 6 }}
+                type="button"
+                initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.3 }}
-                onClick={e => { e.stopPropagation(); navigate(`/tracks/${currentShort?.track?._id}`); }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.2 }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (currentShort?.track?._id) {
+                    navigate(CLIENT_PATHS.TRACK_DETAIL(currentShort.track._id));
+                  }
+                }}
                 onMouseDown={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
-                className="flex items-center gap-2 max-w-full w-fit bg-white/10 hover:bg-white/20 backdrop-blur-md px-3 py-1.5 cursor-pointer rounded-full transition-colors border border-white/5 hover:border-white/15 shadow-sm overflow-hidden"
+                className="flex items-center gap-2 max-w-full min-w-0 media-control px-2.5 py-1 rounded-full"
               >
-                {/* Spinning cover */}
-                <div className={`relative w-6 h-6 rounded-full overflow-hidden shrink-0 ${isPlaying ? 'animate-spin' : ''}`}
-                  style={{ animationDuration: '3s' }}>
-                  <ImageWithFallback src={currentShort?.track?.coverImage} className="w-full h-full object-cover" />
-                </div>
-
-                <div className="flex items-center gap-1.5 overflow-hidden flex-1 min-w-0">
-                  <span className="text-white/90 text-[13px] font-bold truncate hover:underline leading-tight block">
-                    {currentShort?.track?.title || "—"}
-                  </span>
-                  {currentShort?.track?.artist && (
-                    <>
-                      <span className="text-white/40 text-[10px] shrink-0 font-black">•</span>
-                      <span className="text-white/60 text-[11px] font-medium truncate hover:underline leading-tight block">
-                        {currentShort?.track?.artist?.name}
-                      </span>
-                    </>
+                <span
+                  className={cn(
+                    "size-5 rounded-full overflow-hidden shrink-0",
+                    isPlaying && "animate-spin",
                   )}
-                </div>
-                <ChevronRight className="w-3 h-3 text-white/40 shrink-0 ml-1" />
+                  style={isPlaying ? { animationDuration: "4s" } : undefined}
+                >
+                  <ImageWithFallback
+                    src={currentShort?.track?.coverImage || fallbackCover}
+                    className="size-full object-cover"
+                  />
+                </span>
+                <span className="text-xs font-semibold text-media-fg truncate">
+                  {currentShort?.track?.title || "—"}
+                </span>
+                {currentShort?.track?.artist?.name && (
+                  <span className="text-[11px] text-media-fg-muted truncate shrink-0 max-w-[90px]">
+                    · {currentShort.track.artist.name}
+                  </span>
+                )}
               </motion.button>
             </AnimatePresence>
+
+            <span className="text-[11px] font-mono tabular-nums text-media-fg-muted shrink-0">
+              {currentIndex + 1}/{mashup.shorts.length}
+            </span>
           </div>
 
-          {/* Right: Social buttons */}
-          <div className="flex flex-col items-center gap-5 pb-2 shrink-0">
+          {/* Mashup title (tap to open detail) */}
+          <button
+            type="button"
+            onClick={handleNavigateDetail}
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            className="flex items-center gap-1 text-left group max-w-full"
+          >
+            <h2 className="text-lg font-bold font-display text-media-fg truncate drop-shadow-md group-hover:text-primary transition-colors">
+              {mashup.title}
+            </h2>
+            <ChevronRight className="size-4 text-media-fg-muted shrink-0 group-hover:text-primary transition-colors" />
+          </button>
 
-
-            {/* View Detail */}
-            <button
-              className="flex flex-col items-center gap-1.5 group"
-              onClick={handleNavigateDetail}
+          {/* Optional concise description */}
+          {mashup.description && (
+            <div
+              onClick={(e) => {
+                e.stopPropagation();
+                if (mashup.description && mashup.description.length > 70) {
+                  setIsDescExpanded((v) => !v);
+                }
+              }}
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
+              className={mashup.description.length > 70 ? "cursor-pointer" : ""}
             >
-              <motion.div
-                whileTap={{ scale: 0.8 }}
-                className="w-12 h-12 rounded-full overflow-hidden border border-white/20 hover:border-primary/50 relative transition-all shadow-lg"
+              <p
+                className={cn(
+                  "text-[13px] text-media-fg/80 leading-relaxed whitespace-pre-wrap",
+                  isDescExpanded
+                    ? "max-h-[30vh] overflow-y-auto pr-2"
+                    : "line-clamp-2",
+                )}
+                style={isDescExpanded ? { overscrollBehavior: "contain" } : undefined}
               >
-                <ImageWithFallback
-                  src={mashup.coverImage || mashup.shorts[0]?.short?.track?.coverImage}
-                  className="absolute inset-0 w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-black/40 hover:bg-black/20 transition-colors flex items-center justify-center">
-                  <Zap className="w-5 h-5 text-white drop-shadow-lg" />
-                </div>
-              </motion.div>
-              <span className="text-[11px] text-white/90 font-bold drop-shadow-md">Full</span>
-            </button>
-          </div>
+                {mashup.description}
+              </p>
+              {mashup.description.length > 70 && (
+                <span className="text-[11px] font-semibold text-media-fg hover:underline">
+                  {isDescExpanded ? "Thu gọn" : "Xem thêm"}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* ── Segmented progress bar (per track) ───────────────────────── */}
-        <div className="flex gap-0.5 px-4 mt-4 pointer-events-none">
+        {/* Tappable Segmented Progress Bar */}
+        <div
+          className="flex gap-1.5 mt-3 pointer-events-auto"
+          role="group"
+          aria-label="Tiến độ các đoạn trong Mashup"
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+        >
           {mashup.shorts.map((_, i) => {
-            const isCurrentTrack = i === currentIndex;
-            const isPastTrack = i < currentIndex;
+            const fill =
+              i < currentIndex
+                ? 100
+                : i === currentIndex
+                  ? segmentProgress
+                  : 0;
             return (
-              <div key={i} className="flex-1 h-1 bg-white/20 rounded-full overflow-hidden relative">
-                <motion.div
-                  className="absolute inset-y-0 left-0 bg-white rounded-full"
-                  initial={false}
-                  animate={{
-                    width: isPastTrack ? "100%" : isCurrentTrack ? `${progress}%` : "0%",
-                  }}
-                  transition={{ duration: 0.1, ease: "linear" }}
-                />
-              </div>
+              <button
+                key={i}
+                type="button"
+                aria-label={`Chuyển đến đoạn ${i + 1}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  skipTo(i, true);
+                }}
+                className="flex-1 py-1.5 group"
+              >
+                <span className="block h-1 w-full bg-media-border/25 rounded-full overflow-hidden group-hover:h-1.5 transition-all">
+                  <span
+                    className="block h-full bg-primary rounded-full transition-[width] duration-100"
+                    style={{ width: `${fill}%` }}
+                  />
+                </span>
+              </button>
             );
           })}
         </div>
-
       </div>
 
-      {/* ── Action Menu (Long press) ────────────────────────────────────────── */}
+      {/* ── Action Menu Sheet ─────────────────────────────────────────── */}
       {createPortal(
         <>
           <AnimatePresence>
             {isDrawerOpen && (
-              <SheetBackdrop key="backdrop" onClick={() => setIsDrawerOpen(false)} zIndex={100} />
+              <SheetBackdrop
+                key="backdrop"
+                onClick={() => setIsDrawerOpen(false)}
+                zIndex={100}
+              />
             )}
           </AnimatePresence>
 
@@ -483,10 +499,17 @@ export const MashupFeedItem = ({ mashup, isActive, onEnd, isAutoNext, onToggleAu
               >
                 <HandleBar />
                 <div className="flex items-center gap-3 px-5 py-3 border-b border-border">
-                  <ImageWithFallback src={mashup.coverImage || mashup.shorts[0]?.short?.track?.coverImage} className="w-14 h-14 rounded-xl object-cover ring-1 ring-border shrink-0" />
+                  <ImageWithFallback
+                    src={fallbackCover}
+                    className="size-14 rounded-xl object-cover ring-1 ring-border shrink-0"
+                  />
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-foreground truncate">{mashup.title}</p>
-                    <p className="text-xs text-muted-foreground truncate mt-0.5">{mashup.shorts.length} tracks</p>
+                    <p className="text-sm font-semibold text-foreground truncate">
+                      {mashup.title}
+                    </p>
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">
+                      {mashup.shorts.length} đoạn nhạc
+                    </p>
                   </div>
                 </div>
                 <div className="py-2">
@@ -499,7 +522,7 @@ export const MashupFeedItem = ({ mashup, isActive, onEnd, isAutoNext, onToggleAu
             )}
           </AnimatePresence>
         </>,
-        document.body
+        document.body,
       )}
     </div>
   );

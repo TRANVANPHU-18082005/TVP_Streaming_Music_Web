@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Controller, useWatch } from "react-hook-form";
 import {
@@ -16,6 +16,7 @@ import {
   FileText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { acquireScrollLock } from "@/utils/scrollLock";
 import { type User } from "../types";
 
 // UI Components
@@ -51,7 +52,6 @@ const UserModal: React.FC<UserModalProps> = ({
   onSubmit,
   isPending,
 }) => {
-  // 🔥 TÍCH HỢP HOOK MỚI ĐÃ CHUẨN HÓA
   const {
     form,
     handleSubmit,
@@ -71,15 +71,30 @@ const UserModal: React.FC<UserModalProps> = ({
     formState: { errors },
   } = form;
 
-  // Xem trực tiếp trạng thái các Switch để đổi màu UI
   const isActive = useWatch({ control, name: "isActive" });
   const isVerified = useWatch({ control, name: "isVerified" });
 
   const isLoading = isPending || isFormSubmitting;
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const release = acquireScrollLock("user-modal", {
+      compensateScrollbar: true,
+    });
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isLoading) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      release();
+    };
+  }, [isOpen, isLoading, onClose]);
+
   if (!isOpen) return null;
 
-  // --- Helper Components ---
   const FormLabel = ({
     children,
     required,
@@ -104,44 +119,53 @@ const UserModal: React.FC<UserModalProps> = ({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-hidden">
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-label={userToEdit ? "Sửa hồ sơ người dùng" : "Tạo tài khoản mới"}
+    >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/80 backdrop-blur-sm animate-in fade-in duration-300"
-        onClick={onClose}
+        className="fixed inset-0 bg-overlay/80 backdrop-blur-sm animate-in fade-in duration-300"
+        onClick={() => {
+          if (!isLoading) onClose();
+        }}
       />
 
       {/* Modal Container */}
-      <div className="relative z-[101] w-full max-w-4xl bg-background border border-border shadow-2xl flex flex-col h-full sm:h-auto max-h-[90vh] rounded-2xl animate-in zoom-in-95 duration-200 overflow-hidden ring-1 ring-white/10">
+      <div className="relative z-[101] w-full max-w-4xl bg-background border border-border shadow-floating flex flex-col h-full sm:h-auto max-h-[90vh] rounded-2xl animate-in zoom-in-95 duration-200 overflow-hidden">
         {/* --- HEADER --- */}
-        <header className="px-6 py-4 border-b border-border bg-card/50 flex justify-between items-center shrink-0">
+        <header className="px-6 py-4 border-b border-border bg-card/60 flex justify-between items-center shrink-0">
           <div className="flex items-center gap-4">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md ring-2 ring-primary/20">
+            <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-raised ring-2 ring-primary/20">
               <UserIcon className="size-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-foreground leading-tight">
-                {userToEdit ? "Sửa Hồ Sơ (Edit Profile)" : "Tạo Tài Khoản Mới"}
+              <h3 className="text-lg font-bold font-display text-foreground leading-tight">
+                {userToEdit ? "Sửa hồ sơ người dùng" : "Tạo tài khoản mới"}
               </h3>
               <div className="flex items-center gap-2 mt-0.5">
                 <span
                   className={cn(
-                    "flex size-2 rounded-full animate-pulse",
-                    userToEdit ? "bg-blue-500" : "bg-emerald-500",
+                    "flex size-2 rounded-full",
+                    userToEdit ? "bg-info" : "bg-success",
                   )}
                 />
                 <p className="text-[11px] text-muted-foreground font-semibold uppercase tracking-widest">
                   {userToEdit
                     ? `ID: ${userToEdit._id.slice(-8)}`
-                    : "Admin Dashboard"}
+                    : "Quản trị hệ thống"}
                 </p>
               </div>
             </div>
           </div>
           <Button
-            type="button" // Ngăn chặn trigger submit form
+            type="button"
             variant="ghost"
             size="icon"
+            aria-label="Đóng hộp thoại"
+            disabled={isLoading}
             onClick={onClose}
             className="rounded-full hover:bg-destructive/10 hover:text-destructive active:scale-95 transition-colors"
           >
@@ -150,43 +174,43 @@ const UserModal: React.FC<UserModalProps> = ({
         </header>
 
         {/* --- BODY --- */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar bg-secondary/5">
+        <div className="flex-1 overflow-y-auto custom-scrollbar bg-surface-1/30">
           <form
             id="user-form"
             onSubmit={handleSubmit}
             className="p-4 sm:p-6 md:p-8"
           >
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
               {/* === SIDEBAR (Avatar & Status) === */}
-              <aside className="lg:col-span-4 space-y-6">
+              <aside className="lg:col-span-4 space-y-5">
                 {/* Avatar Upload */}
                 <div className="bg-card p-6 rounded-xl border border-border shadow-sm flex flex-col items-center text-center">
-                  <div className="relative group size-32 rounded-full border-4 border-background shadow-lg overflow-hidden transition-all cursor-pointer bg-secondary/20 mb-4">
+                  <div className="relative group size-32 rounded-full border-4 border-background shadow-raised overflow-hidden transition-all cursor-pointer bg-muted/30 mb-4">
                     {avatarPreview ? (
                       <>
                         <img
                           src={avatarPreview}
-                          alt="Avatar"
+                          alt="Ảnh đại diện"
                           className="size-full object-cover transition-transform duration-700 group-hover:scale-110"
                         />
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity" />
+                        <div className="absolute inset-0 bg-overlay/45 opacity-0 group-hover:opacity-100 transition-opacity" />
                       </>
                     ) : (
                       <div className="absolute inset-0 flex flex-col items-center justify-center text-muted-foreground bg-muted/30">
-                        <UserIcon className="size-10 mb-2 opacity-30 text-foreground" />
+                        <UserIcon className="size-10 opacity-30 text-foreground" />
                       </div>
                     )}
 
                     {/* Overlay Upload */}
                     <label className="absolute inset-0 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-all cursor-pointer z-10">
-                      <div className="bg-background/80 backdrop-blur-md text-foreground p-2 rounded-full shadow-lg transform group-hover:scale-110 transition-transform">
+                      <div className="bg-background/85 backdrop-blur-md text-foreground p-2 rounded-full shadow-raised transform group-hover:scale-110 transition-transform">
                         <Camera className="size-5" />
                       </div>
                       <input
                         type="file"
                         accept="image/jpeg, image/png, image/webp"
                         className="hidden"
-                        onChange={handleAvatarChange} // Sử dụng hàm đã có validation size từ hook
+                        onChange={handleAvatarChange}
                       />
                     </label>
                   </div>
@@ -200,13 +224,13 @@ const UserModal: React.FC<UserModalProps> = ({
                 </div>
 
                 {/* Account Status */}
-                <div className="p-4 rounded-xl border border-border bg-card shadow-sm flex items-center justify-between">
-                  <div className="flex items-center gap-3">
+                <div className="p-4 rounded-xl border border-border bg-card shadow-sm flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     <div
                       className={cn(
-                        "p-2.5 rounded-lg border",
+                        "p-2.5 rounded-lg border shrink-0",
                         isActive
-                          ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                          ? "bg-success/10 border-success/20 text-success"
                           : "bg-destructive/10 border-destructive/20 text-destructive",
                       )}
                     >
@@ -216,53 +240,50 @@ const UserModal: React.FC<UserModalProps> = ({
                         <UserX className="size-5" />
                       )}
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-sm font-bold text-foreground">
                         Trạng thái
                       </p>
                       <p
                         className={cn(
-                          "text-[11px] font-medium mt-0.5",
-                          isActive
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : "text-destructive",
+                          "text-[11px] font-medium mt-0.5 truncate",
+                          isActive ? "text-success" : "text-destructive",
                         )}
                       >
-                        {isActive ? "Đang hoạt động" : "Bị khóa (Banned)"}
+                        {isActive ? "Đang hoạt động" : "Bị khóa"}
                       </p>
                     </div>
                   </div>
                   <Switch
                     checked={isActive}
                     onCheckedChange={(v) =>
-                      // 🔥 Bổ sung shouldValidate để cập nhật state ngay lập tức
                       setValue("isActive", v, {
                         shouldDirty: true,
                         shouldValidate: true,
                       })
                     }
-                    className="data-[state=checked]:bg-emerald-500"
+                    className="data-[state=checked]:bg-success shrink-0"
                   />
                 </div>
 
                 {/* Verification Badge */}
-                <div className="p-4 rounded-xl border border-border bg-card shadow-sm flex items-center justify-between">
-                  <div className="flex items-center gap-3">
+                <div className="p-4 rounded-xl border border-border bg-card shadow-sm flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     <div
                       className={cn(
-                        "p-2.5 rounded-lg border",
+                        "p-2.5 rounded-lg border shrink-0",
                         isVerified
-                          ? "bg-blue-500/10 border-blue-500/20 text-blue-600 dark:text-blue-400"
-                          : "bg-secondary border-transparent text-muted-foreground",
+                          ? "bg-info/10 border-info/20 text-info"
+                          : "bg-muted border-transparent text-muted-foreground",
                       )}
                     >
                       <ShieldCheck className="size-5" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-sm font-bold text-foreground">
                         Tích xanh
                       </p>
-                      <p className="text-[11px] font-medium mt-0.5 text-muted-foreground">
+                      <p className="text-[11px] font-medium mt-0.5 text-muted-foreground truncate">
                         {isVerified
                           ? "Tài khoản xác thực"
                           : "Người dùng thường"}
@@ -277,7 +298,7 @@ const UserModal: React.FC<UserModalProps> = ({
                         shouldValidate: true,
                       })
                     }
-                    className="data-[state=checked]:bg-blue-500"
+                    className="data-[state=checked]:bg-info shrink-0"
                   />
                 </div>
               </aside>
@@ -292,7 +313,7 @@ const UserModal: React.FC<UserModalProps> = ({
                     autoComplete="off"
                     spellCheck="false"
                     className={cn(
-                      "h-11 text-base font-semibold bg-background border-input shadow-sm focus-visible:ring-2 focus-visible:ring-primary/20 rounded-lg px-3 transition-all",
+                      "h-11 text-base font-semibold bg-background border-input focus-visible:ring-2 focus-visible:ring-primary/20 rounded-lg px-3 transition-all",
                       errors.fullName &&
                         "border-destructive focus-visible:ring-destructive/20 bg-destructive/5",
                     )}
@@ -311,16 +332,15 @@ const UserModal: React.FC<UserModalProps> = ({
                         type="email"
                         {...register("email")}
                         autoComplete="off"
-                        // 🔥 Cho phép Admin sửa email nhưng cảnh báo nhẹ
                         className={cn(
-                          "pl-9 h-10 rounded-lg bg-background border-input shadow-sm px-3",
+                          "pl-9 h-10 rounded-lg bg-background border-input px-3",
                           errors.email && "border-destructive bg-destructive/5",
                         )}
                         placeholder="admin@example.com"
                       />
                     </div>
                     {userToEdit && !errors.email && (
-                      <p className="text-[10px] text-amber-600 dark:text-amber-500 mt-1.5 ml-1 font-medium italic">
+                      <p className="text-[11px] text-warning mt-1.5 ml-1 font-medium">
                         * Thay đổi email có thể ảnh hưởng đến đăng nhập.
                       </p>
                     )}
@@ -329,7 +349,7 @@ const UserModal: React.FC<UserModalProps> = ({
 
                   {/* 3. Role */}
                   <div>
-                    <FormLabel required>Phân quyền (Role)</FormLabel>
+                    <FormLabel required>Phân quyền</FormLabel>
                     <Controller
                       control={control}
                       name="role"
@@ -338,21 +358,17 @@ const UserModal: React.FC<UserModalProps> = ({
                           value={field.value}
                           onValueChange={field.onChange}
                         >
-                          <SelectTrigger className="h-10 w-full bg-background border-input shadow-sm font-medium">
+                          <SelectTrigger className="h-10 w-full bg-background border-input font-medium">
                             <SelectValue placeholder="Chọn vai trò" />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="user">
-                              Người nghe (User)
-                            </SelectItem>
-                            <SelectItem value="artist">
-                              Nghệ sĩ (Artist)
-                            </SelectItem>
+                            <SelectItem value="user">Người nghe</SelectItem>
+                            <SelectItem value="artist">Nghệ sĩ</SelectItem>
                             <SelectItem
                               value="admin"
                               className="text-destructive font-bold focus:text-destructive"
                             >
-                              Quản trị viên (Admin)
+                              Quản trị viên
                             </SelectItem>
                           </SelectContent>
                         </Select>
@@ -369,10 +385,10 @@ const UserModal: React.FC<UserModalProps> = ({
                     <Lock className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
                     <Input
                       type="password"
-                      autoComplete="new-password" // Tránh tự điền password lộn xộn
+                      autoComplete="new-password"
                       {...register("password")}
                       className={cn(
-                        "pl-9 h-10 rounded-lg bg-background border-input shadow-sm px-3",
+                        "pl-9 h-10 rounded-lg bg-background border-input px-3",
                         errors.password &&
                           "border-destructive bg-destructive/5",
                       )}
@@ -384,7 +400,7 @@ const UserModal: React.FC<UserModalProps> = ({
                     />
                   </div>
                   {userToEdit && !errors.password && (
-                    <p className="text-[11px] text-muted-foreground mt-1.5 ml-1 font-medium italic">
+                    <p className="text-[11px] text-muted-foreground mt-1.5 ml-1 font-medium">
                       * Nhập vào đây sẽ ghi đè mật khẩu hiện tại của người dùng.
                     </p>
                   )}
@@ -398,14 +414,14 @@ const UserModal: React.FC<UserModalProps> = ({
                   <div className="flex items-center gap-2 mb-2 ml-0.5">
                     <FileText className="size-3.5 text-muted-foreground" />
                     <span className="text-[11px] font-bold uppercase text-foreground/80 tracking-wider">
-                      Tiểu sử (Bio)
+                      Tiểu sử
                     </span>
                   </div>
                   <Textarea
                     {...register("bio")}
                     spellCheck="false"
                     className={cn(
-                      "min-h-[120px] text-sm p-3 bg-background border-input shadow-sm focus-visible:ring-2 focus-visible:ring-primary/20 rounded-xl resize-none transition-all custom-scrollbar",
+                      "min-h-[120px] text-sm p-3 bg-background border-input focus-visible:ring-2 focus-visible:ring-primary/20 rounded-xl resize-none transition-all custom-scrollbar",
                       errors.bio && "border-destructive bg-destructive/5",
                     )}
                     placeholder="Viết một vài dòng giới thiệu về người dùng này..."
@@ -424,7 +440,7 @@ const UserModal: React.FC<UserModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="h-10 px-6 rounded-lg font-bold text-xs uppercase tracking-wide text-muted-foreground hover:text-foreground hover:bg-secondary transition-all"
+            className="h-10 px-6 rounded-lg font-semibold text-xs uppercase tracking-wide text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
           >
             Hủy
           </Button>
@@ -432,7 +448,7 @@ const UserModal: React.FC<UserModalProps> = ({
             form="user-form"
             type="submit"
             disabled={isLoading}
-            className="h-10 px-8 rounded-lg font-bold text-xs uppercase tracking-wider shadow-md hover:shadow-lg transition-all active:scale-95 bg-primary text-primary-foreground hover:bg-primary/90"
+            className="h-10 px-7 rounded-lg font-semibold text-xs uppercase tracking-wider shadow-raised transition-all active:scale-95 bg-primary text-primary-foreground hover:bg-primary/90"
           >
             {isLoading ? (
               <Loader2 className="size-4 mr-2 animate-spin" />

@@ -31,7 +31,7 @@ const genreBaseSchema = z.object({
   // Backend allows max 500 for description (not 200 as previously)
   description: optionalString(500, "Mô tả tối đa 500 ký tự"),
 
-  color: hexColorSchema.default("#1db954"),
+  color: hexColorSchema.default("#7c3aed"),
 
   gradient: optionalString(500, "Gradient quá dài"),
 

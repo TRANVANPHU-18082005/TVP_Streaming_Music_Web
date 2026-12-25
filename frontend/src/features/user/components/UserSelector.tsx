@@ -212,7 +212,7 @@ export const UserSelector: React.FC<UserSelectorProps> = ({
                           </AvatarFallback>
                         </Avatar>
                         {isSelected && (
-                          <div className="absolute -right-1 -bottom-1 bg-primary text-white rounded-full p-0.5 border-2 border-background shadow-sm">
+                          <div className="absolute -right-1 -bottom-1 bg-primary text-primary-foreground rounded-full p-0.5 border-2 border-background shadow-sm">
                             <Check className="size-2.5 stroke-[4]" />
                           </div>
                         )}
@@ -246,7 +246,7 @@ export const UserSelector: React.FC<UserSelectorProps> = ({
                           )}
                         >
                           {isSelected && (
-                            <Check className="size-3 text-white stroke-[4]" />
+                            <Check className="size-3 text-primary-foreground stroke-[4]" />
                           )}
                         </div>
                       )}
@@ -293,7 +293,7 @@ export const UserSelector: React.FC<UserSelectorProps> = ({
                   e.stopPropagation();
                   handleSelect(user._id);
                 }}
-                className="size-4 rounded-full hover:bg-destructive hover:text-white flex items-center justify-center transition-colors ml-0.5"
+                className="size-4 rounded-full hover:bg-destructive hover:text-destructive-foreground flex items-center justify-center transition-colors ml-0.5"
               >
                 <X className="size-3" />
               </button>

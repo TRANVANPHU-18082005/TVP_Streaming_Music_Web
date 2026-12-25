@@ -73,6 +73,7 @@ export const ForMeLyrics = memo(({ track, isActive, isPlaying, accentColor, mini
           focusRadius={isMobile ? 1 : 2} // Show a few more lines for the big layout
           accentColor={accentColor}
           align="center"
+          surface="media"
         />
       </div>
     </div>

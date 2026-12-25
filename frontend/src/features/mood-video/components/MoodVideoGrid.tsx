@@ -99,19 +99,9 @@ const EmptyState = memo(({ onAddClick }: { onAddClick: () => void }) => (
       "bg-muted/5",
     )}
   >
-    {/* Ambient glow orb — wave-3 cyan */}
+    {/* Ambient glow orb */}
     <div
-      className="absolute rounded-full blur-3xl pointer-events-none"
-      style={{
-        width: 280,
-        height: 280,
-        top: "50%",
-        left: "50%",
-        transform: "translate(-50%, -50%)",
-        background:
-          "radial-gradient(circle, hsl(186 95% 58%) 0%, transparent 70%)",
-        opacity: 0.06,
-      }}
+      className="absolute size-[280px] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/10 blur-3xl pointer-events-none"
       aria-hidden="true"
     />
 
@@ -120,11 +110,11 @@ const EmptyState = memo(({ onAddClick }: { onAddClick: () => void }) => (
       <div
         className={cn(
           "size-16 rounded-2xl flex items-center justify-center",
-          "glass border border-border/40 shadow-elevated",
+          "bg-surface-1 border border-border/60 shadow-raised",
         )}
       >
         <VideoOff
-          className="size-7 text-muted-foreground/40"
+          className="size-7 text-muted-foreground/60"
           strokeWidth={1.5}
           aria-hidden="true"
         />
@@ -132,19 +122,19 @@ const EmptyState = memo(({ onAddClick }: { onAddClick: () => void }) => (
       {/* Floating badge */}
       <div
         className={cn(
-          "absolute -top-1.5 -right-1.5",
-          "badge badge-muted text-[9px] px-1.5 py-0.5",
+          "absolute -top-2 -right-3",
+          "inline-flex items-center gap-1 rounded-full bg-muted border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground",
         )}
       >
-        <Clapperboard className="size-2.5" aria-hidden="true" />0 videos
+        <Clapperboard className="size-2.5" aria-hidden="true" />0 video
       </div>
     </div>
 
-    <h3 className="text-base font-bold text-foreground mb-1.5">
-      No Mood Videos found
+    <h3 className="font-display text-base font-bold text-foreground mb-1.5">
+      Chưa có Mood Video nào
     </h3>
-    <p className="text-sm text-muted-foreground max-w-[280px] leading-relaxed mb-6">
-      Try adjusting your filters, or upload a new Canvas video to get started.
+    <p className="text-sm text-muted-foreground max-w-[300px] leading-relaxed mb-6">
+      Thử điều chỉnh bộ lọc hoặc tải lên một video Canvas mới để bắt đầu.
     </p>
 
     {/* Divider glow */}
@@ -153,14 +143,14 @@ const EmptyState = memo(({ onAddClick }: { onAddClick: () => void }) => (
     <button
       type="button"
       onClick={onAddClick}
-      aria-label="Upload new mood video"
+      aria-label="Tải lên Canvas mới"
       className={cn(
         "btn-primary btn-base gap-2 h-10 px-6 rounded-xl",
         "shadow-brand",
       )}
     >
       <Plus className="size-4" aria-hidden="true" />
-      Upload New Video
+      Tải lên Canvas mới
     </button>
   </div>
 ));

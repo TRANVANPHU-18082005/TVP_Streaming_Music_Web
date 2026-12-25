@@ -58,9 +58,6 @@ export interface ChartLineProps {
 
 interface SeriesCfg {
   readonly key: "top1" | "top2" | "top3";
-  readonly stroke: string;
-  readonly strokeDk: string;
-  readonly glow: string;
   readonly fillOpacity: number;
   readonly fillOpacityDk: number;
   readonly gradId: string;
@@ -69,57 +66,41 @@ interface SeriesCfg {
   readonly ringCls: string;
   readonly trendCls: string;
   readonly peakCls: string;
-  readonly dot: string;
 }
 
 const SERIES: readonly SeriesCfg[] = [
   {
     key: "top1",
-    stroke: "#6366f1",
-    strokeDk: "#818cf8",
-    glow: "rgba(99,102,241,0.42)",
     fillOpacity: 0.22,
     fillOpacityDk: 0.28,
     gradId: "sw-grad-0",
     filterId: "sw-glow-0",
-    badgeCls:
-      "bg-indigo-500/10 dark:bg-indigo-400/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20 dark:border-indigo-400/20",
-    ringCls: "ring-indigo-500/35 dark:ring-indigo-400/30",
-    trendCls: "text-indigo-500 dark:text-indigo-400",
-    peakCls: "text-indigo-600 dark:text-indigo-400",
-    dot: "#6366f1",
+    badgeCls: "bg-wave-1/10 text-wave-1 border-wave-1/25",
+    ringCls: "ring-wave-1/35",
+    trendCls: "text-wave-1",
+    peakCls: "text-wave-1",
   },
   {
     key: "top2",
-    stroke: "#10b981",
-    strokeDk: "#34d399",
-    glow: "rgba(16,185,129,0.40)",
     fillOpacity: 0.2,
     fillOpacityDk: 0.26,
     gradId: "sw-grad-1",
     filterId: "sw-glow-1",
-    badgeCls:
-      "bg-emerald-500/10 dark:bg-emerald-400/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 dark:border-emerald-400/20",
-    ringCls: "ring-emerald-500/35 dark:ring-emerald-400/30",
-    trendCls: "text-emerald-500 dark:text-emerald-400",
-    peakCls: "text-emerald-600 dark:text-emerald-400",
-    dot: "#10b981",
+    badgeCls: "bg-wave-5/10 text-wave-5 border-wave-5/25",
+    ringCls: "ring-wave-5/35",
+    trendCls: "text-wave-5",
+    peakCls: "text-wave-5",
   },
   {
     key: "top3",
-    stroke: "#f59e0b",
-    strokeDk: "#fbbf24",
-    glow: "rgba(245,158,11,0.40)",
     fillOpacity: 0.2,
     fillOpacityDk: 0.26,
     gradId: "sw-grad-2",
     filterId: "sw-glow-2",
-    badgeCls:
-      "bg-amber-500/10 dark:bg-amber-400/10 text-amber-600 dark:text-amber-400 border-amber-500/20 dark:border-amber-400/20",
-    ringCls: "ring-amber-500/35 dark:ring-amber-400/30",
-    trendCls: "text-amber-500 dark:text-amber-400",
-    peakCls: "text-amber-600 dark:text-amber-400",
-    dot: "#f59e0b",
+    badgeCls: "bg-wave-4/10 text-wave-4 border-wave-4/25",
+    ringCls: "ring-wave-4/35",
+    trendCls: "text-wave-4",
+    peakCls: "text-wave-4",
   },
 ] as const;
 
@@ -155,25 +136,53 @@ interface ChartTheme {
   border: string;
   background: string;
   isDark: boolean;
+  seriesColors: [string, string, string];
+  seriesGlows: [string, string, string];
 }
 
 const SSR_DEFAULTS: ChartTheme = {
-  mutedFg: "#888888",
-  border: "#333333",
-  background: "#ffffff",
+  mutedFg: "hsl(220 14% 48%)",
+  border: "hsl(220 18% 90%)",
+  background: "hsl(222 30% 96.5%)",
   isDark: false,
+  seriesColors: [
+    "hsl(258 88% 65%)",
+    "hsl(142 70% 50%)",
+    "hsl(36 90% 58%)",
+  ],
+  seriesGlows: [
+    "hsl(258 88% 65% / 0.42)",
+    "hsl(142 70% 50% / 0.40)",
+    "hsl(36 90% 58% / 0.40)",
+  ],
 };
 
-function resolveToken(name: string): string {
-  return `hsl(${getComputedStyle(document.documentElement).getPropertyValue(name).trim()})`;
+function resolveToken(name: string, fallback: string): string {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return raw ? `hsl(${raw})` : fallback;
+}
+
+function resolveTokenAlpha(name: string, alpha: number, fallback: string): string {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return raw ? `hsl(${raw} / ${alpha})` : fallback;
 }
 
 function readTheme(): ChartTheme {
   return {
-    mutedFg: resolveToken("--muted-foreground"),
-    border: resolveToken("--border"),
-    background: resolveToken("--background"),
+    mutedFg: resolveToken("--muted-foreground", SSR_DEFAULTS.mutedFg),
+    border: resolveToken("--border", SSR_DEFAULTS.border),
+    background: resolveToken("--background", SSR_DEFAULTS.background),
     isDark: document.documentElement.classList.contains("dark"),
+    seriesColors: [
+      resolveToken("--wave-1", SSR_DEFAULTS.seriesColors[0]),
+      resolveToken("--wave-5", SSR_DEFAULTS.seriesColors[1]),
+      resolveToken("--wave-4", SSR_DEFAULTS.seriesColors[2]),
+    ],
+    seriesGlows: [
+      resolveTokenAlpha("--wave-1", 0.42, SSR_DEFAULTS.seriesGlows[0]),
+      resolveTokenAlpha("--wave-5", 0.4, SSR_DEFAULTS.seriesGlows[1]),
+      resolveTokenAlpha("--wave-4", 0.4, SSR_DEFAULTS.seriesGlows[2]),
+    ],
   };
 }
 
@@ -185,7 +194,7 @@ function useChartTheme(): ChartTheme {
     const observer = new MutationObserver(() => setTheme(readTheme()));
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["class"],
+      attributeFilter: ["class", "data-theme"],
     });
     return () => observer.disconnect();
   }, []);
@@ -242,20 +251,21 @@ function useSeriesOpacity(activeIndex: number | null): SeriesRenderCfg[] {
 // SVG DEFS (unchanged from v1.0)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const ChartDefs = memo(({ isDark }: { isDark: boolean }) => (
+const ChartDefs = memo(({ theme }: { theme: ChartTheme }) => (
   <defs>
-    {SERIES.map((s) => {
-      const topOpacity = isDark ? s.fillOpacityDk : s.fillOpacity;
+    {SERIES.map((s, i) => {
+      const topOpacity = theme.isDark ? s.fillOpacityDk : s.fillOpacity;
+      const stroke = theme.seriesColors[i];
       return (
         <React.Fragment key={s.key}>
           <linearGradient id={s.gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={s.stroke} stopOpacity={topOpacity} />
+            <stop offset="0%" stopColor={stroke} stopOpacity={topOpacity} />
             <stop
               offset="55%"
-              stopColor={s.stroke}
+              stopColor={stroke}
               stopOpacity={topOpacity * 0.28}
             />
-            <stop offset="100%" stopColor={s.stroke} stopOpacity={0} />
+            <stop offset="100%" stopColor={stroke} stopOpacity={0} />
           </linearGradient>
           <filter id={s.filterId} x="-15%" y="-80%" width="130%" height="260%">
             <feGaussianBlur stdDeviation="3" result="blur" />
@@ -283,14 +293,14 @@ interface ChartTooltipInnerProps extends TooltipProps<number, string> {
 }
 
 const ChartTooltipInner = memo((props: any) => {
-  const { active, payload, label, tracks } = props as any;
+  const { active, payload, label, tracks, seriesColors } = props as any;
   if (!active || !payload?.length) return null;
 
   const rows = (payload as any[])
     .map((entry: any, i: number) => ({
       entry,
       track: (tracks as any)[i],
-      s: SERIES[i],
+      color: (seriesColors as string[])[i] ?? SSR_DEFAULTS.seriesColors[i],
     }))
     .filter(({ track, entry }: any) => track != null && entry.value != null);
 
@@ -303,34 +313,33 @@ const ChartTooltipInner = memo((props: any) => {
       role="tooltip"
       className={cn(
         "min-w-[210px] rounded-xl overflow-hidden",
-        "bg-card/90 dark:bg-card/88",
-        "backdrop-blur-[28px] saturate-[175%]",
-        "border border-border/60 dark:border-border/35",
-        "shadow-floating dark:shadow-black/55",
-        "shadow-[inset_0_1px_0_hsl(0_0%_100%/0.07)]",
+        "bg-popover/95 text-popover-foreground",
+        "backdrop-blur-2xl saturate-[175%]",
+        "border border-border/70",
+        "shadow-floating",
       )}
     >
       {/* Time header — FIX: formatted label + Clock icon */}
-      <div className="px-3.5 py-2 border-b border-border/45 bg-muted/25 dark:bg-muted/12">
+      <div className="px-3.5 py-2 border-b border-border/50 bg-muted/30">
         <div className="flex items-center gap-1.5">
           <Clock
             aria-hidden="true"
-            className="size-[9px] text-muted-foreground/50 shrink-0"
+            className="size-[9px] text-muted-foreground shrink-0"
           />
-          <p className="text-[10px] font-bold text-muted-foreground/70 uppercase tracking-[0.14em] font-mono">
+          <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-[0.14em] font-mono">
             {formattedLabel}
           </p>
         </div>
       </div>
 
-      {/* Series rows — unchanged */}
+      {/* Series rows */}
       <div className="px-3 py-3 space-y-2.5">
-        {rows.map(({ entry, track, s }: any) => (
+        {rows.map(({ entry, track, color }: any) => (
           <div key={track?._id ?? entry?.id ?? Math.random()} className="flex items-center gap-2.5">
             <span
               aria-hidden="true"
               className="shrink-0 w-[3px] h-8 rounded-full"
-              style={{ backgroundColor: s.stroke }}
+              style={{ backgroundColor: color }}
             />
             <div className="w-8 h-8 rounded-lg overflow-hidden border border-border/60 shrink-0">
               <ImageWithFallback
@@ -371,6 +380,8 @@ ChartTooltipInner.displayName = "ChartTooltipInner";
 interface TrackLegendCardProps {
   track: RankedTrack;
   seriesIndex: number;
+  color: string;
+  glow: string;
   isHighlighted: boolean;
   isDimmed: boolean;
   onClick: () => void;
@@ -380,6 +391,8 @@ const TrackLegendCard = memo(
   ({
     track,
     seriesIndex,
+    color,
+    glow,
     isHighlighted,
     isDimmed,
     onClick,
@@ -390,8 +403,7 @@ const TrackLegendCard = memo(
         type="button"
         onClick={onClick}
         aria-pressed={isHighlighted && !isDimmed ? true : undefined}
-        aria-label={`${isDimmed ? "Show" : isHighlighted ? "Reset" : "Isolate"}: ${track.title} by ${getArtistName(track)}`}
-        disabled={isDimmed}
+        aria-label={`${isDimmed ? "Chuyển sang" : isHighlighted ? "Đặt lại" : "Xem riêng"}: ${track.title} - ${getArtistName(track)}`}
         className={cn(
           "group relative flex items-center gap-2.5 w-full text-left",
           "rounded-xl border px-3 py-2.5",
@@ -399,20 +411,20 @@ const TrackLegendCard = memo(
           "focus-visible:outline-none focus-visible:ring-2",
           "focus-visible:ring-[hsl(var(--ring)/0.55)]",
           "select-none cursor-pointer",
-          "bg-card border-border",
-          "hover:bg-accent/55 dark:hover:bg-accent/38",
+          "bg-surface-1/75 dark:bg-surface-2/45 border-border/60",
+          "hover:bg-accent/60 hover:border-border",
           !isDimmed && isHighlighted && cn("ring-1", s.ringCls),
-          isDimmed && "opacity-22 scale-[0.982] pointer-events-none",
+          isDimmed && "opacity-40 hover:opacity-80 scale-[0.985]",
         )}
       >
         <span
           aria-hidden="true"
           className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-[58%] rounded-r-full"
           style={{
-            backgroundColor: s.stroke,
+            backgroundColor: color,
             opacity: isDimmed ? 0.07 : isHighlighted ? 1 : 0.28,
             boxShadow:
-              !isDimmed && isHighlighted ? `0 0 14px ${s.glow}` : "none",
+              !isDimmed && isHighlighted ? `0 0 14px ${glow}` : "none",
             transition: "opacity 0.22s ease, box-shadow 0.22s ease",
           }}
         />
@@ -465,18 +477,21 @@ TrackLegendCard.displayName = "TrackLegendCard";
 
 interface LegendGridProps {
   tracks: RankedTrack[];
+  theme: ChartTheme;
   activeIndex: number | null;
   onToggle: (i: number) => void;
 }
 
 const LegendGrid = memo(
-  ({ tracks, activeIndex, onToggle }: LegendGridProps) => (
+  ({ tracks, theme, activeIndex, onToggle }: LegendGridProps) => (
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
       {tracks.map((track, i) => (
         <TrackLegendCard
           key={track._id ?? i}
           track={track}
           seriesIndex={i}
+          color={theme.seriesColors[i] ?? SSR_DEFAULTS.seriesColors[i]}
+          glow={theme.seriesGlows[i] ?? SSR_DEFAULTS.seriesGlows[i]}
           isHighlighted={activeIndex === null || activeIndex === i}
           isDimmed={activeIndex !== null && activeIndex !== i}
           onClick={() => onToggle(i)}
@@ -528,9 +543,13 @@ const ChartCanvas = memo(
     // Stable tooltip content — memoized on tracks identity
     const tooltipContent = useMemo(
       () => (props: any) => (
-        <ChartTooltipInner {...props} tracks={tracks} />
+        <ChartTooltipInner
+          {...props}
+          tracks={tracks}
+          seriesColors={theme.seriesColors}
+        />
       ),
-      [tracks],
+      [tracks, theme.seriesColors],
     );
 
     const activeDotStyle = useMemo(
@@ -550,18 +569,17 @@ const ChartCanvas = memo(
     return (
       <div
         className={cn(
-          "relative rounded-2xl border border-border bg-card overflow-hidden",
-          "shadow-raised dark:shadow-black/22",
-          "transition-shadow duration-200",
+          "relative rounded-xl border border-border/60 bg-surface-1/65 dark:bg-surface-2/40 overflow-hidden",
+          "transition-colors duration-200",
         )}
       >
         <div
           aria-hidden="true"
           className="absolute top-3 left-3 flex items-center gap-1.5 z-10 pointer-events-none"
         >
-          <BarChart2 className="size-3 text-muted-foreground/30 shrink-0" />
-          <span className="text-[9px] font-bold text-muted-foreground/30 uppercase tracking-widest">
-            Plays
+          <BarChart2 className="size-3 text-muted-foreground/70 shrink-0" />
+          <span className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider">
+            Lượt nghe
           </span>
         </div>
 
@@ -575,7 +593,7 @@ const ChartCanvas = memo(
               data={data}
               margin={{ top: 4, right: 16, left: -22, bottom: 0 }}
             >
-              <ChartDefs isDark={theme.isDark} />
+              <ChartDefs theme={theme} />
 
               <CartesianGrid
                 strokeDasharray="3 7"
@@ -612,12 +630,14 @@ const ChartCanvas = memo(
                 if (!tracks[i]) return null;
                 const oc = seriesOpacity[i];
 
+                const stroke = theme.seriesColors[i];
+
                 return (
                   <Area
                     key={s.key}
                     type="monotone"
                     dataKey={s.key}
-                    stroke={theme.isDark ? s.strokeDk : s.stroke}
+                    stroke={stroke}
                     strokeWidth={oc.strokeWidth}
                     strokeOpacity={oc.strokeOpacity}
                     fillOpacity={oc.fillOpacity}
@@ -626,7 +646,7 @@ const ChartCanvas = memo(
                     dot={false}
                     activeDot={
                       oc.showActiveDot
-                        ? { ...activeDotStyle, fill: s.dot }
+                        ? { ...activeDotStyle, fill: stroke }
                         : false
                     }
                     // FIX 1: animate on first mount only, staggered by delayMs
@@ -644,9 +664,9 @@ const ChartCanvas = memo(
         {showHint && (
           <p
             aria-hidden="true"
-            className="sm:hidden text-center text-[9px] text-muted-foreground/32 pb-2.5 font-bold tracking-widest uppercase"
+            className="sm:hidden text-center text-[11px] text-muted-foreground pb-2.5 font-medium"
           >
-            Nhấn để xem riêng
+            Nhấn bài hát để xem riêng
           </p>
         )}
       </div>
@@ -662,33 +682,34 @@ ChartCanvas.displayName = "ChartCanvas";
 interface PeakStatCardProps {
   track: RankedTrack;
   seriesIndex: number;
+  color: string;
   peak: number;
 }
 
-const PeakStatCard = memo(({ track, seriesIndex, peak }: PeakStatCardProps) => {
+const PeakStatCard = memo(({ track, seriesIndex, color, peak }: PeakStatCardProps) => {
   const s = SERIES[seriesIndex];
   return (
-    <div className="rounded-xl border border-border bg-card px-3 py-2.5 flex flex-col gap-1.5 min-w-0 shadow-raised dark:shadow-black/22 transition-shadow duration-200 hover:shadow-elevated">
+    <div className="rounded-xl border border-border/60 bg-surface-1/75 dark:bg-surface-2/45 px-3.5 py-2.5 flex flex-col gap-1 min-w-0 transition-colors duration-200 hover:border-border">
       <div className="flex items-center gap-1.5">
         <span
           aria-hidden="true"
           className="w-[6px] h-[6px] rounded-full shrink-0"
-          style={{ backgroundColor: s.stroke }}
+          style={{ backgroundColor: color }}
         />
-        <span className="text-[9px] font-bold text-muted-foreground/50 uppercase tracking-widest">
+        <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
           Đỉnh
         </span>
       </div>
       <p
         className={cn(
-          "text-[15px] font-black tabular-nums leading-none",
+          "text-base font-black font-mono tabular-nums leading-none",
           s.peakCls,
         )}
-        aria-label={`Peak plays: ${peak.toLocaleString()}`}
+        aria-label={`Lượt nghe đỉnh: ${peak.toLocaleString()}`}
       >
         {fmtViews(peak)}
       </p>
-      <p className="text-[9.5px] text-muted-foreground/55 truncate font-medium leading-snug">
+      <p className="text-xs text-muted-foreground truncate font-medium leading-snug">
         {track.title}
       </p>
     </div>
@@ -697,13 +718,14 @@ const PeakStatCard = memo(({ track, seriesIndex, peak }: PeakStatCardProps) => {
 PeakStatCard.displayName = "PeakStatCard";
 
 const PeakStatsRow = memo(
-  ({ tracks, peaks }: { tracks: RankedTrack[]; peaks: number[] }) => (
+  ({ tracks, theme, peaks }: { tracks: RankedTrack[]; theme: ChartTheme; peaks: number[] }) => (
     <div className="grid grid-cols-3 gap-2">
       {tracks.map((track, i) => (
         <PeakStatCard
           key={track._id ?? i}
           track={track}
           seriesIndex={i}
+          color={theme.seriesColors[i] ?? SSR_DEFAULTS.seriesColors[i]}
           peak={peaks[i]}
         />
       ))}
@@ -721,10 +743,10 @@ const EmptyChartState = memo(() => (
     role="status"
     aria-live="polite"
     aria-label="Đang tải biểu đồ"
-    className="w-full h-[320px] sm:h-[380px] flex flex-col items-center justify-center gap-4 rounded-2xl border border-border bg-muted/12 dark:bg-muted/8"
+    className="w-full h-[320px] sm:h-[380px] flex flex-col items-center justify-center gap-4 rounded-xl border border-border/60 bg-surface-1/50"
   >
     <RadioLoader glass={false} />
-    <p className="text-[9.5px] text-muted-foreground/40 font-bold tracking-[0.18em] uppercase">
+    <p className="text-xs text-muted-foreground font-semibold tracking-wider uppercase">
       Đang tải biểu đồ
     </p>
   </div>
@@ -757,6 +779,7 @@ export const ChartLine = memo(
       <div className="w-full space-y-3 animate-fade-up">
         <LegendGrid
           tracks={displayTracks}
+          theme={theme}
           activeIndex={activeIndex}
           onToggle={toggleActive}
         />
@@ -768,7 +791,7 @@ export const ChartLine = memo(
           showHint={showHint}
           animationDelay={animationDelay}
         />
-        <PeakStatsRow tracks={displayTracks} peaks={peaks} />
+        <PeakStatsRow tracks={displayTracks} theme={theme} peaks={peaks} />
       </div>
     );
   },

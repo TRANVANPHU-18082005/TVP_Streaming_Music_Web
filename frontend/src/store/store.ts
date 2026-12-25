@@ -76,7 +76,7 @@ export const store = configureStore({
         ignoredActions: [FLUSH, REHYDRATE, PAUSE, PERSIST, PURGE, REGISTER],
       },
     }),
-  devTools: import.meta.env.NODE_ENV !== "production",
+  devTools: !import.meta.env.PROD,
 });
 
 export const persistor = persistStore(store);

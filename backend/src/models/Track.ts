@@ -252,5 +252,21 @@ TrackSchema.index({ "aiMetadata.energy": 1, isPublic: 1 });
 TrackSchema.index({ "aiMetadata.contexts": 1, isPublic: 1 });
 TrackSchema.index({ "aiMetadata.language": 1, isPublic: 1 });
 
+// 8. Long-tail / Catalog Revival retrieval
+TrackSchema.index({
+  isPublic: 1,
+  isDeleted: 1,
+  status: 1,
+  playCount: 1,
+  releaseDate: 1,
+});
+TrackSchema.index({
+  genres: 1,
+  isPublic: 1,
+  isDeleted: 1,
+  status: 1,
+  playCount: 1,
+});
+
 const Track = mongoose.model<ITrack>("Track", TrackSchema);
 export default Track;

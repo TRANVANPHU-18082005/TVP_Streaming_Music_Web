@@ -171,23 +171,32 @@ export const TourPopoverCard: React.FC<TourPopoverCardProps> = ({
       transition={{ type: "spring", stiffness: 480, damping: 32 }}
       style={style}
       className={cn(
-        "z-[9995] rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 md:p-6",
-        "bg-background/95 dark:bg-zinc-950/95 backdrop-blur-2xl",
-        "border border-primary/30 shadow-[0_20px_50px_rgba(0,0,0,0.55)]",
-        "text-foreground flex flex-col gap-2 sm:gap-3.5 font-sans max-h-[min(65vh,400px)] overflow-hidden"
+        "z-[9995] relative rounded-2xl sm:rounded-3xl p-4 sm:p-5 md:p-6",
+        "bg-popover/95 backdrop-blur-2xl",
+        "border border-border/80 ring-1 ring-primary/20 shadow-floating",
+        "text-foreground flex flex-col gap-2.5 sm:gap-3.5 max-h-[min(65vh,400px)] overflow-hidden",
       )}
       onClick={(e) => e.stopPropagation()}
     >
+      {/* Top accent hairline */}
+      <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-primary/80 via-wave-1/60 to-transparent pointer-events-none" />
+
       {/* Header with Step Tag & Close Button */}
       <div className="flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/15 text-primary text-xs font-semibold tracking-wide">
-          <Sparkles className="size-3.5" />
-          <span>{step.badge || `Bước ${stepIndex + 1}/${totalSteps}`}</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/12 text-primary border border-primary/20 text-[11px] font-semibold tracking-wide">
+            <Sparkles className="size-3 shrink-0" />
+            <span className="truncate">{step.badge || `Bước ${stepIndex + 1}/${totalSteps}`}</span>
+          </div>
+          <span className="font-mono text-[11px] tabular-nums text-muted-foreground shrink-0">
+            {stepIndex + 1}/{totalSteps}
+          </span>
         </div>
 
         <button
+          type="button"
           onClick={onSkip}
-          className="rounded-full p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors"
+          className="rounded-full p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
           title="Đóng hướng dẫn"
           aria-label="Đóng hướng dẫn"
         >
@@ -196,8 +205,8 @@ export const TourPopoverCard: React.FC<TourPopoverCardProps> = ({
       </div>
 
       {/* Title & Description with internal scroll if text is long */}
-      <div className="flex flex-col gap-1.5 overflow-y-auto pr-1">
-        <h3 className="text-base md:text-lg font-bold tracking-tight text-foreground leading-snug">
+      <div className="flex flex-col gap-1.5 overflow-y-auto no-scrollbar pr-0.5">
+        <h3 className="font-display text-base md:text-lg font-bold tracking-tight text-foreground leading-snug">
           {step.title}
         </h3>
         <p className="text-xs md:text-sm text-muted-foreground leading-relaxed">
@@ -215,15 +224,15 @@ export const TourPopoverCard: React.FC<TourPopoverCardProps> = ({
               i === stepIndex
                 ? "w-6 bg-primary"
                 : i < stepIndex
-                ? "w-2 bg-primary/40"
-                : "w-1.5 bg-muted-foreground/20"
+                  ? "w-2 bg-primary/40"
+                  : "w-1.5 bg-muted-foreground/25",
             )}
           />
         ))}
       </div>
 
       {/* Footer Actions */}
-      <div className="flex items-center justify-between pt-2 border-t border-border/40 shrink-0">
+      <div className="flex items-center justify-between pt-2.5 border-t border-border/50 shrink-0">
         <button
           type="button"
           onClick={onSkip}
@@ -238,7 +247,7 @@ export const TourPopoverCard: React.FC<TourPopoverCardProps> = ({
               variant="outline"
               size="sm"
               onClick={onPrev}
-              className="h-8 rounded-full px-3 text-xs font-medium border-border/60 hover:bg-muted/80"
+              className="h-8 rounded-full px-3 text-xs font-medium"
             >
               <ChevronLeft className="size-3.5 mr-1" />
               Trước
@@ -248,7 +257,7 @@ export const TourPopoverCard: React.FC<TourPopoverCardProps> = ({
           <Button
             size="sm"
             onClick={onNext}
-            className="h-8 rounded-full px-4 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-md transition-all active:scale-95"
+            className="h-8 rounded-full px-4 text-xs font-semibold shadow-sm"
           >
             {isLast ? (
               <>

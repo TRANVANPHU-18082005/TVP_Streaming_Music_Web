@@ -111,11 +111,17 @@ export interface ServerToClientEvents {
   "room:cohosts_updated": (data: { coHosts: string[] }) => void;
   "room:settings_updated": (data: { queueMode: "open" | "approval" }) => void;
   /** Karaoke events */
-  "room:karaoke_mode_toggled": (data: { karaokeMode: boolean }) => void;
-  "room:karaoke_add_queue": (data: { user: any; videoId: string; videoTitle: string; channelTitle: string; thumbnail: string; }) => void;
-  "room:karaoke_next": (data: { currentSinger: any, currentKaraokeVideoId: string }) => void;
+  "room:karaoke_toggled": (data: { enabled: boolean }) => void;
+  "room:karaoke_queue_added": (data: { queueItem?: any; karaokeQueue?: any[] }) => void;
+  "room:karaoke_next": (data: { videoId: string; singer: any; karaokeQueue?: any[] }) => void;
   "room:karaoke_ended": () => void;
-  "room:karaoke_share": (data: { recording: any }) => void;
+  "room:karaoke_shared": (data: {
+    userId?: string;
+    user?: { fullName?: string; avatar?: string; username?: string };
+    recordingId?: string;
+    audioUrl?: string;
+    title?: string;
+  }) => void;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

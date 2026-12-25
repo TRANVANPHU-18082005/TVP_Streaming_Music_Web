@@ -20,10 +20,12 @@ import {
   nextTrack,
   prevTrack,
   appendQueueIds,
+  upsertMetadataCache,
   hasPlayableUrl,
   setCurrentSource,
 } from "@/features/player/slice/playerSlice";
 import trackApi from "@/features/track/api/trackApi";
+import { recommendationApi } from "@/features/for-me/api/recommendationApi";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { useSocket } from "@/hooks/useSocket";
 import { RootState } from "@/store/store";
@@ -77,7 +79,10 @@ export const useAudioPlayer = () => {
     hasPlayableUrl(s.player.trackMetadataCache[nextTrackId ?? ""]),
   );
   const user = useAppSelector((state: RootState) => state.auth.user);
+  const token = useAppSelector((state: RootState) => state.auth.token);
   const sourceId = useAppSelector((state: RootState) => state.player.currentSource?.id);
+  const sourceType = useAppSelector((state: RootState) => state.player.currentSource?.type);
+  const isLoggedIn = Boolean(user && token);
   const activeQueueIds = useAppSelector(
     (s: RootState) => s.player.activeQueueIds,
   );
@@ -99,7 +104,12 @@ export const useAudioPlayer = () => {
   const parkedPreloadRef = useRef<{ hls: Hls; src: string; manifestParsed: boolean } | null>(null);
   const loadStoppedRef = useRef(false);
   const positionStampRef = useRef(0);
+  const completedFeedbackTrackIdRef = useRef<string | null>(null);
   const suspendSelfRef = useRef<() => void>(() => undefined);
+
+  useEffect(() => {
+    completedFeedbackTrackIdRef.current = null;
+  }, [currentTrackId]);
 
   // ── Sync Refs (tránh stale closure trong effects có dep rỗng / dep tối thiểu) ──
   /**
@@ -560,6 +570,20 @@ export const useAudioPlayer = () => {
     }
 
     if (
+      isLoggedIn &&
+      dur > 0 &&
+      Number.isFinite(dur) &&
+      curr >= dur * 0.75 &&
+      (sourceType === "suggestions" || sourceId === CLIENT_PATHS.FOR_ME) &&
+      completedFeedbackTrackIdRef.current !== currentTrack._id
+    ) {
+      completedFeedbackTrackIdRef.current = currentTrack._id;
+      void recommendationApi
+        .sendFeedback(currentTrack._id, "complete")
+        .catch(() => undefined);
+    }
+
+    if (
       dur > 0 &&
       dur !== Infinity &&
       Math.floor(dur) !== Math.floor(reduxDurationRef.current)
@@ -586,7 +610,7 @@ export const useAudioPlayer = () => {
         console.error("[MediaSession] Set position failed:", e);
       }
     }
-  }, [currentTrack, handleRecordView, dispatch]);
+  }, [currentTrack, handleRecordView, dispatch, isLoggedIn, sourceType, sourceId]);
   // reduxDuration đã bị loại khỏi deps — đọc qua ref
 
   /**
@@ -612,44 +636,61 @@ export const useAudioPlayer = () => {
     if (atLast && repeatMode === "off") {
       if (autoplayEnabled && currentTrack._id) {
         try {
-          // ==============================
-          // SMART AUTO-MIX LOGIC
-          // ==============================
-          // 1. Lấy tối đa 3 track cuối cùng từ queue
-          const lastTrackIds = activeQueueIds.slice(-3);
-          const recentTracks = lastTrackIds
-            .map(id => trackMetadataCache[id])
-            .filter(t => t && t._id); // Bỏ các track chưa có metadata (hoặc partial placeholder)
-
           let ids: string[] = [];
 
-          if (recentTracks.length > 0) {
-            try {
-              // Gọi AI Auto-Mix API
-              const { default: aiApi } = await import('@/features/ai/api/aiApi');
-              const autoMixRes = await aiApi.generateAutoMix(recentTracks);
-              const aiTracks = autoMixRes.data?.data || [];
-              ids = aiTracks.map((t: any) => t._id).filter(Boolean);
-            } catch (aiError) {
-              console.error("AI AutoMix thất bại, fallback sang thuật toán getSimilarTracks:", aiError);
+          // 1. Ưu tiên Personalized Up-Next (cá nhân hóa + chèn Hidden Gems cùng vibe)
+          try {
+            const upNextRes = await recommendationApi.getUpNext(
+              currentTrack._id,
+              {
+                limit: 10,
+                excludeIds: activeQueueIds.slice(-40),
+              },
+            );
+            const upNextTracks = upNextRes?.data?.tracks ?? [];
+            if (upNextTracks.length > 0) {
+              dispatch(upsertMetadataCache(upNextTracks));
+              ids = upNextTracks.map((t: ITrack) => t._id).filter(Boolean);
+            }
+          } catch (upNextErr) {
+            if (env.NODE_ENV === "development") {
+              console.warn("Up-Next API failed, falling back:", upNextErr);
             }
           }
 
-          // Fallback nếu AI lỗi hoặc không trả về kết quả
+          // 2. Fallback: AI Auto-Mix nếu Up-Next rỗng hoặc lỗi
+          if (ids.length === 0) {
+            const lastTrackIds = activeQueueIds.slice(-3);
+            const recentTracks = lastTrackIds
+              .map(id => trackMetadataCache[id])
+              .filter(t => t && t._id);
+
+            if (recentTracks.length > 0) {
+              try {
+                const { default: aiApi } = await import('@/features/ai/api/aiApi');
+                const autoMixRes = await aiApi.generateAutoMix(recentTracks);
+                const aiTracks = autoMixRes.data?.data || [];
+                ids = aiTracks.map((t: any) => t._id).filter(Boolean);
+              } catch (aiError) {
+                console.error("AI AutoMix thất bại, fallback sang thuật toán getSimilarTracks:", aiError);
+              }
+            }
+          }
+
+          // 3. Fallback cuối: getSimilarTracks
           if (ids.length === 0) {
             const resp = await trackApi.getSimilarTracks(currentTrack._id, 10);
             const recs = resp?.tracks ?? [];
             ids = recs.map((t: ITrack) => t._id).filter(Boolean);
           }
-          
+
           if (ids.length > 0) {
-            // Append recommended IDs and immediately advance to the next track
             dispatch(appendQueueIds(ids));
             dispatch(
               setCurrentSource({
                 type: "suggestions",
                 id: currentTrack._id,
-                title: "Autoplay Suggestions",
+                title: "Đề xuất tiếp theo",
                 url: `/tracks/${currentTrack._id}`,
               }),
             );
@@ -677,6 +718,8 @@ export const useAudioPlayer = () => {
     currentIndex,
     repeatMode,
     autoplayEnabled,
+    activeQueueIds,
+    trackMetadataCache,
   ]);
 
   const handleWaiting = useCallback(

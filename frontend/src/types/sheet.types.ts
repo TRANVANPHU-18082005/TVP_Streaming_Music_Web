@@ -52,6 +52,7 @@ export interface ContextSheetContextValue {
   // Open the global Sleep Timer sheet
   openSleepTimerSheet: () => void;
   closeContextSheet: () => void;
+  hasActiveSheet: boolean;
 }
 
 // ────────────────────────────────────────────────────────────────────────────

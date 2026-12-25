@@ -39,6 +39,13 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useMoodVideosQuery } from "../hooks/useMoodVideoQuery";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -83,7 +90,7 @@ function formatDuration(seconds: number): string {
 // ─── VideoSkeleton ────────────────────────────────────────────────────────────
 
 const VideoSkeleton = () => (
-  <div className="aspect-[9/16] rounded-xl bg-white/5 animate-pulse" />
+  <div className="skeleton aspect-[9/16] rounded-xl" />
 );
 
 // ─── VideoCard ────────────────────────────────────────────────────────────────
@@ -117,17 +124,17 @@ const VideoCard = memo(
           "transition-all duration-200 ease-out border-2 outline-none text-left",
           "focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background",
           isSelected
-            ? "border-primary shadow-[0_0_0_3px_rgba(var(--primary-rgb),0.18)] scale-[0.97]"
-            : "border-transparent hover:border-white/25 hover:scale-[0.99]",
-          isKeyFocused && !isSelected && "border-white/30",
+            ? "border-primary ring-2 ring-primary/25 scale-[0.97]"
+            : "border-transparent hover:border-border-strong hover:scale-[0.99]",
+          isKeyFocused && !isSelected && "border-border-strong",
         )}
       >
         {!imgLoaded && !imgError && (
-          <div className="absolute inset-0 bg-white/5 animate-pulse" />
+          <div className="absolute inset-0 bg-media-surface animate-pulse" />
         )}
         {imgError ? (
-          <div className="absolute inset-0 bg-white/5 flex items-center justify-center">
-            <Video className="size-6 text-white/20" />
+          <div className="absolute inset-0 bg-media-surface flex items-center justify-center">
+            <Video className="size-6 text-media-fg-muted/40" />
           </div>
         ) : (
           <img
@@ -140,25 +147,25 @@ const VideoCard = memo(
             className={cn(
               "w-full h-full object-cover transition-all duration-300",
               "group-hover:opacity-100 group-hover:scale-105",
-              isSelected ? "opacity-75" : "opacity-60",
+              isSelected ? "opacity-100" : "opacity-90",
               imgLoaded ? "visible" : "invisible",
             )}
           />
         )}
 
-        <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-media-bg/90 via-media-bg/40 to-transparent" />
 
         <div className="absolute inset-x-0 bottom-0 p-2">
           <p
             className={cn(
-              "font-bold text-white leading-tight",
+              "font-bold text-media-fg leading-tight",
               compact ? "text-[9px] line-clamp-1" : "text-[10px] line-clamp-2",
             )}
           >
             {video.title}
           </p>
           {!compact && video.tags.length > 0 && (
-            <p className="text-[9px] text-white/50 mt-0.5 truncate">
+            <p className="text-[9px] text-media-fg-muted mt-0.5 truncate">
               #{video.tags[0]}
               {video.tags.length > 1 && ` +${video.tags.length - 1}`}
             </p>
@@ -166,14 +173,14 @@ const VideoCard = memo(
         </div>
 
         {video.duration != null && (
-          <div className="absolute top-1.5 left-1.5 px-1 py-0.5 rounded bg-black/60 text-[8px] font-mono text-white/80">
+          <div className="absolute top-1.5 left-1.5 px-1 py-0.5 rounded bg-media-bg/65 text-[8px] font-mono text-media-fg/90">
             {formatDuration(video.duration)}
           </div>
         )}
 
         {isSelected && (
           <div className="absolute top-1.5 right-1.5 size-4 rounded-full bg-primary flex items-center justify-center shadow-md">
-            <Check className="size-2.5 text-white stroke-[3px]" />
+            <Check className="size-2.5 text-primary-foreground stroke-[3px]" />
           </div>
         )}
 
@@ -181,13 +188,13 @@ const VideoCard = memo(
           <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
             <div
               className={cn(
-                "rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center border border-white/20",
+                "rounded-full bg-media-bg/55 backdrop-blur-sm flex items-center justify-center border border-media-border/20",
                 compact ? "size-7" : "size-9",
               )}
             >
               <Play
                 className={cn(
-                  "fill-white text-white ml-0.5",
+                  "fill-media-fg text-media-fg ml-0.5",
                   compact ? "size-3" : "size-4",
                 )}
               />
@@ -231,16 +238,16 @@ const VideoPreview = memo(
 
     return (
       <div className="flex flex-col h-full min-h-0">
-        <div className="relative flex-1 min-h-0 bg-black rounded-t-xl overflow-hidden">
+        <div className="relative flex-1 min-h-0 bg-media-bg rounded-t-xl overflow-hidden">
           {videoError ? (
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-white/40 gap-3">
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-media-fg-muted gap-3">
               <Video className="size-10" />
               <p className="text-xs">Không tải được video</p>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="text-xs h-7 text-white/50"
+                className="text-xs h-7 text-media-fg-muted hover:text-media-fg"
                 onClick={() => setVideoError(false)}
               >
                 <RotateCcw className="size-3 mr-1" /> Thử lại
@@ -264,13 +271,13 @@ const VideoPreview = memo(
                   <button
                     type="button"
                     onClick={togglePause}
-                    className="size-12 rounded-full bg-black/50 backdrop-blur-sm border border-white/20 flex items-center justify-center hover:bg-black/70 transition-colors"
+                    className="size-12 rounded-full media-control flex items-center justify-center transition-colors"
                     aria-label={isPaused ? "Phát video" : "Tạm dừng video"}
                   >
                     {isPaused ? (
-                      <Play className="size-5 fill-white text-white ml-0.5" />
+                      <Play className="size-5 fill-media-fg text-media-fg ml-0.5" />
                     ) : (
-                      <Pause className="size-5 fill-white text-white" />
+                      <Pause className="size-5 fill-media-fg text-media-fg" />
                     )}
                   </button>
                 </div>
@@ -278,19 +285,19 @@ const VideoPreview = memo(
                   <button
                     type="button"
                     onClick={toggleMute}
-                    className="size-7 rounded-full bg-black/60 backdrop-blur-sm flex items-center justify-center hover:bg-black/80 transition-colors"
+                    className="size-7 rounded-full media-control flex items-center justify-center transition-colors"
                     aria-label={isMuted ? "Bật âm thanh" : "Tắt âm thanh"}
                   >
                     {isMuted ? (
-                      <VolumeX className="size-3.5 text-white" />
+                      <VolumeX className="size-3.5 text-media-fg" />
                     ) : (
-                      <Volume2 className="size-3.5 text-white" />
+                      <Volume2 className="size-3.5 text-media-fg" />
                     )}
                   </button>
                 </div>
               </div>
-              <div className="absolute top-3 left-3 px-2 py-1 rounded-md bg-black/60 backdrop-blur-md border border-white/10 text-[10px] font-bold text-white flex items-center gap-1.5 pointer-events-none">
-                <Play className="size-2.5 fill-white" /> Preview
+              <div className="absolute top-3 left-3 px-2 py-1 rounded-md bg-media-bg/65 backdrop-blur-md border border-media-border/15 text-[10px] font-bold text-media-fg flex items-center gap-1.5 pointer-events-none">
+                <Play className="size-2.5 fill-media-fg" /> Xem trước
               </div>
             </>
           )}
@@ -307,7 +314,7 @@ const VideoPreview = memo(
                   <Badge
                     key={tag}
                     variant="secondary"
-                    className="text-[9px] h-4 px-1.5 bg-white/5 border-white/10 text-white/60"
+                    className="text-[9px] h-4 px-1.5 bg-muted border-border/50 text-muted-foreground"
                   >
                     #{tag}
                   </Badge>
@@ -339,10 +346,10 @@ const SmartMatchingPanel = () => (
       <Flame className="size-8 text-primary/50" />
     </div>
     <div className="space-y-1.5">
-      <p className="text-sm font-bold text-foreground">Smart Matching</p>
-      <p className="text-xs text-muted-foreground leading-relaxed max-w-[180px]">
+      <p className="text-sm font-bold text-foreground">Khớp thông minh</p>
+      <p className="text-xs text-muted-foreground leading-relaxed max-w-[190px]">
         Hệ thống sẽ tự động chọn Video Canvas phù hợp nhất dựa trên{" "}
-        <span className="font-semibold text-wave-3">Tags cảm xúc</span> của bài
+        <span className="font-semibold text-primary">thẻ cảm xúc</span> của bài
         hát.
       </p>
     </div>
@@ -422,32 +429,31 @@ const FilterBar = ({
       </div>
 
       {/* Sort select */}
-      <div className="relative flex-shrink-0">
-        <select
-          value={sortBy}
-          onChange={(e) => onSortChange(e.target.value as SortOption)}
+      <Select
+        value={sortBy}
+        onValueChange={(val) => onSortChange(val as SortOption)}
+      >
+        <SelectTrigger
           className={cn(
-            "appearance-none pl-7 pr-6 rounded-lg text-xs font-medium",
-            "bg-background/50 border border-border/40 text-foreground",
-            "focus:outline-none focus:ring-2 focus:ring-primary/30",
-            "cursor-pointer hover:border-border/60 transition-colors",
+            "shrink-0 w-[124px] rounded-xl text-xs font-semibold bg-surface-1/60 border-border/60",
             compact ? "h-8" : "h-9",
           )}
           aria-label="Sắp xếp"
         >
-          <option value="default">Mặc định</option>
-          <option value="title_asc">A → Z</option>
-          <option value="title_desc">Z → A</option>
-        </select>
-        <SlidersHorizontal
-          className="absolute left-2 top-1/2 -translate-y-1/2 size-3 text-muted-foreground pointer-events-none"
-          aria-hidden
-        />
-        <ChevronDown
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 size-3 text-muted-foreground pointer-events-none"
-          aria-hidden
-        />
-      </div>
+          <div className="flex items-center gap-1.5 truncate">
+            <SlidersHorizontal
+              className="size-3 text-muted-foreground shrink-0"
+              aria-hidden
+            />
+            <SelectValue />
+          </div>
+        </SelectTrigger>
+        <SelectContent className="bg-popover border-border shadow-floating rounded-xl z-[220]">
+          <SelectItem value="default">Mặc định</SelectItem>
+          <SelectItem value="title_asc">A → Z</SelectItem>
+          <SelectItem value="title_desc">Z → A</SelectItem>
+        </SelectContent>
+      </Select>
 
       {/* Auto match hint (picker only) */}
       {!compact && !value && (
@@ -483,7 +489,7 @@ const FilterBar = ({
             compact ? "h-5 px-2 text-[9px]" : "h-6 px-2.5 text-[10px]",
             activeTagFilter === null
               ? "bg-primary text-primary-foreground"
-              : "bg-white/5 text-muted-foreground border border-border/30 hover:border-border/60",
+              : "bg-surface-2/60 text-muted-foreground border border-border/40 hover:border-border-strong hover:text-foreground",
           )}
           aria-pressed={activeTagFilter === null}
         >
@@ -499,7 +505,7 @@ const FilterBar = ({
               compact ? "h-5 px-2 text-[9px]" : "h-6 px-2.5 text-[10px]",
               activeTagFilter === tag
                 ? "bg-primary text-primary-foreground"
-                : "bg-white/5 text-muted-foreground border border-border/30 hover:border-border/60",
+                : "bg-surface-2/60 text-muted-foreground border border-border/40 hover:border-border-strong hover:text-foreground",
             )}
             aria-pressed={activeTagFilter === tag}
           >
@@ -772,7 +778,7 @@ const FilterVariant = ({
             />
           </div>
         ) : (
-          <div className="size-7 rounded-lg bg-white/5 border border-border/30 flex items-center justify-center flex-shrink-0">
+          <div className="size-7 rounded-lg bg-surface-2 border border-border/40 flex items-center justify-center flex-shrink-0">
             <Video className="size-3.5 text-muted-foreground" />
           </div>
         )}
@@ -793,7 +799,7 @@ const FilterVariant = ({
             {selectedVideo.tags.slice(0, 2).map((t) => (
               <span
                 key={t}
-                className="text-[9px] px-1.5 py-0.5 rounded-full bg-white/5 border border-border/20 text-muted-foreground"
+                className="text-[9px] px-1.5 py-0.5 rounded-full bg-surface-2 border border-border/30 text-muted-foreground"
               >
                 #{t}
               </span>
@@ -815,7 +821,7 @@ const FilterVariant = ({
                 e.stopPropagation();
                 handleDeselect();
               }}
-              className="size-5 rounded-full hover:bg-white/10 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+              className="size-5 rounded-full hover:bg-accent flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
               aria-label="Xoá lựa chọn"
             >
               <X className="size-3" />
@@ -834,9 +840,8 @@ const FilterVariant = ({
         <div
           className={cn(
             "absolute z-50 left-0 right-0 mt-2",
-            "rounded-2xl border border-border/50 bg-card/95 backdrop-blur-xl shadow-2xl",
+            "rounded-2xl border border-border bg-popover/95 backdrop-blur-xl shadow-floating",
             "overflow-hidden flex flex-col",
-            // Responsive height
             "max-h-[min(70vh,520px)]",
           )}
           role="dialog"
@@ -858,7 +863,7 @@ const FilterVariant = ({
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="size-6 rounded-lg hover:bg-white/5 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+              className="size-6 rounded-lg hover:bg-accent flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
               aria-label="Đóng"
             >
               <X className="size-3.5" />
@@ -907,7 +912,7 @@ const FilterVariant = ({
                   </p>
                 </div>
                 <div className="size-5 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
-                  <Check className="size-3 text-white stroke-[3px]" />
+                  <Check className="size-3 text-primary-foreground stroke-[3px]" />
                 </div>
               </div>
             )}

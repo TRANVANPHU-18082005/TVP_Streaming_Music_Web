@@ -23,7 +23,7 @@ export const buildGenrePayload = (
   if (values.image instanceof File) {
     formData.append("image", values.image);
   } else if (isEditMode && dirtyFields.image && values.image === null) {
-    formData.append("image", ""); // Signal xóa ảnh
+    formData.append("image", "");
   }
 
   // 2. Các field còn lại
@@ -31,10 +31,11 @@ export const buildGenrePayload = (
     if (key === "image") return;
     if (!isEditMode || dirtyFields[key]) {
       const val = values[key];
-      // Omit undefined (not provided). Still send null/"" to signal explicit clear.
       if (val === undefined) return;
+      if (key === "parentId" && !isEditMode && (val === "root" || val === "")) {
+        return;
+      }
       const serialized = serializeValue(val);
-      // Send empty string for null to signal deletion (backend accepts "" or null)
       formData.append(key, serialized ?? "");
     }
   });

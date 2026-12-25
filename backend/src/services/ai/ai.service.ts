@@ -1,9 +1,28 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import escapeStringRegexp from "escape-string-regexp";
 import Genre from "../../models/Genre";
 import Track from "../../models/Track";
 import config from "../../config/env";
 import mongoose from "mongoose";
 import { fetchLyrics } from "../lyrics/lrclib.service";
+
+export function buildSafeRegex(raw: unknown): RegExp | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  return new RegExp(escapeStringRegexp(trimmed), "i");
+}
+
+export function buildGenreNameRegex(rawGenres: unknown): RegExp | null {
+  if (!Array.isArray(rawGenres)) return null;
+  const escaped = rawGenres
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => escapeStringRegexp(item));
+  if (escaped.length === 0) return null;
+  return new RegExp(escaped.join("|"), "i");
+}
 
 const MOOD_ENUM = ["happy", "sad", "romantic", "energetic", "chill", "melancholic", "aggressive", "peaceful", "dreamy", "dark", "uplifting", "nostalgic"];
 const CONTEXT_ENUM = ["study", "gym", "driving", "sleep", "party", "morning", "cooking", "rain", "commute", "meditation", "date", "gaming"];
@@ -66,18 +85,18 @@ Return ONLY a raw JSON object with keys: "genres", "keywords", "moods", "context
         console.error("Lỗi parse JSON từ Gemini:", err, response);
       }
 
+      const genres = Array.isArray(parsedData?.genres) ? parsedData.genres : [];
+      const keywords = Array.isArray(parsedData?.keywords) ? parsedData.keywords : [];
+      const moods = Array.isArray(parsedData?.moods) ? parsedData.moods : [];
+      const contexts = Array.isArray(parsedData?.contexts) ? parsedData.contexts : [];
       const { 
-        genres = [], 
-        keywords = [], 
-        moods = [], 
-        contexts = [], 
         energy = null, 
         language = null, 
         era = null,
         emotion = null,
         musicalStyle = null,
         imagePrompt = "abstract colorful aesthetic music vibes" 
-      } = parsedData;
+      } = parsedData ?? {};
       console.log("🤖 AI phân tích yêu cầu:", { genres, keywords, moods, contexts, energy, language, era, emotion, musicalStyle, imagePrompt });
 
       // Sinh Cover Image bằng Pollinations AI
@@ -87,11 +106,14 @@ Return ONLY a raw JSON object with keys: "genres", "keywords", "moods", "context
       }
 
       // Tìm Genre ID trong hệ thống
-      const genreDocs = await Genre.find({
-        name: { $regex: new RegExp(genres.join("|"), "i") },
-        isActive: true,
-        isDeleted: false
-      }).select("_id name");
+      const genreRegex = buildGenreNameRegex(genres);
+      const genreDocs = genreRegex
+        ? await Genre.find({
+            name: { $regex: genreRegex },
+            isActive: true,
+            isDeleted: false
+          }).select("_id name")
+        : [];
 
       console.log("🎯 Thể loại (Genres) khớp trong DB:", genreDocs.map(g => g.name));
       const genreIds = genreDocs.map(g => g._id);
@@ -112,7 +134,8 @@ Return ONLY a raw JSON object with keys: "genres", "keywords", "moods", "context
       if (moods.length > 0) strictQuery["aiMetadata.moods"] = { $in: moods };
       if (contexts.length > 0) strictQuery["aiMetadata.contexts"] = { $in: contexts };
       if (language) strictQuery["aiMetadata.language"] = language;
-      if (era) strictQuery["aiMetadata.era"] = { $regex: new RegExp(era, "i") }; // Era là chuỗi tự do, dùng regex
+      const eraRegex = buildSafeRegex(era);
+      if (eraRegex) strictQuery["aiMetadata.era"] = { $regex: eraRegex }; // Era là chuỗi tự do, dùng regex đã escape
       if (energy && typeof energy.min === "number" && typeof energy.max === "number") {
         strictQuery["aiMetadata.energy"] = { $gte: energy.min, $lte: energy.max };
       }
@@ -215,14 +238,19 @@ Return ONLY a raw JSON object with keys "genres", "keywords" and "moods", no mar
         console.error("Lỗi parse JSON AutoMix từ Gemini:", err, response);
       }
 
-      const { genres = [], keywords = [], moods = [] } = parsedData;
+      const genres = Array.isArray(parsedData?.genres) ? parsedData.genres : [];
+      const keywords = Array.isArray(parsedData?.keywords) ? parsedData.keywords : [];
+      const moods = Array.isArray(parsedData?.moods) ? parsedData.moods : [];
       console.log("📻 AutoMix phân tích Vibe:", { genres, keywords, moods });
 
-      const genreDocs = await Genre.find({
-        name: { $regex: new RegExp(genres.join("|"), "i") },
-        isActive: true,
-        isDeleted: false
-      }).select("_id");
+      const genreRegex = buildGenreNameRegex(genres);
+      const genreDocs = genreRegex
+        ? await Genre.find({
+            name: { $regex: genreRegex },
+            isActive: true,
+            isDeleted: false
+          }).select("_id")
+        : [];
 
       const genreIds = genreDocs.map(g => g._id);
 

@@ -1,146 +1,72 @@
-import { useState, useCallback, memo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useState, useCallback, useEffect, memo, lazy, Suspense } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
   User,
-  Bell,
-  Shield,
+  ShieldCheck,
   Palette,
   Volume2,
   LogOut,
   Check,
-  Sparkles,
   Moon,
   Monitor,
   Sun,
   ChevronRight,
   Globe,
-  Save,
-  Camera,
   Paintbrush,
   Share2,
+  Pencil,
+  ExternalLink,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Loader2,
+  AlertCircle,
+  Sparkles,
+  BadgeCheck,
+  Info,
 } from "lucide-react";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { useTheme, type Skin, type Theme } from "@/hooks/useTheme";
+import { useAppSelector } from "@/store/hooks";
+import { useProfileMutations } from "@/features/profile/hooks/useProfileMutations";
+import { EditProfileModal } from "@/features/profile/components/EditProfileModal";
+import { AUTH_PATHS, CLIENT_PATHS } from "@/config/paths";
 import { cn } from "@/lib/utils";
 import { buildShareUrl, shareOrCopy } from "@/utils/share";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CONSTANTS — only the 8 skins registered in index.css [data-theme] selectors
-// ─────────────────────────────────────────────────────────────────────────────
+const LinkedAccountsTab = lazy(
+  () => import("@/features/auth/components/LinkedAccountsTab"),
+);
 
+// ─────────────────────────────────────────────────────────────────────────────
+// CONSTANTS — all 17 skins registered in index.css [data-theme] selectors
+// ─────────────────────────────────────────────────────────────────────────────
 const SKINS: { id: Skin; label: string; color: string; desc: string }[] = [
-  // ── 8 theme cũ (giữ id, cập nhật color HSL từ v4) ──
-  {
-    id: "tokyo",
-    label: "Tokyo Night",
-    color: "hsl(340 92% 70%)",
-    desc: "Neon Cyberpunk",
-  },
-  {
-    id: "sahara",
-    label: "Sahara Gold",
-    color: "hsl(38 96% 58%)",
-    desc: "Luxury Amber",
-  },
-  {
-    id: "nordic",
-    label: "Nordic Ice",
-    color: "hsl(199 95% 68%)",
-    desc: "Arctic Minimal",
-  },
-  {
-    id: "amazon",
-    label: "Forest Zen",
-    color: "hsl(152 70% 58%)",
-    desc: "Emerald Calm",
-  },
-  {
-    id: "crimson",
-    label: "Crimson Abyss",
-    color: "hsl(351 90% 62%)",
-    desc: "Ruby Passion",
-  },
-  {
-    id: "vapor",
-    label: "Vaporwave",
-    color: "hsl(286 94% 74%)",
-    desc: "80s Dream",
-  },
-  {
-    id: "slate",
-    label: "Midnight Slate",
-    color: "hsl(215 30% 78%)",
-    desc: "Pro Steel Gray",
-  },
-  {
-    id: "arctic",
-    label: "Arctic Light",
-    color: "hsl(258 82% 72%)",
-    desc: "Obsidian Contrast",
-  },
-
-  // ── 4 theme v3 bổ sung ──
-  {
-    id: "ocean",
-    label: "Deep Ocean",
-    color: "hsl(213 100% 62%)",
-    desc: "Mysterious Bold",
-  },
-  {
-    id: "rose",
-    label: "Rose Gold",
-    color: "hsl(348 82% 74%)",
-    desc: "Elegant Feminine",
-  },
-  {
-    id: "lime",
-    label: "Neon Lime",
-    color: "hsl(82 92% 62%)",
-    desc: "High Energy",
-  },
-  {
-    id: "mono",
-    label: "Obsidian Mono",
-    color: "hsl(0 0% 92%)",
-    desc: "Ghostly Minimal",
-  },
-
-  // ── 5 theme mới v4 ──
-  {
-    id: "aurora",
-    label: "Aurora Borealis",
-    color: "hsl(168 90% 58%)",
-    desc: "Northern Lights",
-  },
-  {
-    id: "ember",
-    label: "Ember Forge",
-    color: "hsl(22 100% 64%)",
-    desc: "Industrial Fire",
-  },
-  {
-    id: "galaxy",
-    label: "Galaxy Core",
-    color: "hsl(234 78% 76%)",
-    desc: "Deep Space Indigo",
-  },
-  {
-    id: "matcha",
-    label: "Matcha Stone",
-    color: "hsl(142 60% 66%)",
-    desc: "Japanese Zen",
-  },
-  {
-    id: "dusk",
-    label: "Dusk Opal",
-    color: "hsl(292 82% 76%)",
-    desc: "Sunset Iridescent",
-  },
+  { id: "tokyo", label: "Tokyo Night", color: "hsl(340 92% 70%)", desc: "Cyberpunk ánh hồng" },
+  { id: "sahara", label: "Sahara Gold", color: "hsl(38 96% 58%)", desc: "Hổ phách sang trọng" },
+  { id: "nordic", label: "Nordic Ice", color: "hsl(199 95% 68%)", desc: "Bắc Âu tối giản" },
+  { id: "amazon", label: "Forest Zen", color: "hsl(152 70% 58%)", desc: "Xanh ngọc dịu mắt" },
+  { id: "crimson", label: "Crimson Abyss", color: "hsl(351 90% 62%)", desc: "Đỏ ruby nồng nhiệt" },
+  { id: "vapor", label: "Vaporwave", color: "hsl(286 94% 74%)", desc: "Mộng mơ thập niên 80" },
+  { id: "slate", label: "Midnight Slate", color: "hsl(215 30% 78%)", desc: "Xám thép chuyên nghiệp" },
+  { id: "arctic", label: "Arctic Light", color: "hsl(258 82% 72%)", desc: "Tương phản hiện đại" },
+  { id: "ocean", label: "Deep Ocean", color: "hsl(213 100% 62%)", desc: "Đại dương sâu thẳm" },
+  { id: "rose", label: "Rose Gold", color: "hsl(348 82% 74%)", desc: "Hồng phấn thanh lịch" },
+  { id: "lime", label: "Neon Lime", color: "hsl(82 92% 62%)", desc: "Năng lượng bùng nổ" },
+  { id: "mono", label: "Obsidian Mono", color: "hsl(0 0% 92%)", desc: "Đơn sắc tối giản" },
+  { id: "aurora", label: "Aurora Borealis", color: "hsl(168 90% 58%)", desc: "Cực quang phương Bắc" },
+  { id: "ember", label: "Ember Forge", color: "hsl(22 100% 64%)", desc: "Lửa ấm năng động" },
+  { id: "galaxy", label: "Galaxy Core", color: "hsl(234 78% 76%)", desc: "Tím chàm vũ trụ" },
+  { id: "matcha", label: "Matcha Stone", color: "hsl(142 60% 66%)", desc: "Trà xanh tĩnh tại" },
+  { id: "dusk", label: "Dusk Opal", color: "hsl(292 82% 76%)", desc: "Hoàng hôn huyền ảo" },
 ];
 
 const MODES: {
@@ -149,119 +75,166 @@ const MODES: {
   icon: React.ElementType;
   desc: string;
 }[] = [
-    { id: "light", label: "Sáng", icon: Sun, desc: "Giao diện sáng" },
-    { id: "dark", label: "Tối", icon: Moon, desc: "Giao diện tối" },
-    { id: "system", label: "Hệ thống", icon: Monitor, desc: "Sử dụng cài đặt hệ thống" },
-  ];
+  { id: "light", label: "Sáng", icon: Sun, desc: "Dùng ban ngày" },
+  { id: "dark", label: "Tối", icon: Moon, desc: "Dịu mắt ban đêm" },
+  { id: "system", label: "Hệ thống", icon: Monitor, desc: "Theo thiết bị" },
+];
 
-type SectionId =
-  "appearance"
-  | "playback"
-  | "notifications"
-  | "privacy";
+const ROLE_LABELS: Record<string, string> = {
+  admin: "Quản trị viên",
+  artist: "Nghệ sĩ",
+  user: "Thành viên",
+};
 
-const SECTIONS: {
+type SectionId = "account" | "security" | "appearance" | "playback";
+
+const PLAYBACK_PREFS_KEY = "tvp-playback-prefs";
+
+interface PlaybackPrefs {
+  audioQuality: number;
+  normalize: boolean;
+}
+
+function loadPlaybackPrefs(): PlaybackPrefs {
+  try {
+    const raw = localStorage.getItem(PLAYBACK_PREFS_KEY);
+    if (!raw) return { audioQuality: 320, normalize: true };
+    const parsed = JSON.parse(raw) as Partial<PlaybackPrefs>;
+    const quality =
+      typeof parsed.audioQuality === "number" &&
+      parsed.audioQuality >= 96 &&
+      parsed.audioQuality <= 320
+        ? parsed.audioQuality
+        : 320;
+    return {
+      audioQuality: quality,
+      normalize: typeof parsed.normalize === "boolean" ? parsed.normalize : true,
+    };
+  } catch {
+    return { audioQuality: 320, normalize: true };
+  }
+}
+
+const SECTION_ITEMS: {
   id: SectionId;
   label: string;
   icon: React.ElementType;
   desc: string;
+  authOnly?: boolean;
 }[] = [
-    {
-      id: "appearance",
-      label: "Giao diện",
-      icon: Palette,
-      desc: "Chủ đề & Skin",
-    },
-    { id: "playback", label: "Phát lại", icon: Volume2, desc: "Chất lượng âm thanh" },
-    { id: "notifications", label: "Thông báo", icon: Bell, desc: "Push & Email" },
-    { id: "privacy", label: "Quyền riêng tư", icon: Shield, desc: "Data Safety" },
-  ];
+  { id: "account", label: "Tài khoản", icon: User, desc: "Hồ sơ & mật khẩu", authOnly: true },
+  { id: "security", label: "Bảo mật", icon: ShieldCheck, desc: "Liên kết đăng nhập", authOnly: true },
+  { id: "appearance", label: "Giao diện", icon: Palette, desc: "Chủ đề & màu sắc" },
+  { id: "playback", label: "Phát nhạc", icon: Volume2, desc: "Chất lượng âm thanh" },
+];
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MOTION VARIANTS — aligned with --ease-snappy / --ease-spring tokens
-// ─────────────────────────────────────────────────────────────────────────────
-const TAB_VARIANTS = {
-  enter: { opacity: 0, x: 16, filter: "blur(4px)" },
-  center: {
-    opacity: 1,
-    x: 0,
-    filter: "blur(0px)",
-    transition: { duration: 0.28, ease: [0.16, 1, 0.3, 1] as const },
-  },
-  exit: {
-    opacity: 0,
-    x: -12,
-    filter: "blur(2px)",
-    transition: { duration: 0.18, ease: [0.4, 0, 1, 1] as const },
-  },
+const PANEL_MOTION = {
+  initial: { opacity: 0, y: 8 },
+  animate: { opacity: 1, y: 0, transition: { duration: 0.18, ease: [0.16, 1, 0.3, 1] as const } },
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// SECTION NAV ITEM — extracted for memo
+// SHARED CARD PRIMITIVES
+// ─────────────────────────────────────────────────────────────────────────────
+const SectionCard = memo(
+  ({
+    children,
+    className,
+  }: {
+    children: React.ReactNode;
+    className?: string;
+  }) => (
+    <div className={cn("card-base glass-frosted overflow-hidden", className)}>
+      {children}
+    </div>
+  ),
+);
+SectionCard.displayName = "SectionCard";
+
+const SectionCardHeader = memo(
+  ({
+    icon: Icon,
+    title,
+    description,
+  }: {
+    icon: React.ElementType;
+    title: string;
+    description?: string;
+  }) => (
+    <div className="p-6 sm:p-7 pb-4 sm:pb-5 border-b border-border/40 bg-surface-1/35">
+      <div className="flex items-center gap-3 mb-2">
+        <div className="size-10 rounded-xl flex items-center justify-center bg-primary/12 text-primary border border-primary/20 shrink-0">
+          <Icon className="size-5" aria-hidden="true" />
+        </div>
+        <h2 className="font-display text-xl sm:text-2xl font-bold text-foreground">
+          {title}
+        </h2>
+      </div>
+      {description && (
+        <p className="text-muted-foreground text-sm leading-relaxed">
+          {description}
+        </p>
+      )}
+    </div>
+  ),
+);
+SectionCardHeader.displayName = "SectionCardHeader";
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SIDEBAR NAV ITEM
 // ─────────────────────────────────────────────────────────────────────────────
 const SectionNavItem = memo(
   ({
     section,
     isActive,
     onClick,
-    index,
   }: {
-    section: (typeof SECTIONS)[number];
+    section: (typeof SECTION_ITEMS)[number];
     isActive: boolean;
     onClick: () => void;
-    index: number;
   }) => (
     <button
+      type="button"
       onClick={onClick}
       role="tab"
       aria-selected={isActive}
       aria-controls={`settings-panel-${section.id}`}
       className={cn(
-        "group w-full flex items-center gap-3 sm:gap-4 px-3 sm:px-5 py-3 sm:py-4",
-        "rounded-2xl border text-left",
-        "transition-all duration-200",
-        "focus-visible:outline-2 focus-visible:outline-offset-2",
-        "focus-visible:outline-[hsl(var(--ring))]",
-        "animate-fade-up",
+        "group w-full flex items-center gap-3 px-3.5 sm:px-4 py-3 rounded-2xl border text-left transition-all duration-200",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         isActive
-          ? ["bg-card border-border/50 text-primary", "shadow-elevated"]
-          : [
-            "border-transparent text-foreground",
-            "hover:bg-surface-2/70 hover:border-border/30",
-          ],
+          ? "bg-card border-primary/35 text-primary shadow-raised"
+          : "border-transparent text-foreground hover:bg-surface-2/70 hover:border-border/50",
       )}
-      style={{ animationDelay: `${index * 60}ms` }}
     >
-      {/* Icon container */}
       <div
         className={cn(
-          "size-9 sm:size-10 rounded-xl flex items-center justify-center shrink-0",
-          "transition-all duration-200",
+          "size-9 rounded-xl flex items-center justify-center shrink-0 transition-colors duration-200",
           isActive
-            ? "bg-primary text-primary-foreground shadow-glow-xs"
-            : "bg-muted/30 text-muted-foreground group-hover:bg-muted/50",
+            ? "bg-primary text-primary-foreground shadow-brand"
+            : "bg-surface-2 text-muted-foreground group-hover:text-foreground",
         )}
       >
-        <section.icon size={18} aria-hidden="true" />
+        <section.icon className="size-4" aria-hidden="true" />
       </div>
 
-      {/* Labels — hidden on very small mobile, shown sm+ */}
       <div className="hidden sm:block text-left flex-1 min-w-0">
-        <p className="font-semibold text-[14px] leading-tight truncate">
+        <p className="font-semibold text-sm leading-tight truncate">
           {section.label}
         </p>
         <p className="text-[11px] text-muted-foreground font-medium mt-0.5 truncate">
           {section.desc}
         </p>
       </div>
+      <span className="sm:hidden text-xs font-semibold whitespace-nowrap">
+        {section.label}
+      </span>
 
       <ChevronRight
-        size={14}
         className={cn(
-          "ml-auto shrink-0 text-muted-foreground/50",
-          "transition-all duration-200",
+          "hidden lg:block size-4 ml-auto shrink-0 text-muted-foreground/60 transition-all duration-200",
           isActive
-            ? "opacity-100 translate-x-0"
+            ? "opacity-100 translate-x-0 text-primary"
             : "opacity-0 -translate-x-1 group-hover:opacity-60 group-hover:translate-x-0",
         )}
         aria-hidden="true"
@@ -272,58 +245,226 @@ const SectionNavItem = memo(
 SectionNavItem.displayName = "SectionNavItem";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// SECTION CARD WRAPPER — glass-frosted + shadow-card + consistent padding
+// ACCOUNT SECTION (Profile overview + Working Change Password form)
 // ─────────────────────────────────────────────────────────────────────────────
-const SectionCard = memo(
-  ({
-    children,
-    className,
-  }: {
-    children: React.ReactNode;
-    className?: string;
-  }) => (
-    <div
-      className={cn("card-base glass-frosted", "overflow-hidden", className)}
-    >
-      {children}
-    </div>
-  ),
-);
-SectionCard.displayName = "SectionCard";
+const AccountSection = memo(({ onOpenEdit }: { onOpenEdit: () => void }) => {
+  const { user } = useAppSelector((state) => state.auth);
+  const { changePasswordAsync, isChangingPassword } = useProfileMutations();
 
-const SectionCardHeader = ({
-  icon: Icon,
-  title,
-  description,
-  iconColor,
-}: {
-  icon: React.ElementType;
-  title: string;
-  description?: string;
-  iconColor?: string;
-}) => (
-  <div className="p-6 sm:p-8 pb-4 sm:pb-5">
-    <div className="flex items-center gap-3 mb-3">
-      <div
-        className="size-10 rounded-xl flex items-center justify-center shadow-glow-xs"
-        style={{
-          background: iconColor
-            ? `hsl(var(--primary) / 0.12)`
-            : "hsl(var(--muted))",
-          color: iconColor ?? "hsl(var(--primary))",
-        }}
-      >
-        <Icon size={20} aria-hidden="true" />
-      </div>
-      <h2 className="text-display-lg">{title}</h2>
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  if (!user) return null;
+
+  const initials = (user.fullName || user.username || "U")
+    .split(" ")
+    .filter(Boolean)
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+
+    if (!currentPassword) {
+      setFormError("Vui lòng nhập mật khẩu hiện tại.");
+      return;
+    }
+    if (newPassword.length < 6) {
+      setFormError("Mật khẩu mới phải có ít nhất 6 ký tự.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setFormError("Mật khẩu xác nhận không khớp.");
+      return;
+    }
+
+    try {
+      await changePasswordAsync({ currentPassword, newPassword, confirmPassword });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch {
+      // toast already handled by useProfileMutations
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Profile Summary */}
+      <SectionCard>
+        <SectionCardHeader
+          icon={User}
+          title="Thông tin tài khoản"
+          description="Xem nhanh và cập nhật thông tin hiển thị của bạn trên TVP Music."
+        />
+        <div className="p-6 sm:p-7 space-y-5">
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
+            <div className="p-[2px] rounded-full avatar-gradient shrink-0">
+              <Avatar className="size-20 border-2 border-card">
+                <AvatarImage src={user.avatar} alt={user.fullName} className="object-cover" />
+                <AvatarFallback className="text-xl font-black text-primary-foreground avatar-fallback-gradient">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+            </div>
+
+            <div className="flex-1 text-center sm:text-left min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                <h3 className="font-display text-xl font-bold text-foreground truncate">
+                  {user.fullName}
+                </h3>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-primary/12 text-primary border border-primary/25">
+                  {user.isVerified && <BadgeCheck className="size-3" aria-hidden="true" />}
+                  {ROLE_LABELS[user.role] || "Thành viên"}
+                </span>
+              </div>
+              <p className="text-sm text-muted-foreground font-mono truncate">
+                {user.email}
+                {user.username ? ` · @${user.username}` : ""}
+              </p>
+              <p className="text-xs text-muted-foreground/85 line-clamp-2 pt-0.5">
+                {user.bio || "Chưa có tiểu sử cá nhân."}
+              </p>
+            </div>
+          </div>
+
+          <Separator className="bg-border/50" />
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button
+              type="button"
+              onClick={onOpenEdit}
+              className="rounded-xl font-bold shadow-brand gap-2"
+            >
+              <Pencil className="size-4" aria-hidden="true" />
+              Chỉnh sửa hồ sơ
+            </Button>
+
+            <Button asChild variant="outline" className="rounded-xl font-semibold border-border/70 gap-2">
+              <Link to={CLIENT_PATHS.PROFILE}>
+                <ExternalLink className="size-4" aria-hidden="true" />
+                Xem trang hồ sơ
+              </Link>
+            </Button>
+
+            {user.role === "user" && (
+              <Button asChild variant="secondary" className="rounded-xl font-semibold gap-2">
+                <Link to={`/${CLIENT_PATHS.BECOME_ARTIST}`}>
+                  <Sparkles className="size-4 text-primary" aria-hidden="true" />
+                  Đăng ký Nghệ sĩ
+                </Link>
+              </Button>
+            )}
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* Change Password */}
+      <SectionCard>
+        <SectionCardHeader
+          icon={KeyRound}
+          title="Đổi mật khẩu"
+          description="Cập nhật mật khẩu định kỳ để bảo vệ tài khoản của bạn. Tài khoản chỉ đăng nhập bằng mạng xã hội có thể dùng mục Quên mật khẩu để thiết lập."
+        />
+        <form onSubmit={handlePasswordSubmit} className="p-6 sm:p-7 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="settings-current-pw" className="text-xs uppercase font-bold tracking-wider text-muted-foreground">
+                Mật khẩu hiện tại
+              </Label>
+              <div className="relative">
+                <Input
+                  id="settings-current-pw"
+                  type={showPasswords ? "text" : "password"}
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Nhập mật khẩu hiện tại"
+                  autoComplete="current-password"
+                  className="h-11 pr-11 rounded-xl bg-surface-1/60 border-border/70"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasswords((p) => !p)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  aria-label={showPasswords ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                >
+                  {showPasswords ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="settings-new-pw" className="text-xs uppercase font-bold tracking-wider text-muted-foreground">
+                Mật khẩu mới
+              </Label>
+              <Input
+                id="settings-new-pw"
+                type={showPasswords ? "text" : "password"}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Tối thiểu 6 ký tự"
+                autoComplete="new-password"
+                className="h-11 rounded-xl bg-surface-1/60 border-border/70"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="settings-confirm-pw" className="text-xs uppercase font-bold tracking-wider text-muted-foreground">
+                Xác nhận mật khẩu mới
+              </Label>
+              <Input
+                id="settings-confirm-pw"
+                type={showPasswords ? "text" : "password"}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Nhập lại mật khẩu mới"
+                autoComplete="new-password"
+                className="h-11 rounded-xl bg-surface-1/60 border-border/70"
+              />
+            </div>
+          </div>
+
+          {formError && (
+            <p className="text-xs font-semibold text-destructive flex items-center gap-1.5">
+              <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+              {formError}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <Link
+              to={AUTH_PATHS.FORGOT_PASSWORD}
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              Quên mật khẩu?
+            </Link>
+            <Button
+              type="submit"
+              disabled={isChangingPassword}
+              className="rounded-xl font-bold shadow-brand min-w-[160px]"
+            >
+              {isChangingPassword ? (
+                <>
+                  <Loader2 className="size-4 mr-2 animate-spin" aria-hidden="true" />
+                  Đang cập nhật…
+                </>
+              ) : (
+                "Cập nhật mật khẩu"
+              )}
+            </Button>
+          </div>
+        </form>
+      </SectionCard>
     </div>
-    {description && (
-      <p className="text-muted-foreground text-sm leading-relaxed">
-        {description}
-      </p>
-    )}
-  </div>
-);
+  );
+});
+AccountSection.displayName = "AccountSection";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // APPEARANCE SECTION
@@ -341,42 +482,39 @@ const AppearanceSection = memo(
     setSkin: (s: Skin) => void;
   }) => (
     <div className="space-y-6">
-      {/* Interface Mode */}
       <SectionCard>
         <SectionCardHeader
           icon={Paintbrush}
           title="Chế độ giao diện"
-          description="Giao diện tối ưu cho mọi điều kiện ánh sáng."
+          description="Tùy chỉnh độ sáng phù hợp với điều kiện ánh sáng xung quanh bạn."
         />
-        <div className="px-6 sm:px-8 pb-6 sm:pb-8 grid grid-cols-3 gap-3">
+        <div className="p-6 sm:p-7 grid grid-cols-3 gap-3">
           {MODES.map((m) => {
             const isActive = currentMode === m.id;
             return (
               <button
                 key={m.id}
+                type="button"
                 onClick={() => setTheme(m.id)}
                 aria-pressed={isActive}
-                aria-label={`Set ${m.label} mode`}
+                aria-label={`Chọn chế độ ${m.label}`}
                 className={cn(
-                  "pressable flex flex-col items-center gap-3 p-4 sm:p-6 rounded-2xl border-2",
-                  "transition-all duration-200",
-                  "focus-visible:outline-2 focus-visible:outline-offset-2",
-                  "focus-visible:outline-[hsl(var(--ring))]",
+                  "pressable flex flex-col items-center gap-3 p-4 sm:p-6 rounded-2xl border-2 transition-all duration-200",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   isActive
-                    ? "bg-primary/6 border-primary shadow-brand"
-                    : "bg-surface-1/60 border-border/40 hover:border-primary/25 hover:bg-surface-2/60",
+                    ? "bg-primary/8 border-primary shadow-brand"
+                    : "bg-surface-1/60 border-border/50 hover:border-primary/30 hover:bg-surface-2/60",
                 )}
               >
                 <div
                   className={cn(
-                    "size-11 rounded-full flex items-center justify-center",
-                    "transition-all duration-200",
+                    "size-11 rounded-full flex items-center justify-center transition-colors duration-200",
                     isActive
-                      ? "bg-primary text-primary-foreground shadow-glow-sm"
-                      : "bg-muted/30 text-muted-foreground",
+                      ? "bg-primary text-primary-foreground shadow-brand"
+                      : "bg-surface-2 text-muted-foreground",
                   )}
                 >
-                  <m.icon size={22} aria-hidden="true" />
+                  <m.icon className="size-5" aria-hidden="true" />
                 </div>
                 <div className="text-center">
                   <p
@@ -387,7 +525,7 @@ const AppearanceSection = memo(
                   >
                     {m.label}
                   </p>
-                  <p className="text-[10px] text-muted-foreground mt-1 font-medium">
+                  <p className="text-[11px] text-muted-foreground mt-1.5 font-medium">
                     {m.desc}
                   </p>
                 </div>
@@ -397,42 +535,39 @@ const AppearanceSection = memo(
         </div>
       </SectionCard>
 
-      {/* Skin Grid */}
       <SectionCard>
         <SectionCardHeader
           icon={Palette}
-          title="Màu sắc"
-          description="Hệ thống màu sắc thích ứng tự động điều chỉnh độ bão hòa cho từng chế độ chủ đề."
+          title="Bảng màu chủ đề"
+          description="Hệ thống 17 bảng màu tự động đồng bộ độ tương phản cho cả chế độ Sáng và Tối."
         />
-        <div className="px-6 sm:px-8 pb-6 sm:pb-8 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
-          {SKINS.map((s, i) => {
+        <div className="p-6 sm:p-7 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
+          {SKINS.map((s) => {
             const isActive = currentSkin === s.id;
             return (
               <button
                 key={s.id}
+                type="button"
                 onClick={() => setSkin(s.id)}
                 aria-pressed={isActive}
-                aria-label={`Apply ${s.label} skin`}
+                aria-label={`Áp dụng chủ đề ${s.label}`}
                 className={cn(
-                  "group pressable flex items-center gap-3.5 p-3.5 rounded-2xl border",
-                  "transition-all duration-200",
-                  "focus-visible:outline-2 focus-visible:outline-offset-2",
-                  "focus-visible:outline-[hsl(var(--ring))]",
-                  "animate-fade-up",
+                  "group pressable flex items-center gap-3.5 p-3.5 rounded-2xl border transition-all duration-200",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   isActive
-                    ? "bg-primary/6 border-primary/40 shadow-glow-xs"
-                    : "bg-surface-1/60 border-border/40 hover:bg-surface-2/70 hover:border-border-strong",
+                    ? "bg-primary/8 border-primary/50 shadow-raised"
+                    : "bg-surface-1/60 border-border/50 hover:bg-surface-2/70 hover:border-border-strong",
                 )}
-                style={{ animationDelay: `${i * 35}ms` }}
               >
-                {/* Color swatch */}
                 <div
-                  className="size-9 rounded-xl shrink-0 flex items-center justify-center shadow-md transition-transform duration-200 group-hover:scale-110"
+                  className="size-9 rounded-xl shrink-0 flex items-center justify-center shadow-raised transition-transform duration-200 group-hover:scale-105"
                   style={{ backgroundColor: s.color }}
                   aria-hidden="true"
                 >
                   {isActive && (
-                    <Check className="size-4 text-white drop-shadow" />
+                    <span className="size-5 rounded-full bg-background/85 text-foreground flex items-center justify-center shadow-xs">
+                      <Check className="size-3.5 stroke-[2.5]" />
+                    </span>
                   )}
                 </div>
                 <div className="text-left truncate min-w-0">
@@ -444,7 +579,7 @@ const AppearanceSection = memo(
                   >
                     {s.label}
                   </p>
-                  <p className="text-[10px] text-muted-foreground font-medium truncate mt-0.5">
+                  <p className="text-[11px] text-muted-foreground font-medium truncate mt-0.5">
                     {s.desc}
                   </p>
                 </div>
@@ -459,7 +594,7 @@ const AppearanceSection = memo(
 AppearanceSection.displayName = "AppearanceSection";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// PLAYBACK SECTION
+// PLAYBACK SECTION (Persisted to localStorage)
 // ─────────────────────────────────────────────────────────────────────────────
 const PlaybackSection = memo(
   ({
@@ -468,62 +603,58 @@ const PlaybackSection = memo(
     normalize,
     setNormalize,
   }: {
-    audioQuality: number[];
-    setAudioQuality: (v: number[]) => void;
+    audioQuality: number;
+    setAudioQuality: (v: number) => void;
     normalize: boolean;
     setNormalize: (v: boolean) => void;
   }) => (
     <SectionCard>
       <SectionCardHeader
         icon={Volume2}
-        title="Audio Fidelity"
-        description="Configure streaming quality and Neural Audio Engine settings."
+        title="Chất lượng âm thanh & Phát nhạc"
+        description="Tùy chọn được tự động lưu trên trình duyệt này."
       />
-      <div className="px-6 sm:px-8 pb-8 space-y-8">
+      <div className="p-6 sm:p-7 space-y-7">
         {/* Quality slider */}
-        <div className="space-y-5">
-          <div className="flex items-end justify-between">
+        <div className="space-y-4">
+          <div className="flex items-end justify-between gap-4">
             <div className="space-y-1">
               <p className="font-semibold text-base text-foreground">
-                Streaming Quality
+                Chất lượng phát ưu tiên
               </p>
               <p className="text-sm text-muted-foreground">
-                Higher quality uses more data.
+                Bitrate cao hơn cho âm thanh chi tiết hơn nhưng dùng nhiều dữ liệu mạng hơn.
               </p>
             </div>
-            <div className="text-right shrink-0 ml-4">
-              <span
-                className="text-display-lg tabular-nums"
-                style={{ color: "hsl(var(--primary))" }}
-              >
-                {audioQuality[0]}
+            <div className="text-right shrink-0">
+              <span className="font-display text-2xl font-bold font-mono tabular-nums text-primary">
+                {audioQuality}
               </span>
-              <span className="text-overline text-muted-foreground/60 ml-1">
-                KBPS
+              <span className="text-[11px] font-bold uppercase text-muted-foreground ml-1">
+                kbps
               </span>
             </div>
           </div>
 
           <Slider
-            value={audioQuality}
-            onValueChange={setAudioQuality}
+            value={[audioQuality]}
+            onValueChange={([v]) => setAudioQuality(v)}
             max={320}
             min={96}
             step={32}
             className="cursor-grab active:cursor-grabbing"
-            aria-label="Streaming quality in kbps"
+            aria-label="Chất lượng phát nhạc tính bằng kbps"
           />
 
-          {/* Quality markers */}
           <div className="flex justify-between px-1">
             {[96, 128, 160, 192, 256, 320].map((v) => (
               <span
                 key={v}
                 className={cn(
                   "text-[10px] font-mono tabular-nums",
-                  audioQuality[0] === v
+                  audioQuality === v
                     ? "text-primary font-bold"
-                    : "text-muted-foreground/40",
+                    : "text-muted-foreground/50",
                 )}
               >
                 {v}
@@ -532,58 +663,37 @@ const PlaybackSection = memo(
           </div>
         </div>
 
-        <Separator style={{ background: "hsl(var(--border) / 0.4)" }} />
+        <Separator className="bg-border/50" />
 
-        {/* Toggle options */}
-        <div className="space-y-5">
-          {[
-            {
-              id: "normalize",
-              label: "Normalize Volume",
-              desc: "Auto-balance loudness across your entire library.",
-              checked: normalize,
-              onChange: setNormalize,
-            },
-            {
-              id: "crossfade",
-              label: "Crossfade Tracks",
-              desc: "Blend between songs during playback (5s transition).",
-              checked: true,
-              onChange: () => { },
-            },
-            {
-              id: "gapless",
-              label: "Gapless Playback",
-              desc: "Remove silence between tracks in albums.",
-              checked: false,
-              onChange: () => { },
-            },
-          ].map((item, i) => (
-            <div
-              key={item.id}
-              className={cn(
-                "flex items-center justify-between gap-4 py-1",
-                "animate-fade-up",
-              )}
-              style={{ animationDelay: `${i * 60}ms` }}
+        {/* Normalize toggle */}
+        <div className="flex items-center justify-between gap-4">
+          <div className="space-y-0.5 flex-1 min-w-0">
+            <Label
+              htmlFor="settings-normalize"
+              className="text-[15px] font-semibold text-foreground cursor-pointer"
             >
-              <div className="space-y-0.5 flex-1 min-w-0">
-                <Label
-                  htmlFor={item.id}
-                  className="text-[15px] font-semibold text-foreground cursor-pointer"
-                >
-                  {item.label}
-                </Label>
-                <p className="text-sm text-muted-foreground">{item.desc}</p>
-              </div>
-              <Switch
-                id={item.id}
-                checked={item.checked}
-                onCheckedChange={item.onChange}
-                aria-label={item.label}
-              />
-            </div>
-          ))}
+              Cân bằng âm lượng
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              Tự động điều chỉnh mức âm lượng đồng đều giữa các bài hát khi phát liên tiếp.
+            </p>
+          </div>
+          <Switch
+            id="settings-normalize"
+            checked={normalize}
+            onCheckedChange={setNormalize}
+            aria-label="Cân bằng âm lượng"
+          />
+        </div>
+
+        {/* HLS Architecture Info */}
+        <div className="rounded-2xl bg-info/10 border border-info/25 p-4 flex items-start gap-3">
+          <Info className="size-4 text-info shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="text-xs text-foreground/85 leading-relaxed">
+            Hệ thống phát nhạc trực tuyến sử dụng luồng{" "}
+            <strong className="font-mono">HLS (AAC 44.1 kHz, stereo)</strong>{" "}
+            được mã hóa tối đa theo bitrate gốc của bài hát (lên tới 320 kbps) để đảm bảo khởi phát nhanh và ổn định.
+          </p>
         </div>
       </div>
     </SectionCard>
@@ -592,129 +702,131 @@ const PlaybackSection = memo(
 PlaybackSection.displayName = "PlaybackSection";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// PLACEHOLDER SECTION — for Notifications & Privacy
-// ─────────────────────────────────────────────────────────────────────────────
-const PlaceholderSection = memo(
-  ({
-    icon: Icon,
-    title,
-    description,
-  }: {
-    icon: React.ElementType;
-    title: string;
-    description: string;
-  }) => (
-    <SectionCard>
-      <div className="flex flex-col items-center justify-center py-20 px-8 text-center gap-5">
-        <div
-          className="size-16 rounded-2xl flex items-center justify-center shadow-glow-xs"
-          style={{
-            background: "hsl(var(--primary) / 0.10)",
-            color: "hsl(var(--primary))",
-          }}
-        >
-          <Icon size={28} aria-hidden="true" />
-        </div>
-        <div className="space-y-2 max-w-sm">
-          <h3 className="text-display-lg">{title}</h3>
-          <p className="text-muted-foreground text-sm leading-relaxed">
-            {description}
-          </p>
-        </div>
-        <div className="badge badge-muted mt-2">Coming Soon</div>
-      </div>
-    </SectionCard>
-  ),
-);
-PlaceholderSection.displayName = "PlaceholderSection";
-
-// ─────────────────────────────────────────────────────────────────────────────
 // MAIN PAGE
 // ─────────────────────────────────────────────────────────────────────────────
 export default function SettingsPage() {
-  const {
-    theme: currentMode,
-    skin: currentSkin,
-    setTheme,
-    setSkin,
-  } = useTheme();
-  const [activeSection, setActiveSection] = useState<SectionId>("appearance");
-  const [audioQuality, setAudioQuality] = useState([320]);
-  const [normalize, setNormalize] = useState(true);
+  const { theme: currentMode, skin: currentSkin, setTheme, setSkin } = useTheme();
+  const { user } = useAppSelector((state) => state.auth);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+
+  const isAdminRoute = location.pathname.startsWith("/admin");
+  const visibleSections = SECTION_ITEMS.filter((s) => !s.authOnly || !!user);
+
+  const initialTab = (): SectionId => {
+    const requested = searchParams.get("tab") as SectionId | null;
+    if (requested && visibleSections.some((s) => s.id === requested)) {
+      return requested;
+    }
+    return user ? "account" : "appearance";
+  };
+
+  const [activeSection, setActiveSection] = useState<SectionId>(initialTab);
+  const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
+
+  const [prefs, setPrefs] = useState<PlaybackPrefs>(loadPlaybackPrefs);
+
+  useEffect(() => {
+    const requested = searchParams.get("tab") as SectionId | null;
+    if (requested && visibleSections.some((s) => s.id === requested)) {
+      setActiveSection(requested);
+    } else if (!user && (activeSection === "account" || activeSection === "security")) {
+      setActiveSection("appearance");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, user]);
+
+  const updateAudioQuality = useCallback((quality: number) => {
+    setPrefs((prev) => {
+      const next = { ...prev, audioQuality: quality };
+      try {
+        localStorage.setItem(PLAYBACK_PREFS_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore quota errors */
+      }
+      return next;
+    });
+  }, []);
+
+  const updateNormalize = useCallback((normalize: boolean) => {
+    setPrefs((prev) => {
+      const next = { ...prev, normalize };
+      try {
+        localStorage.setItem(PLAYBACK_PREFS_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore quota errors */
+      }
+      toast.success(
+        normalize ? "Đã bật cân bằng âm lượng" : "Đã tắt cân bằng âm lượng",
+      );
+      return next;
+    });
+  }, []);
 
   const handleSetSection = useCallback(
     (id: SectionId) => () => setActiveSection(id),
     [],
   );
 
-  return (
-    <div className="relative min-h-screen bg-background pb-24">
-      {/* ── Ambient orbs — token-driven, skin-aware ── */}
-      <div
-        className="fixed inset-0 pointer-events-none overflow-hidden -z-10"
-        aria-hidden="true"
-      >
-        <div className="orb-float orb-float--brand orb-float--lg absolute -top-32 -right-32 size-[500px] opacity-[0.12]" />
-        <div className="orb-float orb-float--wave orb-float--slow absolute bottom-0 -left-32 size-[400px] opacity-[0.07]" />
-        <div className="orb-float orb-float--fast absolute top-1/2 left-1/2 size-[300px] opacity-[0.05]" />
-      </div>
+  const handleSignOut = useCallback(() => {
+    navigate(AUTH_PATHS.LOGOUT);
+  }, [navigate]);
 
-      <div className="section-container py-10 lg:py-16">
-        {/* ── Page Header ── */}
-        <header className="mb-10 animate-fade-up">
-          <h1 className="text-display-xl text-brand mb-3">Settings</h1>
+  return (
+    <div className={cn("relative bg-background", isAdminRoute ? "pb-12" : "min-h-screen pb-24")}>
+      {!isAdminRoute && (
+        <div
+          className="fixed inset-0 pointer-events-none overflow-hidden -z-10"
+          aria-hidden="true"
+        >
+          <div className="orb-float orb-float--brand orb-float--lg absolute -top-32 -right-32 size-[500px] opacity-[0.12]" />
+          <div className="orb-float orb-float--wave orb-float--slow absolute bottom-0 -left-32 size-[400px] opacity-[0.07]" />
+        </div>
+      )}
+
+      <div className={cn(isAdminRoute ? "w-full space-y-6" : "section-container py-10 lg:py-14")}>
+        {/* Header */}
+        <header className={cn(isAdminRoute ? "mb-2" : "mb-9")}>
+          <p className="text-overline text-primary mb-1.5">Cấu hình</p>
+          <h1 className="text-display-xl font-display text-foreground">
+            Cài đặt
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1.5">
+            Quản lý tài khoản, bảo mật đăng nhập, giao diện và trải nghiệm phát nhạc.
+          </p>
         </header>
 
-        <div className="flex flex-col lg:flex-row gap-8 xl:gap-12">
-          {/* ── Sidebar Navigation ── */}
-          <aside
-            className="lg:w-72 xl:w-80 shrink-0"
-            aria-label="Settings navigation"
-          >
-            {/*
-             * Mobile: horizontal scrollable strip
-             * lg+: vertical list
-             */}
+        <div className="flex flex-col lg:flex-row gap-7 xl:gap-10">
+          {/* Sidebar */}
+          <aside className="lg:w-72 xl:w-76 shrink-0" aria-label="Điều hướng cài đặt">
             <div
               className={cn(
-                // Mobile: horizontal scroll
-                "flex flex-row lg:flex-col gap-2",
-                "overflow-x-auto lg:overflow-x-visible",
-                "pb-2 lg:pb-0",
-                "no-scrollbar",
-                // Fade edges on mobile
-                "scroll-overflow-mask lg:[mask-image:none]",
+                "flex flex-row lg:flex-col gap-1.5",
+                "overflow-x-auto lg:overflow-x-visible pb-2 lg:pb-0 no-scrollbar",
               )}
               role="tablist"
-              aria-label="Settings sections"
+              aria-label="Các mục cài đặt"
             >
-              {SECTIONS.map((section, i) => (
-                <div
-                  key={section.id}
-                  className="shrink-0 lg:shrink w-auto lg:w-full"
-                >
+              {visibleSections.map((section) => (
+                <div key={section.id} className="shrink-0 lg:shrink w-auto lg:w-full">
                   <SectionNavItem
                     section={section}
                     isActive={activeSection === section.id}
                     onClick={handleSetSection(section.id)}
-                    index={i}
                   />
                 </div>
               ))}
             </div>
 
-            {/* Infrastructure panel — .glass from design system */}
-            <div
-              className={cn(
-                "mt-4 lg:mt-6 p-4 lg:p-5 rounded-2xl glass",
-                "space-y-3 animate-fade-up delay-400",
-              )}
-            >
-              <p className="text-overline text-muted-foreground/45 px-1">
-                Infrastructure
+            {/* System Actions */}
+            <div className="mt-4 lg:mt-6 p-4 rounded-2xl glass border border-border/50 space-y-2.5">
+              <p className="text-overline text-muted-foreground/60 px-1">
+                Hệ thống
               </p>
               <div className="space-y-1">
                 <button
+                  type="button"
                   onClick={() => {
                     shareOrCopy({
                       title: "TVP Music - Nghe. Cảm. Lan tỏa.",
@@ -722,95 +834,107 @@ export default function SettingsPage() {
                       url: buildShareUrl("/"),
                     });
                   }}
-                  className={cn(
-                    "btn-ghost w-full justify-start gap-3 h-11 rounded-xl text-sm font-medium",
-                  )}
+                  className="btn-ghost w-full justify-start gap-3 h-10 rounded-xl text-sm font-medium"
                 >
-                  <Share2 size={15} aria-hidden="true" />
+                  <Share2 className="size-4" aria-hidden="true" />
                   Chia sẻ TVP Music
                 </button>
 
-                <button
-                  className={cn(
-                    "btn-ghost w-full justify-start gap-3 h-11 rounded-xl text-sm font-medium",
-                  )}
-                >
-                  <Globe size={15} aria-hidden="true" />
-                  Language
-                  <span
-                    className="ml-auto text-xs font-mono"
-                    style={{ color: "hsl(var(--primary))" }}
-                  >
-                    EN (UTF-8)
+                <div className="flex items-center gap-3 h-10 px-3 rounded-xl text-sm font-medium text-muted-foreground">
+                  <Globe className="size-4 shrink-0" aria-hidden="true" />
+                  <span>Ngôn ngữ</span>
+                  <span className="ml-auto text-xs font-mono font-semibold text-primary">
+                    Tiếng Việt
                   </span>
-                </button>
+                </div>
 
-                <button
-                  className={cn(
-                    "btn-ghost w-full justify-start gap-3 h-11 rounded-xl text-sm font-medium",
-                    // Danger color via token
-                    "text-[hsl(var(--error))] hover:bg-[hsl(var(--error)/0.08)] hover:text-[hsl(var(--error))]",
-                  )}
-                >
-                  <LogOut size={15} aria-hidden="true" />
-                  Sign Out
-                </button>
+                {user && (
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="btn-ghost w-full justify-start gap-3 h-10 rounded-xl text-sm font-semibold text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <LogOut className="size-4" aria-hidden="true" />
+                    Đăng xuất
+                  </button>
+                )}
               </div>
             </div>
           </aside>
 
-          {/* ── Main Content ── */}
+          {/* Main Content */}
           <main className="flex-1 min-w-0" aria-live="polite">
-            <AnimatePresence mode="wait">
+            {activeSection === "account" && user && (
               <motion.div
-                key={activeSection}
-                variants={TAB_VARIANTS}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                id={`settings-panel-${activeSection}`}
+                key="account"
+                {...PANEL_MOTION}
+                id="settings-panel-account"
                 role="tabpanel"
-                aria-label={SECTIONS.find((s) => s.id === activeSection)?.label}
               >
-
-                {activeSection === "appearance" && (
-                  <AppearanceSection
-                    currentMode={currentMode}
-                    currentSkin={currentSkin}
-                    setTheme={setTheme}
-                    setSkin={setSkin}
-                  />
-                )}
-
-                {activeSection === "playback" && (
-                  <PlaybackSection
-                    audioQuality={audioQuality}
-                    setAudioQuality={setAudioQuality}
-                    normalize={normalize}
-                    setNormalize={setNormalize}
-                  />
-                )}
-
-                {activeSection === "notifications" && (
-                  <PlaceholderSection
-                    icon={Bell}
-                    title="Notification Center"
-                    description="Push and email alert preferences are coming in the next release."
-                  />
-                )}
-
-                {activeSection === "privacy" && (
-                  <PlaceholderSection
-                    icon={Shield}
-                    title="Privacy & Data"
-                    description="Data safety controls and export tools are being finalized."
-                  />
-                )}
+                <AccountSection onOpenEdit={() => setIsEditProfileOpen(true)} />
               </motion.div>
-            </AnimatePresence>
+            )}
+
+            {activeSection === "security" && user && (
+              <motion.div
+                key="security"
+                {...PANEL_MOTION}
+                id="settings-panel-security"
+                role="tabpanel"
+              >
+                <Suspense
+                  fallback={
+                    <div className="space-y-4">
+                      <div className="skeleton h-36 rounded-3xl" />
+                      <div className="skeleton h-20 rounded-2xl" />
+                      <div className="skeleton h-20 rounded-2xl" />
+                    </div>
+                  }
+                >
+                  <LinkedAccountsTab />
+                </Suspense>
+              </motion.div>
+            )}
+
+            {activeSection === "appearance" && (
+              <motion.div
+                key="appearance"
+                {...PANEL_MOTION}
+                id="settings-panel-appearance"
+                role="tabpanel"
+              >
+                <AppearanceSection
+                  currentMode={currentMode}
+                  currentSkin={currentSkin}
+                  setTheme={setTheme}
+                  setSkin={setSkin}
+                />
+              </motion.div>
+            )}
+
+            {activeSection === "playback" && (
+              <motion.div
+                key="playback"
+                {...PANEL_MOTION}
+                id="settings-panel-playback"
+                role="tabpanel"
+              >
+                <PlaybackSection
+                  audioQuality={prefs.audioQuality}
+                  setAudioQuality={updateAudioQuality}
+                  normalize={prefs.normalize}
+                  setNormalize={updateNormalize}
+                />
+              </motion.div>
+            )}
           </main>
         </div>
       </div>
+
+      <EditProfileModal
+        open={isEditProfileOpen}
+        onOpenChange={setIsEditProfileOpen}
+      />
     </div>
   );
 }

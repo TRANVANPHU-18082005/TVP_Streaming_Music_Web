@@ -17,8 +17,6 @@ import {
   Info,
   TrendingUp,
   Music2,
-  AlertCircle,
-  RefreshCw,
   ChevronUp,
   ArrowDown,
 } from "lucide-react";
@@ -39,6 +37,14 @@ const ChartLine = lazy(() =>
   })),
 );
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import SectionAmbient from "@/components/SectionAmbient";
 import TopChartPageSkeleton from "@/features/analytics/components/TopChartPageSkeleton";
@@ -52,7 +58,6 @@ import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import { IChartDataPoint } from "@/features/track";
 import { useSyncInteractionsPaged } from "@/features/interaction/hooks/useSyncInteractionsPaged";
-import { PremiumMusicVisualizer } from "@/components/MusicVisualizer";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CONSTANTS
@@ -62,9 +67,9 @@ const INITIAL_VISIBLE = 10;
 const EXPO_EASE = [0.22, 1, 0.36, 1] as const;
 
 const RANK_STYLES = [
-  { token: "--wave-4", label: "Gold" },
-  { token: "--brand-400", label: "Silver" },
-  { token: "--wave-2", label: "Bronze" },
+  { token: "--wave-1", label: "Top 1" },
+  { token: "--wave-5", label: "Top 2" },
+  { token: "--wave-4", label: "Top 3" },
 ] as const;
 
 const SKELETON_WIDTHS = [
@@ -87,45 +92,40 @@ const SKELETON_WIDTHS = [
 const fadeUp = (delay = 0, reduced = false) =>
   reduced
     ? {
-      initial: { opacity: 0 },
-      animate: { opacity: 1 },
-      transition: { duration: 0.15 },
-    }
+        initial: { opacity: 0 },
+        animate: { opacity: 1 },
+        transition: { duration: 0.15 },
+      }
     : ({
-      initial: { opacity: 0, y: 20 },
-      animate: { opacity: 1, y: 0 },
-      transition: { delay, duration: 0.54, ease: EXPO_EASE },
-    } as const);
+        initial: { opacity: 0, y: 20 },
+        animate: { opacity: 1, y: 0 },
+        transition: { delay, duration: 0.54, ease: EXPO_EASE },
+      } as const);
 
 const listItem = (index: number, reduced = false) =>
   reduced
     ? {
-      layout: true as const,
-      initial: { opacity: 0 },
-      animate: { opacity: 1 },
-      exit: { opacity: 0 },
-      transition: { duration: 0.12 },
-    }
+        layout: true as const,
+        initial: { opacity: 0 },
+        animate: { opacity: 1 },
+        exit: { opacity: 0 },
+        transition: { duration: 0.12 },
+      }
     : ({
-      layout: true as const,
-      initial: { opacity: 0, y: 10 },
-      animate: { opacity: 1, y: 0 },
-      exit: { opacity: 0, scale: 0.97 },
-      transition: {
-        type: "spring" as const,
-        stiffness: 500,
-        damping: 30,
-        delay: Math.min(index * 0.028, 0.35),
-      },
-    } as const);
+        layout: true as const,
+        initial: { opacity: 0, y: 10 },
+        animate: { opacity: 1, y: 0 },
+        exit: { opacity: 0, scale: 0.97 },
+        transition: {
+          type: "spring" as const,
+          stiffness: 500,
+          damping: 30,
+          delay: Math.min(index * 0.028, 0.35),
+        },
+      } as const);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // usePullToRefresh — Production v2 (fully ref-based, zero re-renders)
-//
-// FIX B2+B3+P1: Previous version used useState for pullProgress inside
-// touchmove — caused re-render on EVERY touchmove + closure stale bug
-// in onTouchEnd (state.pullProgress always captured old value).
-// Now: all state is refs, indicator updated via imperative DOM mutation.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const PULL_THRESHOLD = 72;
@@ -211,10 +211,6 @@ function usePullToRefresh(
 
 // ─────────────────────────────────────────────────────────────────────────────
 // useSticky — Production v2 (IntersectionObserver, no layout thrash)
-//
-// FIX P2: Previous version used getBoundingClientRect() inside rAF scroll
-// handler — forces layout recalculation every frame. IntersectionObserver
-// fires only on boundary crossing, zero layout cost.
 // ─────────────────────────────────────────────────────────────────────────────
 
 function useSticky<T extends HTMLElement>(): [React.RefObject<T>, boolean] {
@@ -240,11 +236,6 @@ function useSticky<T extends HTMLElement>(): [React.RefObject<T>, boolean] {
 // PULL INDICATOR — shown at top of page during pull gesture
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * PullIndicator — v2: imperative DOM-driven (no Framer Motion)
- * Controlled entirely by usePullToRefresh via refs.
- * Zero re-renders during pull gesture.
- */
 const PullIndicator = React.forwardRef<
   HTMLDivElement,
   {
@@ -280,12 +271,12 @@ PullIndicator.displayName = "PullIndicator";
 // ─────────────────────────────────────────────────────────────────────────────
 
 const LiveBadge = memo(({ time }: { time: string }) => (
-  <div className="badge-playing badge inline-flex items-center gap-2 px-4 py-1.5 text-[11px] font-bold uppercase tracking-widest select-none">
+  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 text-primary border border-primary/20 text-[11px] font-bold uppercase tracking-widest font-mono tabular-nums shadow-xs select-none">
     <span className="relative flex h-[7px] w-[7px]" aria-hidden="true">
       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-60" />
       <span className="relative inline-flex h-[7px] w-[7px] rounded-full bg-primary" />
     </span>
-    Live&nbsp;·&nbsp;{time}
+    Trực tiếp&nbsp;·&nbsp;{time}
   </div>
 ));
 LiveBadge.displayName = "LiveBadge";
@@ -298,14 +289,14 @@ const LeaderAvatars = memo(({ tracks }: { tracks: RankedTrack[] }) => {
   if (tracks.length < 3) return null;
   const top3 = tracks.slice(0, 3);
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3 shrink-0">
       <span
-        className="hidden sm:block text-[10px] font-bold text-brand uppercase tracking-widest"
+        className="hidden sm:block text-[10px] font-bold text-muted-foreground uppercase tracking-widest"
         aria-hidden="true"
       >
         Top 3
       </span>
-      <div className="flex -space-x-2.5" role="list" aria-label="Top 3 tracks">
+      <div className="flex -space-x-2.5" role="list" aria-label="Top 3 bài hát">
         {top3.map((t, i) => (
           <div
             key={t._id}
@@ -317,7 +308,7 @@ const LeaderAvatars = memo(({ tracks }: { tracks: RankedTrack[] }) => {
             <div
               className={cn(
                 "w-8 h-8 rounded-full overflow-hidden",
-                "border-[2.5px] shadow-sm",
+                "border-[2.5px] shadow-xs",
                 "transition-transform duration-200 ease-out",
                 "group-hover/avatar:scale-110 group-hover/avatar:z-10",
               )}
@@ -334,12 +325,15 @@ const LeaderAvatars = memo(({ tracks }: { tracks: RankedTrack[] }) => {
             <span
               aria-hidden="true"
               className={cn(
-                "absolute -bottom-0.5 -right-0.5 w-[15px] h-[15px] rounded-full",
+                "absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full",
                 "flex items-center justify-center",
-                "text-[7px] font-black text-white leading-none",
-                "border border-background shadow-sm",
+                "bg-card font-mono text-[9px] font-black leading-none",
+                "border shadow-xs",
               )}
-              style={{ backgroundColor: `hsl(var(${RANK_STYLES[i].token}))` }}
+              style={{
+                borderColor: `hsl(var(${RANK_STYLES[i].token}))`,
+                color: `hsl(var(${RANK_STYLES[i].token}))`,
+              }}
             >
               {i + 1}
             </span>
@@ -359,7 +353,7 @@ const TrackSkeleton = memo(({ index }: { index: number }) => {
   const w = SKELETON_WIDTHS[index % SKELETON_WIDTHS.length];
   return (
     <div
-      className="flex items-center gap-3 px-3 py-3 rounded-xl"
+      className="flex items-center gap-2 md:gap-3 px-3 py-3 rounded-xl"
       style={{ animationDelay: `${index * 52}ms` }}
       aria-hidden="true"
     >
@@ -367,7 +361,7 @@ const TrackSkeleton = memo(({ index }: { index: number }) => {
         <div className="skeleton h-[18px] w-5 rounded-sm" />
         <div className="skeleton h-3 w-6 rounded-full" />
       </div>
-      <div className="skeleton skeleton-cover w-11 h-11 sm:w-12 sm:h-12 shrink-0" />
+      <div className="skeleton skeleton-cover size-11 sm:size-12 rounded-lg shrink-0" />
       <div className="flex-1 space-y-2 min-w-0">
         <div
           className="skeleton h-3.5 rounded-full"
@@ -378,8 +372,8 @@ const TrackSkeleton = memo(({ index }: { index: number }) => {
           style={{ width: w.artist }}
         />
       </div>
-      <div className="skeleton h-3 rounded-full hidden lg:block w-[140px]" />
-      <div className="skeleton h-3 w-9 rounded-full hidden sm:block" />
+      <div className="skeleton h-3 rounded-full hidden lg:block w-[172px] xl:w-[208px]" />
+      <div className="skeleton h-3 w-10 rounded-full hidden sm:block" />
     </div>
   );
 });
@@ -389,7 +383,7 @@ const TrackSkeletonList = memo(({ count }: { count: number }) => (
   <div
     className="flex flex-col gap-0.5"
     role="status"
-    aria-label="Loading tracks"
+    aria-label="Đang tải danh sách bài hát"
     aria-live="polite"
   >
     {Array.from({ length: count }, (_, i) => (
@@ -400,106 +394,33 @@ const TrackSkeletonList = memo(({ count }: { count: number }) => (
 TrackSkeletonList.displayName = "TrackSkeletonList";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// PAGE LOADER / ERROR / EMPTY
+// EMPTY STATE
 // ─────────────────────────────────────────────────────────────────────────────
-
-const PageLoader = memo(() => (
-  <div
-    className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-background"
-    role="status"
-    aria-label="Loading chart data"
-  >
-    <div className="relative w-16 h-16">
-      <span
-        className="absolute inset-0 rounded-full border border-primary/10 animate-ping"
-        aria-hidden="true"
-      />
-      <span
-        className="absolute inset-[4px] rounded-full border border-primary/20 animate-ping"
-        style={{ animationDelay: "0.15s" }}
-        aria-hidden="true"
-      />
-      <div className="absolute inset-0 rounded-full border border-primary/18 flex items-center justify-center">
-        <PremiumMusicVisualizer active={true} />
-      </div>
-    </div>
-    <div className="text-center space-y-1.5">
-      <p className="text-[12px] font-black uppercase tracking-[0.18em] text-foreground/70">
-        Đang tải bảng xếp hạng
-      </p>
-      <p className="text-[11px] text-muted-foreground/50 font-medium">
-        Đang lấy dữ liệu thời gian thực…
-      </p>
-    </div>
-  </div>
-));
-PageLoader.displayName = "PageLoader";
-
-const ErrorPage = memo(({ onRetry }: { onRetry?: () => void }) => (
-  <div
-    className="min-h-screen bg-background flex flex-col items-center justify-center gap-6 p-8"
-    role="alert"
-    aria-label="Chart failed to load"
-  >
-    <div className="relative">
-      <div
-        className="absolute inset-0 rounded-full bg-destructive/10 blur-2xl scale-150"
-        aria-hidden="true"
-      />
-      <div className="relative w-16 h-16 rounded-2xl flex items-center justify-center glass border border-destructive/20 shadow-raised">
-        <AlertCircle
-          className="w-7 h-7 text-destructive/60"
-          aria-hidden="true"
-          strokeWidth={1.5}
-        />
-      </div>
-    </div>
-    <div className="text-center space-y-2 max-w-xs">
-      <p className="font-black text-lg text-foreground/80 tracking-tight">
-        Không thể tải bảng xếp hạng
-      </p>
-      <p className="text-sm text-muted-foreground/55 leading-relaxed">
-        Không thể tải được dữ liệu. Đây thường là lỗi mạng tạm thời.
-      </p>
-    </div>
-    {onRetry && (
-      <button
-        type="button"
-        onClick={onRetry}
-        className="btn-outline btn-lg gap-2 rounded-full"
-      >
-        <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-        Thử lại
-      </button>
-    )}
-  </div>
-));
-ErrorPage.displayName = "ErrorPage";
 
 const EmptyState = memo(() => (
   <div
     className="flex flex-col items-center justify-center py-24 gap-5 text-center"
     role="status"
-    aria-label="No chart data"
+    aria-label="Chưa có dữ liệu bảng xếp hạng"
   >
     <div className="relative">
       <div
-        className="absolute inset-0 rounded-full bg-primary/8 blur-2xl scale-150 animate-glow-breathe"
+        className="absolute inset-0 rounded-full bg-primary/10 blur-2xl scale-150 animate-glow-breathe"
         aria-hidden="true"
       />
-      <div className="relative w-14 h-14 rounded-2xl flex items-center justify-center glass border border-border/40 shadow-raised">
+      <div className="relative w-14 h-14 rounded-2xl flex items-center justify-center glass border border-border/60 shadow-raised">
         <Music2
-          className="w-6 h-6 text-muted-foreground/45"
+          className="w-6 h-6 text-muted-foreground"
           aria-hidden="true"
           strokeWidth={1.5}
         />
       </div>
     </div>
     <div className="space-y-1.5">
-      <p className="text-sm font-bold text-foreground/65 tracking-tight">
+      <p className="text-sm font-bold text-foreground tracking-tight">
         Chưa có dữ liệu bảng xếp hạng
       </p>
-      <p className="text-xs text-muted-foreground/45 max-w-[240px] leading-relaxed">
+      <p className="text-xs text-muted-foreground max-w-[260px] leading-relaxed">
         Bảng xếp hạng sẽ hiển thị khi có đủ dữ liệu nghe nhạc. Hãy quay lại sau
         nhé.
       </p>
@@ -559,14 +480,16 @@ const ShowMoreButton = memo(
         transition={{ delay: 0.35, duration: 0.4, ease: EXPO_EASE }}
         className="mt-10 flex justify-center"
       >
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="lg"
           onClick={onToggle}
           aria-expanded={showAll}
           aria-label={
             showAll ? "Thu gọn danh sách" : `Xem tất cả ${totalTracks} bài`
           }
-          className="btn-secondary rounded-full gap-2.5 font-bold text-[11px] uppercase tracking-widest shadow-raised hover:shadow-elevated backdrop-blur-sm"
+          className="rounded-full gap-2 font-semibold text-xs uppercase tracking-wider shadow-raised hover:shadow-elevated"
         >
           {showAll ? (
             <>
@@ -579,7 +502,7 @@ const ShowMoreButton = memo(
               {`Xem thêm ${remaining} bài`}
             </>
           )}
-        </button>
+        </Button>
       </motion.div>
     );
   },
@@ -588,8 +511,6 @@ ShowMoreButton.displayName = "ShowMoreButton";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HERO SECTION
-// ChartLine receives chartAnimationDelay so its draw animation fires
-// 200ms after the hero title animation completes (staggered entry).
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface HeroSectionProps {
@@ -609,27 +530,27 @@ const HeroSection = memo(
     isLoading,
   }: HeroSectionProps) => (
     <section
-      aria-label="Chart overview"
-      className="relative pt-12 pb-12 md:pt-20 md:pb-16 overflow-hidden"
+      aria-label="Tổng quan bảng xếp hạng"
+      className="relative pt-8 pb-8 md:pt-12 md:pb-12 overflow-hidden"
     >
       <div
         className="absolute inset-0 pointer-events-none -z-10"
         aria-hidden="true"
         style={{ contain: "strict" }}
       >
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[min(1000px,100%)] h-80 blur-[100px] rounded-full bg-primary-07" />
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[min(1000px,100%)] h-80 blur-[100px] rounded-full bg-primary/10" />
         <div
           className={cn(
             "absolute top-12 right-[8%] w-[280px] h-[180px] rounded-full blur-[72px]",
             !reduced && "animate-float-slow",
-            "bg-wave-2-042",
+            "bg-wave-2/8",
           )}
         />
         <div
           className={cn(
             "absolute bottom-0 left-[5%] w-[220px] h-[150px] rounded-full blur-[60px]",
             !reduced && "animate-float-slower",
-            "bg-wave-3-032",
+            "bg-wave-3/6",
           )}
         />
         <div
@@ -648,55 +569,61 @@ const HeroSection = memo(
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-5xl">
         <motion.div
           {...fadeUp(0, reduced)}
-          className="flex justify-center mb-7"
+          className="flex justify-center mb-5"
         >
           <LiveBadge time={lastUpdated} />
         </motion.div>
 
-        <motion.div {...fadeUp(0.07, reduced)} className="text-center mb-11">
-          <h1 className="font-black tracking-[-0.045em] leading-[0.88] mb-3 select-none text-[clamp(3.2rem,11vw,6.5rem)]">
-            <span className="text-primary bg-clip-text  ">#Charts</span>
+        <motion.div
+          {...fadeUp(0.07, reduced)}
+          className="text-center mb-8 md:mb-10"
+        >
+          <h1 className="font-display font-black tracking-[-0.04em] leading-[0.95] select-none text-[clamp(2.75rem,9vw,5.25rem)]">
+            <span className="text-primary">#</span>
+            <span className="text-foreground">Charts</span>
           </h1>
+          <p className="mt-2.5 text-sm sm:text-base text-muted-foreground max-w-md mx-auto">
+            Bảng xếp hạng âm nhạc Việt Nam cập nhật theo thời gian thực
+          </p>
         </motion.div>
 
-        {/* Chart card — ChartLine staggered 200ms after title (0.07 + 0.54 ≈ 0.61s → +0.2 = 0.81) */}
+        {/* Chart card — single crisp glass surface with top accent hairline */}
         <motion.div {...fadeUp(0.14, reduced)}>
-          <div
-            className="rounded-2xl border border-border/50 dark:border-primary/15 shadow-brand p-0 md:p-4 animate-fade-up animation-fill-both"
-            style={{ animationDelay: "80ms" }}
-          >
-            <div className="rounded-2xl overflow-hidden border border-border/50 dark:border-border/30 glass-frosted shadow-elevated">
-              <div className="flex items-center justify-between px-5 py-4 border-b border-border/40 dark:border-border/25 bg-muted/20 dark:bg-muted/10">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center bg-primary/10 border border-primary/15">
-                    <BarChart2
-                      className="w-[18px] h-[18px] text-primary"
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <div>
-                    <p className="text-[13.5px] font-bold text-section-title leading-tight">
-                      24H Performance
-                    </p>
-                    <p className="text-[11px] text-section-subtitle leading-tight mt-[1px]">
-                      Real-time listening trends
-                    </p>
-                  </div>
+          <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-border/70 bg-card/90 glass-frosted shadow-card">
+            <div
+              aria-hidden="true"
+              className="h-[2px] w-full bg-gradient-to-r from-transparent via-primary/50 to-transparent"
+            />
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border/50 bg-muted/20 dark:bg-muted/10">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center bg-primary/10 border border-primary/20">
+                  <BarChart2
+                    className="w-[18px] h-[18px] text-primary"
+                    aria-hidden="true"
+                  />
                 </div>
-                <LeaderAvatars tracks={tracks} />
+                <div className="min-w-0">
+                  <p className="font-display text-sm sm:text-base font-bold text-foreground tracking-tight leading-tight">
+                    Xu hướng 24 giờ
+                  </p>
+                  <p className="text-xs text-muted-foreground leading-tight mt-0.5 truncate">
+                    Lượt nghe theo thời gian thực
+                  </p>
+                </div>
               </div>
+              <LeaderAvatars tracks={tracks} />
+            </div>
 
-              <div className="p-4 sm:p-5">
-                {/*
+            <div className="p-4 sm:p-5">
+              {/*
                 chartAnimationDelay: hero title finishes at ~0.61s.
                 Adding 0.2s gap gives the eye time to land before lines draw.
-                ChartLine should accept this prop and pass it to its draw animation.
               */}
-                <ErrorBoundary name="biểu đồ" size="sm">
+              <ErrorBoundary name="biểu đồ" size="sm">
                 <Suspense
                   fallback={
                     <div className="h-44">
-                      <div className="skeleton rounded-lg h-full" />
+                      <div className="skeleton rounded-xl h-full" />
                     </div>
                   }
                 >
@@ -707,8 +634,7 @@ const HeroSection = memo(
                     isLoading={isLoading}
                   />
                 </Suspense>
-                </ErrorBoundary>
-              </div>
+              </ErrorBoundary>
             </div>
           </div>
         </motion.div>
@@ -720,10 +646,6 @@ HeroSection.displayName = "HeroSection";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // STICKY LIST HEADER
-//
-// Rendered inside TrackListSection as a separate node.
-// Fades + slides down into view once `sticky` becomes true.
-// Uses glass-frosted so content behind it stays readable.
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface StickyHeaderProps {
@@ -743,32 +665,29 @@ const StickyHeader = memo(
           exit={{ opacity: 0, y: -12 }}
           transition={{ duration: 0.22, ease: EXPO_EASE }}
           className={cn(
-            "sticky top-0 z-30",
+            "sticky top-[56px] lg:top-[64px] z-30",
             "flex items-center justify-between gap-3",
-            "px-4 sm:px-6 lg:px-8 py-2.5",
-            "glass-frosted border-b border-border/30",
+            "px-4 py-2.5 mb-3 rounded-b-xl",
+            "bg-background/85 backdrop-blur-xl border-b border-border/60",
             "shadow-raised",
-            // Negative horizontal margin so it bleeds edge-to-edge inside the section
-            "-mx-4 sm:-mx-6 lg:-mx-8",
           )}
-          aria-label="Chart section header"
+          aria-label="Tiêu đề danh sách bảng xếp hạng"
         >
           <div className="flex items-center gap-2">
             <Flame
-              className="w-4 h-4 shrink-0"
-              style={{ color: "hsl(var(--wave-4))" }}
+              className="w-4 h-4 shrink-0 text-wave-4"
               aria-hidden="true"
             />
-            <span className="font-black tracking-tight text-foreground text-sm">
+            <span className="font-display font-black tracking-tight text-foreground text-sm">
               Top {totalTracks}
             </span>
-            <div className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/60 border border-border/50">
+            <div className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-2/80 border border-border/60">
               <Globe2
-                className="w-2.5 h-2.5 text-brand shrink-0"
+                className="w-2.5 h-2.5 text-primary shrink-0"
                 aria-hidden="true"
               />
-              <span className="text-[9px] font-bold text-brand uppercase tracking-widest">
-                Vietnam
+              <span className="text-[9px] font-bold text-foreground/80 uppercase tracking-widest">
+                Việt Nam
               </span>
             </div>
           </div>
@@ -782,8 +701,6 @@ StickyHeader.displayName = "StickyHeader";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TRACK LIST SECTION
-// Separated from HeroSection so isUpdating only re-renders this tree.
-// Includes sticky header anchor + RankedTrack-aware ChartItem calls.
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface TrackListSectionProps {
@@ -806,16 +723,21 @@ const TrackListSection = memo(
     onToggleAll,
     reduced,
   }: TrackListSectionProps) => {
-    // Sticky header: anchor ref sits above the section heading
     const [anchorRef, isSticky] = useSticky<HTMLDivElement>();
     useSyncInteractionsPaged(visibleTracks, "like", "track", !isLoading);
+
     return (
       <section
         id="chart-list"
-        aria-label="Chart rankings"
-        className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-5xl mt-2 pb-4"
+        aria-label="Danh sách bảng xếp hạng"
+        className="relative container mx-auto px-4 sm:px-6 lg:px-8 max-w-5xl mt-2 pb-4"
       >
-        <SectionAmbient />
+        <div
+          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+          aria-hidden="true"
+        >
+          <SectionAmbient />
+        </div>
 
         {/* Sentinel element — useSticky watches this div's top edge */}
         <div ref={anchorRef} aria-hidden="true" />
@@ -827,43 +749,101 @@ const TrackListSection = memo(
           visible={isSticky}
         />
 
-        {/* Static list controls (always visible, not sticky) */}
+        {/* Static list controls */}
         <motion.div
           {...fadeUp(0.2, reduced)}
           className="flex items-center justify-between gap-3 mb-6 flex-wrap"
         >
           <div className="flex items-center gap-2.5 flex-wrap min-w-0">
             <Flame
-              className="w-[18px] h-[18px] shrink-0"
-              style={{ color: "hsl(var(--wave-4))" }}
+              className="w-[18px] h-[18px] shrink-0 text-wave-4"
               aria-hidden="true"
             />
-            <h2 className="font-black tracking-tight text-foreground text-xl sm:text-2xl">
+            <h2 className="font-display font-black tracking-tight text-foreground text-xl sm:text-2xl">
               Top {tracks.length || INITIAL_VISIBLE}
             </h2>
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-muted/60 border border-border/50">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-2/80 border border-border/60">
               <Globe2
-                className="w-3 h-3 text-brand shrink-0"
+                className="w-3 h-3 text-primary shrink-0"
                 aria-hidden="true"
               />
-              <span className="text-[10px] font-bold text-brand uppercase tracking-widest">
-                Vietnam
+              <span className="text-[10px] font-bold text-foreground/80 uppercase tracking-widest">
+                Việt Nam
               </span>
             </div>
-            {/* UpdatingBadge here only when header is not sticky */}
             {!isSticky && <UpdatingBadge visible={isUpdating} />}
           </div>
 
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="Xem quy tắc xếp hạng"
-            className="text-muted-foreground/55 hover:text-foreground text-[11px] font-semibold h-8 gap-1.5 shrink-0 rounded-lg"
-          >
-            <Info className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Quy tắc xếp hạng</span>
-            <span className="sm:hidden">Quy tắc</span>
-          </Button>
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label="Xem quy tắc xếp hạng"
+                className="rounded-full text-muted-foreground hover:text-foreground text-xs font-medium h-8 gap-1.5 shrink-0"
+              >
+                <Info className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Quy tắc xếp hạng</span>
+                <span className="sm:hidden">Quy tắc</span>
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="bg-popover/95 border-border/70 shadow-floating sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle className="font-display text-lg font-bold text-foreground">
+                  Quy tắc xếp hạng
+                </DialogTitle>
+                <DialogDescription className="text-muted-foreground text-sm">
+                  Cách hệ thống tính điểm và cập nhật bảng xếp hạng thời gian thực.
+                </DialogDescription>
+              </DialogHeader>
+              <ul className="space-y-3 text-sm text-foreground/90 pt-1">
+                <li className="flex gap-2.5">
+                  <span
+                    className="mt-1.5 size-1.5 rounded-full bg-primary shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Xếp hạng{" "}
+                    <strong className="font-semibold">Top 100 bài hát</strong>{" "}
+                    nổi bật dựa trên lượt nghe trong{" "}
+                    <strong className="font-semibold">24 giờ gần nhất</strong>.
+                  </span>
+                </li>
+                <li className="flex gap-2.5">
+                  <span
+                    className="mt-1.5 size-1.5 rounded-full bg-wave-5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Mỗi người nghe được tính tối đa{" "}
+                    <strong className="font-semibold">1 lượt/bài/giờ</strong>{" "}
+                    (múi giờ GMT+7) để đảm bảo công bằng.
+                  </span>
+                </li>
+                <li className="flex gap-2.5">
+                  <span
+                    className="mt-1.5 size-1.5 rounded-full bg-wave-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Thứ hạng và biểu đồ Top 3 được làm mới tự động mỗi{" "}
+                    <strong className="font-semibold">10 giây</strong> qua kết
+                    nối thời gian thực.
+                  </span>
+                </li>
+                <li className="flex gap-2.5">
+                  <span
+                    className="mt-1.5 size-1.5 rounded-full bg-muted-foreground/60 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Nếu chưa đủ 100 bài có lượt nghe trong 24 giờ, các vị trí
+                    còn lại được bổ sung theo tổng lượt nghe tích lũy.
+                  </span>
+                </li>
+              </ul>
+            </DialogContent>
+          </Dialog>
         </motion.div>
 
         {/* Track list */}
@@ -884,10 +864,6 @@ const TrackListSection = memo(
               <AnimatePresence mode="popLayout" initial={false}>
                 {visibleTracks.map((track, index) => (
                   <motion.div key={track._id} {...listItem(index, reduced)}>
-                    {/*
-                      ChartItem v5: takes RankedTrack directly.
-                      rank/trend/rankDelta pre-computed in hook — no prevRank needed.
-                    */}
                     <ChartItem track={track} rank={track.rank} />
                   </motion.div>
                 ))}
@@ -987,6 +963,7 @@ export const TopChartPage = () => {
       navigate("/", { replace: true });
     }
   }, [navigate]);
+
   if (isLoading && !hasResults) {
     return <TopChartPageSkeleton />;
   }
@@ -994,25 +971,24 @@ export const TopChartPage = () => {
   if (isLoading && hasResults) {
     return <WaveformLoader glass={false} text="Đang tải" />;
   }
-  // Deep Error
+
   if (error && !hasResults) {
     return (
-      <>
-        <div className="section-container space-y-6 sm:space-y-8 pt-4 pb-4">
-          <QueryErrorResult error={error} onRetry={refetch} />
-        </div>
-      </>
+      <main className="min-h-[65vh] section-container flex items-center justify-center py-12">
+        <QueryErrorResult error={error} onRetry={refetch} />
+      </main>
     );
   }
+
   if (isOffline) {
     return (
-      <div className="section-container space-y-6 sm:space-y-8 pt-4 pb-4">
+      <main className="min-h-[65vh] section-container flex items-center justify-center py-12">
         <MusicResult
           variant="error-network"
           onRetry={refetch}
           onBack={handleBack}
         />
-      </div>
+      </main>
     );
   }
 
@@ -1029,7 +1005,7 @@ export const TopChartPage = () => {
 
       <main
         id="top-chart-main"
-        className="min-h-screen bg-background overflow-x-hidden pb-24 pb-[env(safe-area-inset-bottom,0px)]"
+        className="min-h-screen bg-background overflow-x-clip pb-[calc(7rem+env(safe-area-inset-bottom,0px))]"
       >
         {/* Hero never re-renders on live refresh — no isUpdating dependency */}
         <HeroSection

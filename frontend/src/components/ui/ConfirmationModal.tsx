@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { acquireScrollLock } from "@/utils/scrollLock";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
@@ -69,30 +70,30 @@ type VariantConfig = {
 const VARIANT_CONFIG: Record<ModalVariant, VariantConfig> = {
   destructive: {
     Icon: ShieldAlert,
-    iconBg: "dark:bg-red-500/15   bg-red-50",
-    iconColor: "dark:text-red-400    text-red-600",
-    ringColor: "dark:bg-red-500/8    bg-red-50/60",
+    iconBg: "bg-destructive/12",
+    iconColor: "text-destructive",
+    ringColor: "bg-destructive/8",
     buttonVariant: "destructive",
   },
   warning: {
     Icon: AlertTriangle,
-    iconBg: "dark:bg-amber-500/15 bg-amber-50",
-    iconColor: "dark:text-amber-400  text-amber-600",
-    ringColor: "dark:bg-amber-500/8  bg-amber-50/60",
+    iconBg: "bg-warning/12",
+    iconColor: "text-warning",
+    ringColor: "bg-warning/8",
     buttonVariant: "default",
   },
   info: {
     Icon: Info,
-    iconBg: "dark:bg-primary/15   bg-primary/8",
-    iconColor: "dark:text-primary    text-primary",
-    ringColor: "dark:bg-primary/8    bg-primary/5",
+    iconBg: "bg-primary/12",
+    iconColor: "text-primary",
+    ringColor: "bg-primary/8",
     buttonVariant: "default",
   },
   success: {
     Icon: CheckCircle2,
-    iconBg: "dark:bg-emerald-500/15 bg-emerald-50",
-    iconColor: "dark:text-emerald-400  text-emerald-600",
-    ringColor: "dark:bg-emerald-500/8  bg-emerald-50/60",
+    iconBg: "bg-success/12",
+    iconColor: "text-success",
+    ringColor: "bg-success/8",
     buttonVariant: "default",
   },
 };
@@ -260,11 +261,7 @@ const ConfirmationModal = ({
   // ── Body overflow lock ────────────────────────────────────────────────────
   useEffect(() => {
     if (!isOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
+    return acquireScrollLock("confirmation-modal");
   }, [isOpen]);
 
   // ── Focus trap ────────────────────────────────────────────────────────────
@@ -282,7 +279,7 @@ const ConfirmationModal = ({
             initial="hidden"
             animate="visible"
             exit="exit"
-            className="fixed inset-0 z-100 dark:bg-black/60 bg-black/40 backdrop-blur-sm"
+            className="fixed inset-0 z-100 bg-overlay/50 dark:bg-overlay/70 backdrop-blur-sm"
             onClick={
               resolvedVariant === "destructive" ? triggerShake : onCancel
             }
@@ -305,9 +302,8 @@ const ConfirmationModal = ({
               className={cn(
                 "pointer-events-auto relative w-full max-w-md",
                 "rounded-2xl border",
-                "dark:bg-[#111111] bg-white",
-                "dark:border-white/[0.08] border-black/[0.08]",
-                "shadow-2xl dark:shadow-black/60",
+                "bg-card text-card-foreground border-border",
+                "shadow-floating",
                 "overflow-hidden",
               )}
             >
@@ -316,13 +312,13 @@ const ConfirmationModal = ({
                 className={cn(
                   "absolute inset-x-0 top-0 h-[3px]",
                   resolvedVariant === "destructive" &&
-                    "bg-gradient-to-r from-red-500/0 via-red-500 to-red-500/0",
+                    "bg-gradient-to-r from-destructive/0 via-destructive to-destructive/0",
                   resolvedVariant === "warning" &&
-                    "bg-gradient-to-r from-amber-500/0 via-amber-500 to-amber-500/0",
+                    "bg-gradient-to-r from-warning/0 via-warning to-warning/0",
                   resolvedVariant === "info" &&
                     "bg-gradient-to-r from-primary/0 via-primary to-primary/0",
                   resolvedVariant === "success" &&
-                    "bg-gradient-to-r from-emerald-500/0 via-emerald-500 to-emerald-500/0",
+                    "bg-gradient-to-r from-success/0 via-success to-success/0",
                 )}
               />
 
@@ -331,7 +327,7 @@ const ConfirmationModal = ({
                 <button
                   onClick={onCancel}
                   aria-label="Đóng"
-                  className="absolute top-4 right-4 z-10 flex items-center justify-center size-7 rounded-full dark:bg-white/8 bg-black/5 dark:text-white/40 text-gray-500 dark:hover:bg-white/14 hover:bg-black/10 dark:hover:text-white hover:text-gray-900 transition-colors"
+                  className="absolute top-4 right-4 z-10 flex items-center justify-center size-7 rounded-full bg-muted text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
                 >
                   <X className="size-3.5" />
                 </button>
@@ -372,7 +368,7 @@ const ConfirmationModal = ({
                   <div className="flex-1 min-w-0">
                     <h2
                       id={titleId}
-                      className="text-[15px] font-semibold leading-snug tracking-tight dark:text-white text-gray-900"
+                      className="text-[15px] font-semibold leading-snug tracking-tight text-foreground"
                     >
                       {title}
                     </h2>
@@ -383,11 +379,11 @@ const ConfirmationModal = ({
                 <div
                   id={descriptionId}
                   className={cn(
-                    "text-[13.5px] leading-relaxed dark:text-white/55 text-gray-600",
+                    "text-[13.5px] leading-relaxed text-muted-foreground",
                     "pl-[3.5rem]", // aligns with title text
-                    "[&_a]:underline [&_a]:underline-offset-2 [&_a]:dark:text-primary [&_a]:text-primary",
-                    "[&_strong]:dark:text-white/80 [&_strong]:text-gray-800 [&_strong]:font-medium",
-                    "[&_code]:dark:bg-white/8 [&_code]:bg-black/6 [&_code]:rounded [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-[12px] [&_code]:font-mono",
+                    "[&_a]:underline [&_a]:underline-offset-2 [&_a]:text-primary",
+                    "[&_strong]:text-foreground [&_strong]:font-medium",
+                    "[&_code]:bg-muted [&_code]:text-foreground [&_code]:rounded [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-[12px] [&_code]:font-mono",
                   )}
                 >
                   {description}
@@ -400,14 +396,14 @@ const ConfirmationModal = ({
                     animate={{ opacity: 1, height: "auto" }}
                     className="pl-[3.5rem]"
                   >
-                    <div className="relative h-1 rounded-full dark:bg-white/8 bg-black/6 overflow-hidden">
+                    <div className="relative h-1 rounded-full bg-muted overflow-hidden">
                       <motion.div
                         className={cn(
                           "absolute inset-y-0 left-0 rounded-full",
-                          resolvedVariant === "destructive" && "bg-red-500",
-                          resolvedVariant === "warning" && "bg-amber-500",
+                          resolvedVariant === "destructive" && "bg-destructive",
+                          resolvedVariant === "warning" && "bg-warning",
                           resolvedVariant === "info" && "bg-primary",
-                          resolvedVariant === "success" && "bg-emerald-500",
+                          resolvedVariant === "success" && "bg-success",
                         )}
                         initial={{ width: "100%" }}
                         animate={{ width: "0%" }}
@@ -418,7 +414,7 @@ const ConfirmationModal = ({
                       />
                     </div>
                     {isCountingDown && (
-                      <p className="mt-1.5 text-[11px] dark:text-white/30 text-gray-400">
+                      <p className="mt-1.5 text-[11px] text-muted-foreground/70">
                         Có thể xác nhận sau {remaining}s…
                       </p>
                     )}
@@ -431,11 +427,7 @@ const ConfirmationModal = ({
                     variant="outline"
                     onClick={onCancel}
                     disabled={isLoading}
-                    className={cn(
-                      "w-full sm:w-auto h-9 text-[13.5px] font-medium rounded-xl",
-                      "dark:border-white/[0.12] border-black/[0.12]",
-                      "dark:hover:bg-white/[0.06] hover:bg-black/[0.04]",
-                    )}
+                    className="w-full sm:w-auto h-9 text-[13.5px] font-medium rounded-xl border-border hover:bg-accent"
                   >
                     {cancelLabel}
                   </Button>

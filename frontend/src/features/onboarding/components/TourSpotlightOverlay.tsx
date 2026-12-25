@@ -19,7 +19,7 @@ export const TourSpotlightOverlay = memo(
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.3 }}
-          className="fixed inset-0 z-[9990] bg-black/75 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[9990] bg-overlay/75 backdrop-blur-[2px]"
           onClick={onOverlayClick}
         />
       );
@@ -63,7 +63,7 @@ export const TourSpotlightOverlay = memo(
           <rect
             width="100%"
             height="100%"
-            fill="rgba(0, 0, 0, 0.76)"
+            fill="hsl(var(--overlay) / 0.76)"
             mask="url(#tvp-tour-cutout-mask)"
             className="transition-all duration-300"
           />
@@ -77,21 +77,18 @@ export const TourSpotlightOverlay = memo(
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0 }}
             transition={{ type: "spring", stiffness: 400, damping: 30 }}
-            className="fixed pointer-events-none z-[9991] rounded-2xl ring-2 ring-primary/90 shadow-[0_0_30px_hsl(var(--primary)/0.45)]"
+            className="fixed pointer-events-none z-[9991] rounded-2xl ring-2 ring-primary/85 shadow-[0_0_0_4px_hsl(var(--primary)/0.16),0_0_28px_hsl(var(--primary)/0.35)]"
             style={{
               left: x,
               top: y,
               width,
               height,
             }}
-          >
-            {/* Subtle corner sparkle effect */}
-            <span className="absolute -top-1 -left-1 size-2 rounded-full bg-primary animate-ping" />
-          </motion.div>
+          />
         </AnimatePresence>
       </div>
     );
-  }
+  },
 );
 
 TourSpotlightOverlay.displayName = "TourSpotlightOverlay";

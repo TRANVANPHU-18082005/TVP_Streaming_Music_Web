@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { IMashup, TransitionType } from "../types";
 import {
   attachHighlightSource,
@@ -11,11 +11,13 @@ import {
   releasePlayback,
 } from "@/features/player/utils/playbackSession";
 
-export type TransitionState = 'idle' | 'transitioning';
+export type TransitionState = "idle" | "transitioning";
 
 export interface MashupPlayerState {
   isPlaying: boolean;
-  progress: number;       // 0-100% overall mashup progress
+  isLoading: boolean;
+  progress: number; // 0-100% overall mashup progress
+  segmentProgress: number; // 0-100% progress within active short
   currentIndex: number;
   transitionState: TransitionState;
   activeTransitionType: TransitionType | null;
@@ -24,61 +26,102 @@ export interface MashupPlayerState {
 }
 
 /**
- * useMashupPlayer — Production-grade DJ mashup playback engine
+ * useMashupPlayer — DJ mashup playback engine
  *
- * Features:
- * - Web Audio API crossfade, cut, beatmatch, echo-out, filter-sweep, stutter,
- *   build-drop, vinyl-scratch transitions
- * - Exposes AnalyserNode for realtime waveform visualization
- * - Exposes transitionState for UI overlay effects
- * - Fix race condition: play() Promise tracking, hard stop, activeRef
+ * Key fixes:
+ * - Rebuilds audio graph strictly when `mashupKey` changes (not on cloned parent objects).
+ * - Tracks `playingRef` independently from `shouldPlay` so manual play via `togglePlay()`
+ *   or `skipTo(idx, true)` drives progress, hard-stop guards, and crossfade transitions.
+ * - Guards cleared audio slots defensively in `stopAll()` and `skipTo()`.
+ * - Resumes paused playback in-place without seeking back to segment start.
+ * - Exposes `isLoading` while HLS manifest/segments are priming.
  */
 export const useMashupPlayer = (
   mashup: IMashup | null,
   shouldPlay: boolean,
-  onTransitionStart?: (fromIdx: number, toIdx: number, type: TransitionType) => void,
+  onTransitionStart?: (
+    fromIdx: number,
+    toIdx: number,
+    type: TransitionType,
+  ) => void,
   onEnd?: () => void,
 ) => {
-  const audioCtxRef     = useRef<AudioContext | null>(null);
-  const analyserRef     = useRef<AnalyserNode | null>(null);
-  const audiosRef       = useRef<HTMLAudioElement[]>([]);
-  const gainNodesRef    = useRef<GainNode[]>([]);
-  const sourceNodesRef  = useRef<MediaElementAudioSourceNode[]>([]);
-  const filterNodesRef  = useRef<(BiquadFilterNode | null)[]>([]);
-  const playPromisesRef = useRef<(Promise<void> | null)[]>([]);
-  const activeRef       = useRef(shouldPlay);
-  const crossfadingRef  = useRef(false);
-  const rafRef          = useRef<number>(0);
-  const stutterTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const attachmentsRef  = useRef<HighlightAttachment[]>([]);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const audiosRef = useRef<Array<HTMLAudioElement | undefined>>([]);
+  const gainNodesRef = useRef<Array<GainNode | undefined>>([]);
+  const sourceNodesRef = useRef<Array<MediaElementAudioSourceNode | undefined>>([]);
+  const filterNodesRef = useRef<Array<BiquadFilterNode | null>>([]);
+  const playPromisesRef = useRef<Array<Promise<void> | null>>([]);
+  const attachmentsRef = useRef<Array<HighlightAttachment | undefined>>([]);
 
-  const [isPlaying,    setIsPlaying]    = useState(false);
-  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [progress,     setProgress]     = useState(0);
-  const [transitionState, setTransitionState] = useState<TransitionState>('idle');
-  const [activeTransitionType, setActiveTransitionType] = useState<TransitionType | null>(null);
-  const [analyserNode, setAnalyserNode] = useState<AnalyserNode | null>(null);
-  const mashupStampRef = useRef(mashup);
-  if (mashupStampRef.current !== mashup) {
-    mashupStampRef.current = mashup;
-    if (currentIndex !== 0) setCurrentIndex(0);
-  }
+  const mashupRef = useRef<IMashup | null>(mashup);
+  mashupRef.current = mashup;
+
+  const activeRef = useRef(shouldPlay);
+  activeRef.current = shouldPlay;
+
+  const prevShouldPlayRef = useRef(shouldPlay);
+  const playingRef = useRef(false);
+  const crossfadingRef = useRef(false);
+  const rafRef = useRef<number>(0);
+  const stutterTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const effectTimersRef = useRef<Array<ReturnType<typeof setInterval>>>([]);
 
   const onEndRef = useRef(onEnd);
   onEndRef.current = onEnd;
+  const onTransitionStartRef = useRef(onTransitionStart);
+  onTransitionStartRef.current = onTransitionStart;
   const suspendSelfRef = useRef<() => void>(() => undefined);
   const syncWindowRef = useRef<(index: number) => void>(() => undefined);
 
-  activeRef.current = shouldPlay;
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [progress, setProgress] = useState(0);
+  const [segmentProgress, setSegmentProgress] = useState(0);
+  const [transitionState, setTransitionState] =
+    useState<TransitionState>("idle");
+  const [activeTransitionType, setActiveTransitionType] =
+    useState<TransitionType | null>(null);
+  const [analyserNode, setAnalyserNode] = useState<AnalyserNode | null>(null);
+
+  const currentIndexRef = useRef(currentIndex);
+  currentIndexRef.current = currentIndex;
+
+  // Stable identity key: prevents rebuilding the audio graph on shallow object clones
+  const mashupKey = useMemo(() => {
+    if (!mashup) return "";
+    const ids = (mashup.shorts ?? [])
+      .map((s) => s?.short?._id ?? "")
+      .join(",");
+    return `${mashup._id}:${ids}`;
+  }, [mashup]);
+
+  const clearTimers = useCallback(() => {
+    if (stutterTimerRef.current) {
+      clearInterval(stutterTimerRef.current);
+      stutterTimerRef.current = null;
+    }
+    if (transitionTimerRef.current) {
+      clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = null;
+    }
+    effectTimersRef.current.forEach((id) => clearInterval(id));
+    effectTimersRef.current = [];
+  }, []);
 
   // ── 1. Init AudioContext + AnalyserNode ─────────────────────────────────
   useEffect(() => {
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    const AudioContextClass =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
     const ctx = new AudioContextClass();
     audioCtxRef.current = ctx;
 
-    // Create a master analyser
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 256;
     analyser.smoothingTimeConstant = 0.8;
@@ -87,51 +130,63 @@ export const useMashupPlayer = (
     setAnalyserNode(analyser);
 
     return () => {
+      playingRef.current = false;
       cancelAnimationFrame(rafRef.current);
-      clearStutterTimer();
+      clearTimers();
       attachmentsRef.current.forEach((item) => item?.destroy());
       attachmentsRef.current = [];
       audiosRef.current.forEach((a) => {
-        a?.pause();
-        if (a) a.src = "";
+        if (a) {
+          a.pause();
+          a.removeAttribute("src");
+        }
       });
-      if (ctx.state !== "closed") ctx.close();
+      audiosRef.current = [];
+      if (ctx.state !== "closed") void ctx.close();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const clearStutterTimer = () => {
-    if (stutterTimerRef.current) {
-      clearInterval(stutterTimerRef.current);
-      stutterTimerRef.current = null;
-    }
-  };
+  }, [clearTimers]);
 
   const releaseSlot = useCallback((idx: number) => {
     attachmentsRef.current[idx]?.destroy();
     const audio = audiosRef.current[idx];
     if (audio) {
       audio.pause();
-      audio.src = "";
+      audio.removeAttribute("src");
     }
-    try { sourceNodesRef.current[idx]?.disconnect(); } catch { /* node already disconnected */ }
-    try { filterNodesRef.current[idx]?.disconnect(); } catch { /* node already disconnected */ }
-    try { gainNodesRef.current[idx]?.disconnect(); } catch { /* node already disconnected */ }
-    attachmentsRef.current[idx] = undefined as unknown as HighlightAttachment;
-    audiosRef.current[idx] = undefined as unknown as HTMLAudioElement;
-    gainNodesRef.current[idx] = undefined as unknown as GainNode;
-    sourceNodesRef.current[idx] = undefined as unknown as MediaElementAudioSourceNode;
+    try {
+      sourceNodesRef.current[idx]?.disconnect();
+    } catch {
+      /* already disconnected */
+    }
+    try {
+      filterNodesRef.current[idx]?.disconnect();
+    } catch {
+      /* already disconnected */
+    }
+    try {
+      gainNodesRef.current[idx]?.disconnect();
+    } catch {
+      /* already disconnected */
+    }
+    attachmentsRef.current[idx] = undefined;
+    audiosRef.current[idx] = undefined;
+    gainNodesRef.current[idx] = undefined;
+    sourceNodesRef.current[idx] = undefined;
     filterNodesRef.current[idx] = null;
     playPromisesRef.current[idx] = null;
   }, []);
 
   const ensureSlot = useCallback((idx: number) => {
-    if (!mashup || !audioCtxRef.current || !analyserRef.current) return;
-    if (idx < 0 || idx >= mashup.shorts.length) return;
+    const currentMashup = mashupRef.current;
+    const ctx = audioCtxRef.current;
+    const analyser = analyserRef.current;
+    if (!currentMashup || !ctx || !analyser) return;
+    if (idx < 0 || idx >= currentMashup.shorts.length) return;
     if (audiosRef.current[idx] && attachmentsRef.current[idx]) return;
 
-    const ctx = audioCtxRef.current;
-    const item = mashup.shorts[idx];
+    const item = currentMashup.shorts[idx];
+    if (!item?.short) return;
+
     const audio = new Audio();
     audio.crossOrigin = "anonymous";
     audio.preload = "auto";
@@ -162,7 +217,7 @@ export const useMashupPlayer = (
 
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(analyserRef.current);
+    gain.connect(analyser);
 
     audiosRef.current[idx] = audio;
     gainNodesRef.current[idx] = gain;
@@ -170,30 +225,44 @@ export const useMashupPlayer = (
     filterNodesRef.current[idx] = filter;
     attachmentsRef.current[idx] = attachment;
     playPromisesRef.current[idx] = null;
-  }, [mashup]);
+  }, []);
 
-  const syncWindow = useCallback((index: number) => {
-    if (!mashup) return;
-    const keep = new Set([index, index + 1]);
-    const limit = Math.max(mashup.shorts.length, audiosRef.current.length);
-    for (let i = 0; i < limit; i += 1) {
-      if (!keep.has(i) && (audiosRef.current[i] || attachmentsRef.current[i])) releaseSlot(i);
-    }
-    ensureSlot(index);
-    ensureSlot(index + 1);
-  }, [mashup, ensureSlot, releaseSlot]);
+  const syncWindow = useCallback(
+    (index: number) => {
+      const currentMashup = mashupRef.current;
+      if (!currentMashup) return;
+      const keep = new Set([index, index + 1]);
+      const limit = Math.max(
+        currentMashup.shorts.length,
+        audiosRef.current.length,
+      );
+      for (let i = 0; i < limit; i += 1) {
+        if (!keep.has(i) && (audiosRef.current[i] || attachmentsRef.current[i])) {
+          releaseSlot(i);
+        }
+      }
+      ensureSlot(index);
+      ensureSlot(index + 1);
+    },
+    [ensureSlot, releaseSlot],
+  );
 
   syncWindowRef.current = syncWindow;
 
-  // ── 2. Rebuild audio graph when mashup changes ──────────────────────────
+  // ── 2. Rebuild audio graph strictly when `mashupKey` changes ────────────
   useEffect(() => {
-    if (!mashup || !audioCtxRef.current || !analyserRef.current) return;
+    if (!mashupKey || !audioCtxRef.current || !analyserRef.current) return;
 
+    playingRef.current = false;
     cancelAnimationFrame(rafRef.current);
-    clearStutterTimer();
+    clearTimers();
     attachmentsRef.current.forEach((item) => item?.destroy());
     sourceNodesRef.current.forEach((node) => {
-      try { node?.disconnect(); } catch { /* node already disconnected */ }
+      try {
+        node?.disconnect();
+      } catch {
+        /* already disconnected */
+      }
     });
     attachmentsRef.current = [];
     audiosRef.current = [];
@@ -205,345 +274,407 @@ export const useMashupPlayer = (
     syncWindowRef.current(0);
 
     setCurrentIndex(0);
+    currentIndexRef.current = 0;
     setProgress(0);
+    setSegmentProgress(0);
     setIsPlaying(false);
+    setIsLoading(false);
+    setAutoplayBlocked(false);
     setTransitionState("idle");
     setActiveTransitionType(null);
-  }, [mashup]);
+  }, [mashupKey, clearTimers]);
 
+  // Pre-warm next track slot
   useEffect(() => {
-    if (!mashup) return;
+    const currentMashup = mashupRef.current;
+    if (!currentMashup) return;
     syncWindowRef.current(currentIndex);
-    const next = mashup.shorts[currentIndex + 1];
-    if (!next) return;
+    const next = currentMashup.shorts[currentIndex + 1];
+    if (!next?.short) return;
     void attachmentsRef.current[currentIndex + 1]?.prime(
       next.trimStart ?? next.short.startTime ?? 0,
     );
-  }, [currentIndex, mashup]);
+  }, [currentIndex, mashupKey]);
 
+  // Global playback owner binding (stops other players when mashup starts)
   useEffect(() => {
     const suspend = () => {
-      clearStutterTimer();
+      playingRef.current = false;
+      cancelAnimationFrame(rafRef.current);
+      clearTimers();
       audiosRef.current.forEach((audio) => audio?.pause());
       attachmentsRef.current.forEach((item) => item?.suspend());
       setIsPlaying(false);
+      setIsLoading(false);
     };
     suspendSelfRef.current = suspend;
     return bindPlaybackOwner("mashup", suspend);
-  }, []);
+  }, [clearTimers]);
 
-  // ── 3. DJ Crossfade / Effect transitions ───────────────────────────────
+  // ── 3. DJ Crossfade / Effect transitions ────────────────────────────────
   const scheduleCrossfade = useCallback(
-    (fromIdx: number, toIdx: number, durationMs: number, type: TransitionType) => {
-      if (!audioCtxRef.current || !mashup) return;
-      if (toIdx >= mashup.shorts.length) {
+    (
+      fromIdx: number,
+      toIdx: number,
+      durationMs: number,
+      type: TransitionType,
+    ) => {
+      const currentMashup = mashupRef.current;
+      if (!audioCtxRef.current || !currentMashup) return;
+      if (toIdx >= currentMashup.shorts.length) {
+        playingRef.current = false;
         setIsPlaying(false);
+        setIsLoading(false);
         setProgress(100);
-        setTransitionState('idle');
+        setSegmentProgress(100);
+        setTransitionState("idle");
         setActiveTransitionType(null);
         crossfadingRef.current = false;
+        releasePlayback("mashup", suspendSelfRef.current);
         return;
       }
 
       syncWindowRef.current(fromIdx);
-      const fromGain   = gainNodesRef.current[fromIdx];
-      const toGain     = gainNodesRef.current[toIdx];
+      const fromGain = gainNodesRef.current[fromIdx];
+      const toGain = gainNodesRef.current[toIdx];
       const fromFilter = filterNodesRef.current[fromIdx];
-      const toFilter   = filterNodesRef.current[toIdx];
-      const toAudio    = audiosRef.current[toIdx];
-      const toItem     = mashup.shorts[toIdx];
-      if (!fromGain || !toGain || !toAudio || !toItem) {
+      const toFilter = filterNodesRef.current[toIdx];
+      const toAudio = audiosRef.current[toIdx];
+      const toItem = currentMashup.shorts[toIdx];
+      if (!fromGain || !toGain || !toAudio || !toItem?.short) {
         crossfadingRef.current = false;
         return;
       }
       const targetGain = toItem.volume ?? 1;
 
-      setTransitionState('transitioning');
+      setTransitionState("transitioning");
       setActiveTransitionType(type);
-      onTransitionStart?.(fromIdx, toIdx, type);
+      onTransitionStartRef.current?.(fromIdx, toIdx, type);
 
       void (async () => {
-      try {
-        await attachmentsRef.current[toIdx]?.prime(
-          toItem.trimStart ?? toItem.short.startTime ?? 0,
-        );
-      } catch {
-        /* A failed prime still attempts playback so the chain does not stall. */
-      }
-      if (!audioCtxRef.current) {
-        crossfadingRef.current = false;
-        return;
-      }
-      const ctx = audioCtxRef.current;
-      const now = ctx.currentTime;
-      const fadeSec = Math.max(0.1, durationMs / 1000);
-
-      const doFinish = () => {
-        audiosRef.current[fromIdx]?.pause();
-        if (gainNodesRef.current[fromIdx]) gainNodesRef.current[fromIdx].gain.value = 0;
-        if (filterNodesRef.current[fromIdx]) {
-          filterNodesRef.current[fromIdx]!.frequency.value = 22050;
+        try {
+          await attachmentsRef.current[toIdx]?.prime(
+            toItem.trimStart ?? toItem.short.startTime ?? 0,
+          );
+        } catch {
+          /* continue so transition does not stall */
         }
-        setCurrentIndex(toIdx);
-        setTransitionState('idle');
-        setActiveTransitionType(null);
-        crossfadingRef.current = false;
-      };
-
-      switch (type) {
-        // ── Standard Crossfade ──────────────────────────────────────────
-        case 'crossfade':
-        default: {
-          fromGain.gain.setValueAtTime(fromGain.gain.value, now);
-          fromGain.gain.linearRampToValueAtTime(0, now + fadeSec);
-          toGain.gain.setValueAtTime(0, now);
-          toGain.gain.linearRampToValueAtTime(targetGain, now + fadeSec);
-          playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
-          setTimeout(doFinish, durationMs);
-          break;
+        if (!playingRef.current || !audioCtxRef.current) {
+          crossfadingRef.current = false;
+          setTransitionState("idle");
+          setActiveTransitionType(null);
+          return;
         }
+        const ctx = audioCtxRef.current;
+        const now = ctx.currentTime;
+        const fadeSec = Math.max(0.1, durationMs / 1000);
 
-        // ── Hard Cut ────────────────────────────────────────────────────
-        case 'cut': {
+        const doFinish = () => {
           audiosRef.current[fromIdx]?.pause();
-          fromGain.gain.setValueAtTime(0, now);
-          toGain.gain.setValueAtTime(targetGain, now);
-          playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
-          setTimeout(doFinish, 50);
-          break;
-        }
+          const fGain = gainNodesRef.current[fromIdx];
+          if (fGain) fGain.gain.value = 0;
+          const fFilter = filterNodesRef.current[fromIdx];
+          if (fFilter) fFilter.frequency.value = 22050;
+          currentIndexRef.current = toIdx;
+          setCurrentIndex(toIdx);
+          setSegmentProgress(0);
+          setTransitionState("idle");
+          setActiveTransitionType(null);
+          crossfadingRef.current = false;
+        };
 
-        // ── Beat Match (sync-based crossfade) ───────────────────────────
-        case 'beatmatch': {
-          fromGain.gain.setValueAtTime(fromGain.gain.value, now);
-          fromGain.gain.linearRampToValueAtTime(0, now + fadeSec);
-          toGain.gain.setValueAtTime(0, now);
-          toGain.gain.linearRampToValueAtTime(targetGain, now + fadeSec);
-          playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
-          setTimeout(doFinish, durationMs);
-          break;
-        }
-
-        // ── Echo Out (fade + reverb-like echo) ──────────────────────────
-        case 'echo-out': {
-          // Simulate echo by quickly oscillating gain
-          let echoCount = 0;
-          const maxEchoes = 5;
-          const echoInterval = (durationMs / maxEchoes) / 1000;
-          const echoId = setInterval(() => {
-            echoCount++;
-            const echoGain = Math.max(0, 1 - echoCount / maxEchoes);
-            fromGain.gain.setValueAtTime(echoGain * 0.5, ctx.currentTime);
-            setTimeout(() => fromGain.gain.setValueAtTime(echoGain, ctx.currentTime + 0.02), 30);
-            if (echoCount >= maxEchoes) clearInterval(echoId);
-          }, (durationMs / maxEchoes));
-          fromGain.gain.setValueAtTime(fromGain.gain.value, now);
-          fromGain.gain.linearRampToValueAtTime(0, now + fadeSec);
-          toGain.gain.setValueAtTime(0, now + fadeSec * 0.5);
-          toGain.gain.linearRampToValueAtTime(targetGain, now + fadeSec);
-          playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
-          setTimeout(doFinish, durationMs);
-          break;
-        }
-
-        // ── Filter Sweep (low-pass filter sweep out → in) ────────────────
-        case 'filter-sweep': {
-          // Sweep from full range down to 200Hz (muffle), then next track sweeps up
-          if (fromFilter) {
-            fromFilter.frequency.setValueAtTime(22050, now);
-            fromFilter.frequency.linearRampToValueAtTime(200, now + fadeSec * 0.6);
+        switch (type) {
+          case "cut": {
+            audiosRef.current[fromIdx]?.pause();
+            fromGain.gain.setValueAtTime(0, now);
+            toGain.gain.setValueAtTime(targetGain, now);
+            playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
+            transitionTimerRef.current = setTimeout(doFinish, 50);
+            break;
           }
-          fromGain.gain.setValueAtTime(fromGain.gain.value, now);
-          fromGain.gain.linearRampToValueAtTime(0, now + fadeSec * 0.7);
-          if (toFilter) {
-            toFilter.frequency.setValueAtTime(200, now + fadeSec * 0.5);
-            toFilter.frequency.linearRampToValueAtTime(22050, now + fadeSec);
-          }
-          toGain.gain.setValueAtTime(0, now + fadeSec * 0.5);
-          toGain.gain.linearRampToValueAtTime(targetGain, now + fadeSec);
-          playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
-          setTimeout(doFinish, durationMs);
-          break;
-        }
 
-        // ── Stutter (rapid gate effect) ─────────────────────────────────
-        case 'stutter': {
-          let stutterCount = 0;
-          const totalStutters = 8;
-          const stutterInterval = durationMs / totalStutters;
-          stutterTimerRef.current = setInterval(() => {
-            stutterCount++;
-            const isOn = stutterCount % 2 === 0;
-            fromGain.gain.setValueAtTime(isOn ? 1 : 0, ctx.currentTime);
-            if (stutterCount >= totalStutters) {
-              clearStutterTimer();
-              fromGain.gain.setValueAtTime(0, ctx.currentTime);
-              toGain.gain.setValueAtTime(targetGain, ctx.currentTime);
-              playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
-              doFinish();
+          case "echo-out": {
+            let echoCount = 0;
+            const maxEchoes = 5;
+            const echoId = setInterval(() => {
+              echoCount++;
+              const echoGain = Math.max(0, 1 - echoCount / maxEchoes);
+              fromGain.gain.setValueAtTime(echoGain * 0.5, ctx.currentTime);
+              setTimeout(
+                () => fromGain.gain.setValueAtTime(echoGain, ctx.currentTime + 0.02),
+                30,
+              );
+              if (echoCount >= maxEchoes) clearInterval(echoId);
+            }, durationMs / maxEchoes);
+            effectTimersRef.current.push(echoId);
+            fromGain.gain.setValueAtTime(fromGain.gain.value, now);
+            fromGain.gain.linearRampToValueAtTime(0, now + fadeSec);
+            toGain.gain.setValueAtTime(0, now + fadeSec * 0.5);
+            toGain.gain.linearRampToValueAtTime(targetGain, now + fadeSec);
+            playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
+            transitionTimerRef.current = setTimeout(doFinish, durationMs);
+            break;
+          }
+
+          case "filter-sweep": {
+            if (fromFilter) {
+              fromFilter.frequency.setValueAtTime(22050, now);
+              fromFilter.frequency.linearRampToValueAtTime(200, now + fadeSec * 0.6);
             }
-          }, stutterInterval);
-          break;
-        }
-
-        // ── Build → Drop ─────────────────────────────────────────────────
-        case 'build-drop': {
-          // Rapidly lower pitch/filter then hard cut + volume spike
-          if (fromFilter) {
-            fromFilter.frequency.setValueAtTime(22050, now);
-            fromFilter.frequency.linearRampToValueAtTime(100, now + fadeSec * 0.8);
-          }
-          fromGain.gain.setValueAtTime(fromGain.gain.value, now);
-          fromGain.gain.linearRampToValueAtTime(0, now + fadeSec * 0.85);
-          // Short silence before drop
-          toGain.gain.setValueAtTime(0, now + fadeSec * 0.85);
-          toGain.gain.linearRampToValueAtTime(targetGain, now + fadeSec);
-          playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
-          setTimeout(doFinish, durationMs);
-          break;
-        }
-
-        // ── Vinyl Scratch ─────────────────────────────────────────────────
-        case 'vinyl-scratch': {
-          // Quick reverse-gain + hard cut
-          let scratchCount = 0;
-          const scratchSteps = 6;
-          const scratchInt = (durationMs * 0.4) / scratchSteps;
-          const scratchId = setInterval(() => {
-            scratchCount++;
-            fromGain.gain.setValueAtTime(scratchCount % 2 === 0 ? 0.8 : 0.2, ctx.currentTime);
-            if (scratchCount >= scratchSteps) {
-              clearInterval(scratchId);
-              fromGain.gain.setValueAtTime(0, ctx.currentTime);
-              toGain.gain.setValueAtTime(targetGain, ctx.currentTime);
-              playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
-              doFinish();
+            fromGain.gain.setValueAtTime(fromGain.gain.value, now);
+            fromGain.gain.linearRampToValueAtTime(0, now + fadeSec * 0.7);
+            if (toFilter) {
+              toFilter.frequency.setValueAtTime(200, now + fadeSec * 0.5);
+              toFilter.frequency.linearRampToValueAtTime(22050, now + fadeSec);
             }
-          }, scratchInt);
-          break;
+            toGain.gain.setValueAtTime(0, now + fadeSec * 0.5);
+            toGain.gain.linearRampToValueAtTime(targetGain, now + fadeSec);
+            playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
+            transitionTimerRef.current = setTimeout(doFinish, durationMs);
+            break;
+          }
+
+          case "stutter": {
+            let stutterCount = 0;
+            const totalStutters = 8;
+            const stutterInterval = Math.max(40, durationMs / totalStutters);
+            stutterTimerRef.current = setInterval(() => {
+              stutterCount++;
+              const isOn = stutterCount % 2 === 0;
+              fromGain.gain.setValueAtTime(isOn ? 1 : 0, ctx.currentTime);
+              if (stutterCount >= totalStutters) {
+                if (stutterTimerRef.current) {
+                  clearInterval(stutterTimerRef.current);
+                  stutterTimerRef.current = null;
+                }
+                fromGain.gain.setValueAtTime(0, ctx.currentTime);
+                toGain.gain.setValueAtTime(targetGain, ctx.currentTime);
+                playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
+                doFinish();
+              }
+            }, stutterInterval);
+            break;
+          }
+
+          case "build-drop": {
+            if (fromFilter) {
+              fromFilter.frequency.setValueAtTime(22050, now);
+              fromFilter.frequency.linearRampToValueAtTime(100, now + fadeSec * 0.8);
+            }
+            fromGain.gain.setValueAtTime(fromGain.gain.value, now);
+            fromGain.gain.linearRampToValueAtTime(0, now + fadeSec * 0.85);
+            toGain.gain.setValueAtTime(0, now + fadeSec * 0.85);
+            toGain.gain.linearRampToValueAtTime(targetGain, now + fadeSec);
+            playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
+            transitionTimerRef.current = setTimeout(doFinish, durationMs);
+            break;
+          }
+
+          case "vinyl-scratch": {
+            let scratchCount = 0;
+            const scratchSteps = 6;
+            const scratchInt = Math.max(40, (durationMs * 0.4) / scratchSteps);
+            const scratchId = setInterval(() => {
+              scratchCount++;
+              fromGain.gain.setValueAtTime(
+                scratchCount % 2 === 0 ? 0.8 : 0.2,
+                ctx.currentTime,
+              );
+              if (scratchCount >= scratchSteps) {
+                clearInterval(scratchId);
+                fromGain.gain.setValueAtTime(0, ctx.currentTime);
+                toGain.gain.setValueAtTime(targetGain, ctx.currentTime);
+                playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
+                doFinish();
+              }
+            }, scratchInt);
+            effectTimersRef.current.push(scratchId);
+            break;
+          }
+
+          case "beatmatch":
+          case "crossfade":
+          default: {
+            fromGain.gain.setValueAtTime(fromGain.gain.value, now);
+            fromGain.gain.linearRampToValueAtTime(0, now + fadeSec);
+            toGain.gain.setValueAtTime(0, now);
+            toGain.gain.linearRampToValueAtTime(targetGain, now + fadeSec);
+            playPromisesRef.current[toIdx] = toAudio.play().catch(() => {});
+            transitionTimerRef.current = setTimeout(doFinish, durationMs);
+            break;
+          }
         }
-      }
       })();
     },
-    [mashup, onTransitionStart],
+    [],
   );
 
   // ── 4. RAF progress updater + crossfade trigger ─────────────────────────
   useEffect(() => {
-    if (!mashup || audiosRef.current.length === 0) return;
+    const currentMashup = mashupRef.current;
+    if (!currentMashup || !isPlaying) return;
 
-    // Cache total duration calculation to avoid doing it 60 times a second
-    const totalDur = mashup.shorts.reduce(
-      (acc, s) => acc + Math.max(0, (s.trimEnd ?? s.short.endTime ?? 0) - (s.trimStart ?? s.short.startTime ?? 0)), 0,
-    );
-    
-    // Array of elapsed durations prior to each track
+    const totalDur = currentMashup.shorts.reduce((acc, s) => {
+      if (!s?.short) return acc;
+      return (
+        acc +
+        Math.max(
+          0,
+          (s.trimEnd ?? s.short.endTime ?? 0) -
+            (s.trimStart ?? s.short.startTime ?? 0),
+        )
+      );
+    }, 0);
+
     const cumulativeDurs: number[] = [];
     let acc = 0;
-    for (const s of mashup.shorts) {
+    for (const s of currentMashup.shorts) {
       cumulativeDurs.push(acc);
-      acc += Math.max(0, (s.trimEnd ?? s.short.endTime ?? 0) - (s.trimStart ?? s.short.startTime ?? 0));
+      if (s?.short) {
+        acc += Math.max(
+          0,
+          (s.trimEnd ?? s.short.endTime ?? 0) -
+            (s.trimStart ?? s.short.startTime ?? 0),
+        );
+      }
     }
 
     let lastProgressUpdate = 0;
 
     const tick = () => {
-      if (!activeRef.current) return;
+      if (!playingRef.current) return;
 
-      const idx   = currentIndex;
+      const idx = currentIndexRef.current;
+      const m = mashupRef.current;
       const audio = audiosRef.current[idx];
-      const item  = mashup.shorts[idx];
-      if (!audio || !item) { rafRef.current = requestAnimationFrame(tick); return; }
+      const item = m?.shorts[idx];
+      if (!m || !audio || !item?.short) {
+        rafRef.current = requestAnimationFrame(tick);
+        return;
+      }
 
-      const start  = item.trimStart ?? item.short.startTime ?? 0;
-      const end    = item.trimEnd   ?? item.short.endTime   ?? audio.duration ?? 0;
-      const dur    = end - start;
+      const start = item.trimStart ?? item.short.startTime ?? 0;
+      const end = item.trimEnd ?? item.short.endTime ?? audio.duration ?? 0;
+      const dur = end - start;
 
-      // HARD STOP GUARD: If it played past the end boundary, pause it!
-      if (audio.currentTime >= end && end > 0) {
-        // We've hit the end of this track. Wait for transition or force end.
-        if (!crossfadingRef.current && idx < mashup.shorts.length - 1) {
+      // Hard stop / end-of-segment check
+      if (end > 0 && audio.currentTime >= end) {
+        if (!crossfadingRef.current && idx < m.shorts.length - 1) {
           crossfadingRef.current = true;
-          scheduleCrossfade(idx, idx + 1, item.transitionDuration ?? 2000, item.transitionType ?? 'crossfade');
-        } else if (idx === mashup.shorts.length - 1) {
+          scheduleCrossfade(
+            idx,
+            idx + 1,
+            item.transitionDuration ?? 2000,
+            item.transitionType ?? "crossfade",
+          );
+        } else if (idx === m.shorts.length - 1) {
           audio.pause();
+          playingRef.current = false;
           setIsPlaying(false);
+          setIsLoading(false);
           setProgress(100);
-          setTransitionState('idle');
+          setSegmentProgress(100);
+          setTransitionState("idle");
           setActiveTransitionType(null);
-          if (onEndRef.current) {
-            onEndRef.current();
-          }
-          return; // Stop RAF
+          releasePlayback("mashup", suspendSelfRef.current);
+          onEndRef.current?.();
+          return;
         }
       }
 
-      // Throttle Progress State Updates (Every 100ms) to fix React lag
       const nowMs = performance.now();
-      if (nowMs - lastProgressUpdate > 100) {
+      if (nowMs - lastProgressUpdate > 80) {
         lastProgressUpdate = nowMs;
-        const elapsed = cumulativeDurs[idx] + (audio.currentTime - start);
-        const shortPct = dur > 0 ? Math.max(0, Math.min(100, ((audio.currentTime - start) / dur) * 100)) : 0;
-        const newProgress = totalDur > 0 ? Math.max(0, Math.min(100, (elapsed / totalDur) * 100)) : shortPct;
-        
-        setProgress(p => (Math.abs(p - newProgress) > 0.1 ? newProgress : p));
+        const clampedSegTime = Math.max(0, audio.currentTime - start);
+        const segPct =
+          dur > 0 ? Math.max(0, Math.min(100, (clampedSegTime / dur) * 100)) : 0;
+        const elapsed = (cumulativeDurs[idx] ?? 0) + clampedSegTime;
+        const newProgress =
+          totalDur > 0
+            ? Math.max(0, Math.min(100, (elapsed / totalDur) * 100))
+            : segPct;
+
+        setSegmentProgress((p) => (Math.abs(p - segPct) > 0.2 ? segPct : p));
+        setProgress((p) => (Math.abs(p - newProgress) > 0.1 ? newProgress : p));
       }
 
-      // Trigger transition near end
-      const fadeDur   = item.transitionDuration ?? 2000;
+      // Trigger transition shortly before segment end
+      const fadeDur = item.transitionDuration ?? 2000;
       const remaining = end - audio.currentTime;
-      if (remaining <= fadeDur / 1000 + 0.1 && !crossfadingRef.current && idx < mashup.shorts.length - 1) {
+      if (
+        end > 0 &&
+        remaining <= fadeDur / 1000 + 0.1 &&
+        !crossfadingRef.current &&
+        idx < m.shorts.length - 1
+      ) {
         crossfadingRef.current = true;
-        scheduleCrossfade(idx, idx + 1, fadeDur, item.transitionType ?? 'crossfade');
+        scheduleCrossfade(
+          idx,
+          idx + 1,
+          fadeDur,
+          item.transitionType ?? "crossfade",
+        );
       }
 
       rafRef.current = requestAnimationFrame(tick);
     };
 
-    if (isPlaying) {
-      lastProgressUpdate = performance.now();
-      rafRef.current = requestAnimationFrame(tick);
-    }
-
+    lastProgressUpdate = performance.now();
+    rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [isPlaying, currentIndex, mashup, scheduleCrossfade]);
+  }, [isPlaying, mashupKey, scheduleCrossfade]);
 
-  // ── 5. Activate / Deactivate (shouldPlay prop) ──────────────────────────
+  // ── 5. Activate / Deactivate (`shouldPlay` prop for feed auto-play) ─────
   useEffect(() => {
-    if (!mashup || audiosRef.current.length === 0 || !audioCtxRef.current) return;
+    const prevShouldPlay = prevShouldPlayRef.current;
+    prevShouldPlayRef.current = shouldPlay;
+
+    const currentMashup = mashupRef.current;
     const ctx = audioCtxRef.current;
+    if (!currentMashup || !ctx) return;
 
     if (shouldPlay) {
+      syncWindowRef.current(currentIndexRef.current);
+      const idx = currentIndexRef.current;
+      const audio = audiosRef.current[idx];
+      const item = currentMashup.shorts[idx];
+      const attachment = attachmentsRef.current[idx];
+      if (!audio || !item?.short || !attachment) return;
+
+      playingRef.current = true;
+      setIsLoading(true);
       acquirePlayback("mashup", suspendSelfRef.current);
       if (ctx.state === "suspended") void ctx.resume();
-      const audio = audiosRef.current[currentIndex];
-      const item  = mashup.shorts[currentIndex];
-      const attachment = attachmentsRef.current[currentIndex];
-      if (!audio || !item || !attachment) return;
+
       let cancelled = false;
       void (async () => {
         try {
           await attachment.prime(item.trimStart ?? item.short.startTime ?? 0);
-          if (cancelled || !activeRef.current) return;
-          gainNodesRef.current[currentIndex].gain.value = item.volume ?? 1;
+          if (cancelled || !activeRef.current || !playingRef.current) return;
+          const g = gainNodesRef.current[idx];
+          if (g) g.gain.value = item.volume ?? 1;
           const pending = audio.play();
-          playPromisesRef.current[currentIndex] = pending;
+          playPromisesRef.current[idx] = pending;
           await pending;
-          if (cancelled || !activeRef.current) {
+          if (cancelled || !activeRef.current || !playingRef.current) {
             audio.pause();
             return;
           }
           setAutoplayBlocked(false);
+          setIsLoading(false);
           setIsPlaying(true);
-          const next = currentIndex + 1;
-          const nextItem = mashup.shorts[next];
-          if (nextItem && attachmentsRef.current[next]) {
-            void attachmentsRef.current[next].prime(
+
+          const nextIdx = idx + 1;
+          const nextItem = currentMashup.shorts[nextIdx];
+          if (nextItem?.short && attachmentsRef.current[nextIdx]) {
+            void attachmentsRef.current[nextIdx]?.prime(
               nextItem.trimStart ?? nextItem.short.startTime ?? 0,
             );
           }
         } catch (err) {
+          playingRef.current = false;
           setIsPlaying(false);
+          setIsLoading(false);
           if (isAutoplayBlocked(err)) setAutoplayBlocked(true);
           else if (!(err instanceof DOMException && err.name === "AbortError")) {
             console.warn("[MashupPlayer] play error:", err);
@@ -553,111 +684,229 @@ export const useMashupPlayer = (
       return () => {
         cancelled = true;
       };
-    } else {
+    }
+
+    // Only reset/stop when `shouldPlay` transitioned true -> false
+    if (prevShouldPlay && !shouldPlay) {
       const stopAll = () => {
-        clearStutterTimer();
+        playingRef.current = false;
+        clearTimers();
         audiosRef.current.forEach((a, i) => {
-          a?.pause();
-          if (gainNodesRef.current[i]) gainNodesRef.current[i].gain.value = 0;
-          const item = mashup.shorts[i];
-          if (item) a.currentTime = item.trimStart ?? item.short.startTime ?? 0;
-          if (filterNodesRef.current[i]) filterNodesRef.current[i]!.frequency.value = 22050;
+          if (!a) return;
+          a.pause();
+          const g = gainNodesRef.current[i];
+          if (g) g.gain.value = 0;
+          const item = currentMashup.shorts[i];
+          if (item?.short) {
+            try {
+              a.currentTime = item.trimStart ?? item.short.startTime ?? 0;
+            } catch {
+              /* media metadata not ready */
+            }
+          }
+          const f = filterNodesRef.current[i];
+          if (f) f.frequency.value = 22050;
         });
         playPromisesRef.current = playPromisesRef.current.map(() => null);
         crossfadingRef.current = false;
         setIsPlaying(false);
+        setIsLoading(false);
         setCurrentIndex(0);
+        currentIndexRef.current = 0;
         setProgress(0);
-        setTransitionState('idle');
+        setSegmentProgress(0);
+        setTransitionState("idle");
         setActiveTransitionType(null);
         cancelAnimationFrame(rafRef.current);
         releasePlayback("mashup", suspendSelfRef.current);
       };
+
       const pending = playPromisesRef.current.filter(Boolean);
       if (pending.length > 0) {
-        Promise.allSettled(pending).then(stopAll);
+        void Promise.allSettled(pending).then(stopAll);
       } else {
         stopAll();
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shouldPlay]);
+  }, [shouldPlay, mashupKey, clearTimers]);
 
-  // ── 6. togglePlay ────────────────────────────────────────────────────────
+  // ── 6. togglePlay (supports in-place pause & resume) ────────────────────
   const togglePlay = useCallback(() => {
-    if (!mashup || audiosRef.current.length === 0 || !audioCtxRef.current) return;
+    const currentMashup = mashupRef.current;
     const ctx = audioCtxRef.current;
-    if (isPlaying) {
-      audiosRef.current.forEach(a => a?.pause());
-      setIsPlaying(false);
-      releasePlayback("mashup", suspendSelfRef.current);
-    } else {
-      setAutoplayBlocked(false);
-      acquirePlayback("mashup", suspendSelfRef.current);
-      if (ctx.state === "suspended") void ctx.resume();
-      const audio = audiosRef.current[currentIndex];
-      const item  = mashup.shorts[currentIndex];
-      const attachment = attachmentsRef.current[currentIndex];
-      if (!audio || !item || !attachment) return;
-      void (async () => {
-        try {
-          await attachment.prime(item.trimStart ?? item.short.startTime ?? 0);
-          gainNodesRef.current[currentIndex].gain.value = item.volume ?? 1;
-          const pending = audio.play();
-          playPromisesRef.current[currentIndex] = pending;
-          await pending;
-          setAutoplayBlocked(false);
-          setIsPlaying(true);
-        } catch (err) {
-          setIsPlaying(false);
-          if (isAutoplayBlocked(err)) setAutoplayBlocked(true);
-        }
-      })();
-    }
-  }, [isPlaying, currentIndex, mashup]);
+    if (!currentMashup || !ctx) return;
 
-  // ── 7. skipTo ────────────────────────────────────────────────────────────
+    if (isPlaying || playingRef.current) {
+      playingRef.current = false;
+      clearTimers();
+      audiosRef.current.forEach((a) => a?.pause());
+      setIsPlaying(false);
+      setIsLoading(false);
+      releasePlayback("mashup", suspendSelfRef.current);
+      return;
+    }
+
+    const idx = currentIndexRef.current;
+    syncWindowRef.current(idx);
+    const audio = audiosRef.current[idx];
+    const item = currentMashup.shorts[idx];
+    const attachment = attachmentsRef.current[idx];
+    if (!audio || !item?.short || !attachment) return;
+
+    setAutoplayBlocked(false);
+    setIsLoading(true);
+    playingRef.current = true;
+    acquirePlayback("mashup", suspendSelfRef.current);
+    // Resume AudioContext synchronously inside the user gesture
+    if (ctx.state === "suspended") void ctx.resume();
+
+    const start = item.trimStart ?? item.short.startTime ?? 0;
+    const end = item.trimEnd ?? item.short.endTime ?? 0;
+    const canResumeInPlace =
+      audio.readyState >= 2 &&
+      audio.currentTime >= start &&
+      (end <= start || audio.currentTime < end - 0.5);
+
+    void (async () => {
+      try {
+        if (!canResumeInPlace) {
+          await attachment.prime(start);
+        }
+        if (!playingRef.current) {
+          setIsLoading(false);
+          return;
+        }
+        const g = gainNodesRef.current[idx];
+        if (g) g.gain.value = item.volume ?? 1;
+        const pending = audio.play();
+        playPromisesRef.current[idx] = pending;
+        await pending;
+        if (!playingRef.current) {
+          audio.pause();
+          setIsLoading(false);
+          return;
+        }
+        setAutoplayBlocked(false);
+        setIsLoading(false);
+        setIsPlaying(true);
+      } catch (err) {
+        playingRef.current = false;
+        setIsPlaying(false);
+        setIsLoading(false);
+        if (isAutoplayBlocked(err)) setAutoplayBlocked(true);
+        else if (!(err instanceof DOMException && err.name === "AbortError")) {
+          console.warn("[MashupPlayer] togglePlay error:", err);
+        }
+      }
+    })();
+  }, [isPlaying, clearTimers]);
+
+  // ── 7. skipTo (supports explicit autoPlay) ──────────────────────────────
   const skipTo = useCallback(
-    (idx: number) => {
-      if (!mashup || idx < 0 || idx >= mashup.shorts.length) return;
-      clearStutterTimer();
-      syncWindowRef.current(idx);
+    (idx: number, autoPlay?: boolean) => {
+      const currentMashup = mashupRef.current;
+      const ctx = audioCtxRef.current;
+      if (!currentMashup || !ctx) return;
+      if (idx < 0 || idx >= currentMashup.shorts.length) return;
+
+      const shouldStart = autoPlay ?? (isPlaying || playingRef.current);
+
+      clearTimers();
       audiosRef.current.forEach((a, i) => {
         a?.pause();
-        if (gainNodesRef.current[i]) gainNodesRef.current[i].gain.value = 0;
-        if (filterNodesRef.current[i]) filterNodesRef.current[i]!.frequency.value = 22050;
+        const g = gainNodesRef.current[i];
+        if (g) g.gain.value = 0;
+        const f = filterNodesRef.current[i];
+        if (f) f.frequency.value = 22050;
       });
       crossfadingRef.current = false;
-      setTransitionState('idle');
+      setTransitionState("idle");
       setActiveTransitionType(null);
 
+      syncWindowRef.current(idx);
+      currentIndexRef.current = idx;
+      setCurrentIndex(idx);
+      setSegmentProgress(0);
+
+      // Compute starting overall progress % for immediate UI feedback
+      const totalDur = currentMashup.shorts.reduce((acc, s) => {
+        if (!s?.short) return acc;
+        return (
+          acc +
+          Math.max(
+            0,
+            (s.trimEnd ?? s.short.endTime ?? 0) -
+              (s.trimStart ?? s.short.startTime ?? 0),
+          )
+        );
+      }, 0);
+      let elapsedBefore = 0;
+      for (let i = 0; i < idx; i++) {
+        const s = currentMashup.shorts[i];
+        if (s?.short) {
+          elapsedBefore += Math.max(
+            0,
+            (s.trimEnd ?? s.short.endTime ?? 0) -
+              (s.trimStart ?? s.short.startTime ?? 0),
+          );
+        }
+      }
+      setProgress(totalDur > 0 ? Math.min(100, (elapsedBefore / totalDur) * 100) : 0);
+
       const audio = audiosRef.current[idx];
-      const item  = mashup.shorts[idx];
+      const item = currentMashup.shorts[idx];
       const attachment = attachmentsRef.current[idx];
-      if (!audio || !item || !attachment) return;
+      if (!audio || !item?.short || !attachment) return;
+
+      if (shouldStart) {
+        playingRef.current = true;
+        setIsLoading(true);
+        setAutoplayBlocked(false);
+        acquirePlayback("mashup", suspendSelfRef.current);
+        if (ctx.state === "suspended") void ctx.resume();
+      } else {
+        playingRef.current = false;
+        setIsPlaying(false);
+        setIsLoading(false);
+      }
 
       void (async () => {
         try {
           await attachment.prime(item.trimStart ?? item.short.startTime ?? 0);
         } catch {
-          /* seek best-effort */
+          /* best-effort seek */
         }
-        gainNodesRef.current[idx].gain.value = item.volume ?? 1;
-        if (isPlaying) {
-          const pending = audio.play().catch((err) => {
+        const g = gainNodesRef.current[idx];
+        if (g) g.gain.value = item.volume ?? 1;
+        if (shouldStart && playingRef.current) {
+          try {
+            const pending = audio.play();
+            playPromisesRef.current[idx] = pending;
+            await pending;
+            if (!playingRef.current) {
+              audio.pause();
+              setIsLoading(false);
+              return;
+            }
+            setIsLoading(false);
+            setIsPlaying(true);
+          } catch (err) {
+            playingRef.current = false;
+            setIsPlaying(false);
+            setIsLoading(false);
             if (isAutoplayBlocked(err)) setAutoplayBlocked(true);
-          });
-          playPromisesRef.current[idx] = pending;
+          }
         }
       })();
-      setCurrentIndex(idx);
     },
-    [mashup, isPlaying],
+    [isPlaying, clearTimers],
   );
 
   return {
     isPlaying,
+    isLoading,
     progress,
+    segmentProgress,
     currentIndex,
     transitionState,
     activeTransitionType,

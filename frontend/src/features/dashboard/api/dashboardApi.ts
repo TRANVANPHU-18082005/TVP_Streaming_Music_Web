@@ -1,6 +1,7 @@
 // features/dashboard/api/dashboardApi.ts
 
 import {
+  CatalogHealthMetrics,
   DashboardData,
   DashboardRange,
   DashboardResponse,
@@ -14,8 +15,15 @@ export const dashboardApi = {
     const response = await api.get<DashboardResponse>("/dashboard/analytics", {
       params: { range },
     });
-    // Backend trả về { status, data: DashboardData }
-    // DashboardData bây giờ bao gồm cả _meta.isStale
+    return response.data.data;
+  },
+  refreshCatalogHealth: async (): Promise<CatalogHealthMetrics | null> => {
+    const response = await api.get<{
+      status: string;
+      data: CatalogHealthMetrics | null;
+    }>("/dashboard/catalog-health", {
+      params: { refresh: 1 },
+    });
     return response.data.data;
   },
 };

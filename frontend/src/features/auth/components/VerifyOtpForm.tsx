@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Disc, ArrowLeft, RotateCw, Smartphone } from "lucide-react";
+import { ArrowLeft, RotateCw, Smartphone, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -11,33 +11,7 @@ import authApi from "@/features/auth/api/authApi";
 import { login } from "@/features/auth/slice/authSlice";
 import type { ApiErrorResponse } from "@/types";
 import { useAppDispatch } from "@/store/hooks";
-
-// ============================================================================
-// 1. COMPONENT BUTTON (UI)
-// ============================================================================
-const Button: React.FC<
-  React.ButtonHTMLAttributes<HTMLButtonElement> & {
-    variant?: "neon" | "outline" | "ghost";
-    isLoading?: boolean;
-  }
-> = ({ children, className, variant = "neon", isLoading, ...props }) => {
-  const baseStyles =
-    "relative group w-full h-12 rounded-2xl font-semibold text-sm transition-all duration-300 active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed overflow-hidden flex items-center justify-center";
-  const variants = {
-    neon: "bg-white text-black hover:bg-gray-100 shadow-lg shadow-white/5 border border-transparent",
-    outline:
-      "bg-transparent border border-white/10 text-gray-300 hover:text-white hover:bg-white/5 hover:border-white/20",
-    ghost: "bg-transparent text-gray-400 hover:text-white",
-  };
-  return (
-    <button className={cn(baseStyles, variants[variant], className)} {...props}>
-      <span className="relative flex items-center justify-center gap-2">
-        {isLoading && <Disc className="animate-spin h-4 w-4" />}
-        {children}
-      </span>
-    </button>
-  );
-};
+import { Button } from "@/components/ui/button";
 
 // ============================================================================
 // 2. COMPONENT OTP INPUT (CONTROLLED)
@@ -99,25 +73,25 @@ const OtpInput: React.FC<{
             >
               <div
                 className={cn(
-                  "absolute -inset-0.5 bg-gradient-to-r from-indigo-500/40 to-purple-500/40 rounded-xl blur transition-opacity duration-300",
+                  "absolute -inset-0.5 bg-gradient-to-r from-primary/40 to-wave-2/40 rounded-xl blur transition-opacity duration-300",
                   isActive ? "opacity-100" : "opacity-0",
                 )}
               />
               <div
                 className={cn(
-                  "relative w-full h-full rounded-xl border flex items-center justify-center transition-all duration-200 shadow-inner backdrop-blur-sm",
-                  "text-lg sm:text-2xl font-bold",
+                  "relative w-full h-full rounded-xl border flex items-center justify-center transition-all duration-200 backdrop-blur-sm",
+                  "text-lg sm:text-2xl font-bold font-mono",
                   isFilled
-                    ? "bg-white/10 border-indigo-500/50 text-white shadow-indigo-500/10"
-                    : "bg-white/5 border-white/10 text-gray-400",
+                    ? "bg-primary/10 border-primary/50 text-foreground shadow-glow-xs"
+                    : "bg-surface-1 border-border text-muted-foreground",
                   isActive &&
-                  "border-white/30 bg-white/10 ring-1 ring-white/20",
+                  "border-ring bg-surface-2 ring-1 ring-ring/40",
                 )}
               >
                 {digit}
                 {isActive && !isFilled && (
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <div className="w-0.5 h-1/2 bg-indigo-400 animate-pulse rounded-full" />
+                    <div className="w-0.5 h-1/2 bg-primary animate-pulse rounded-full" />
                   </div>
                 )}
               </div>
@@ -165,23 +139,23 @@ const ResendTimer = ({
         <button
           onClick={handleClick}
           disabled={isLoading}
-          className="group flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 transition-all active:scale-95 disabled:opacity-50"
+          className="group flex items-center gap-2 px-4 py-2 rounded-full bg-surface-2 hover:bg-accent border border-border transition-all active:scale-95 disabled:opacity-50"
         >
-          <div className="p-1 rounded-full bg-indigo-500/20 text-indigo-400 group-hover:text-indigo-300 group-hover:bg-indigo-500/30 transition-colors">
+          <div className="p-1 rounded-full bg-primary/15 text-primary group-hover:bg-primary/25 transition-colors">
             {isLoading ? (
-              <Disc className="w-4 h-4 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
               <RotateCw className="w-4 h-4" />
             )}
           </div>
-          <span className="text-sm font-medium text-gray-300 group-hover:text-white">
+          <span className="text-sm font-medium text-foreground">
             Nhấn để gửi lại mã
           </span>
         </button>
       ) : (
-        <div className="flex items-center gap-2 text-sm text-gray-500">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <span>Gửi lại mã sau</span>
-          <span className="font-mono font-medium text-indigo-400 w-[4ch]">
+          <span className="font-mono font-medium text-primary w-[4ch] tabular-nums">
             00:{timeLeft.toString().padStart(2, "0")}
           </span>
         </div>
@@ -280,27 +254,25 @@ const VerifyOtpForm: React.FC<VerifyOtpFormProps> = ({ email }) => {
 
 
   return (
-    <div className="animate-fade-in-up w-full flex flex-col h-full sm:h-auto min-h-[60vh] sm:min-h-0">
-      {/* Nút Back */}
+    <div className="animate-fade-up w-full flex flex-col h-full sm:h-auto min-h-[60vh] sm:min-h-0">
       <button
         onClick={() => navigate("/login")}
-        className="flex items-center text-gray-400 hover:text-white mb-6 sm:mb-8 transition-colors group shrink-0"
+        className="flex items-center text-muted-foreground hover:text-foreground mb-6 sm:mb-8 transition-colors group shrink-0 text-sm"
       >
         <ArrowLeft className="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" />
         Trở về
       </button>
 
-      {/* Header Text */}
       <div className="mb-8 text-center lg:text-left shrink-0">
-        <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-white/10 mb-4 border border-white/10 lg:hidden">
-          <Smartphone className="w-6 h-6 text-white" />
+        <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 mb-4 border border-primary/20 lg:hidden">
+          <Smartphone className="w-6 h-6 text-primary" />
         </div>
-        <h1 className="text-3xl font-bold mb-3 tracking-tight">
+        <h1 className="font-display text-3xl font-bold mb-3 tracking-tight text-foreground">
           Xác thực tài khoản
         </h1>
-        <p className="text-gray-400 text-sm">
+        <p className="text-muted-foreground text-sm">
           Chúng tôi đã gửi mã gồm 6 chữ số đến{" "}
-          <span className="text-white font-medium">
+          <span className="text-foreground font-medium">
             {email || "your email"}
           </span>
           .
@@ -308,8 +280,6 @@ const VerifyOtpForm: React.FC<VerifyOtpFormProps> = ({ email }) => {
         </p>
       </div>
 
-      {/* ✨ THAY ĐỔI 2: Phần Input + Button căn giữa dọc màn hình trên mobile */}
-      {/* flex-1 flex flex-col justify-center: Đẩy phần này ra giữa không gian còn trống */}
       <div className="space-y-8 flex-1 flex flex-col justify-center sm:block sm:flex-none">
         <div className="flex justify-center w-full">
           <OtpInput
@@ -323,16 +293,17 @@ const VerifyOtpForm: React.FC<VerifyOtpFormProps> = ({ email }) => {
         <div className="pt-2">
           <Button
             type="button"
-            isLoading={isLoading}
+            variant="brand"
+            size="lg"
+            loading={isLoading}
             disabled={isLoading || otp.length < 6}
             onClick={() => executeVerify(otp)}
-            className="shadow-xl shadow-indigo-500/20"
+            className="w-full h-12 rounded-2xl font-semibold"
           >
             {isLoading ? "Xác thực..." : "Xác thực & Tiếp tục"}
           </Button>
         </div>
 
-        {/* Timer đẩy xuống dưới cùng chút cho thoáng */}
         <div className="pb-4 sm:pb-0">
           <ResendTimer onResend={handleResend} isLoading={resendLoading} />
         </div>

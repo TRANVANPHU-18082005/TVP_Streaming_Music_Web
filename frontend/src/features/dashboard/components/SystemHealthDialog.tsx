@@ -63,7 +63,7 @@ export const SystemHealthDialog = ({
                 "p-3 rounded-xl border-2 shadow-sm transition-colors",
                 hasErrors
                   ? "bg-destructive/10 text-destructive border-destructive/20 animate-pulse"
-                  : "bg-emerald-500/10 text-emerald-600 border-emerald-500/20",
+                  : "bg-success/10 text-success border-success/20",
               )}
             >
               {hasErrors ? (
@@ -82,13 +82,13 @@ export const SystemHealthDialog = ({
                     <span
                       className={cn(
                         "animate-ping absolute inline-flex h-full w-full rounded-full opacity-75",
-                        hasErrors ? "bg-red-400" : "bg-emerald-400",
+                        hasErrors ? "bg-destructive/75" : "bg-success/75",
                       )}
                     />
                     <span
                       className={cn(
                         "relative inline-flex rounded-full h-2 w-2",
-                        hasErrors ? "bg-red-500" : "bg-emerald-500",
+                        hasErrors ? "bg-destructive" : "bg-success",
                       )}
                     />
                   </span>
@@ -96,7 +96,7 @@ export const SystemHealthDialog = ({
                 </p>
                 {/* NEW: SWR stale indicator */}
                 {isStale && (
-                  <span className="flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded-full">
+                  <span className="flex items-center gap-1 text-[11px] font-semibold text-warning bg-warning/10 border border-warning/30 px-2 py-0.5 rounded-full">
                     <Clock className="w-3 h-3" />
                     Đang cập nhật...
                   </span>
@@ -109,8 +109,8 @@ export const SystemHealthDialog = ({
             className={cn(
               "hidden sm:flex px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border",
               hasErrors
-                ? "bg-red-50 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800"
-                : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-800",
+                ? "bg-destructive/10 text-destructive border-destructive/30"
+                : "bg-success/10 text-success border-success/30",
             )}
           >
             {hasErrors ? "Attention Needed" : "All Systems Operational"}
@@ -131,14 +131,14 @@ export const SystemHealthDialog = ({
                 <SectionCard
                   icon={HardDrive}
                   title="Storage & Content Delivery"
-                  iconColor="text-blue-500"
+                  iconColor="text-info"
                 >
                   <div className="space-y-6">
                     {/* B2 */}
                     <div className="space-y-2">
                       <div className="flex justify-between items-center">
                         <div className="flex items-center gap-2">
-                          <div className="p-1.5 bg-blue-100 dark:bg-blue-900/30 rounded text-blue-600">
+                          <div className="p-1.5 bg-info/15 rounded text-info">
                             <Database className="w-3.5 h-3.5" />
                           </div>
                           <span className="text-sm font-semibold text-foreground">
@@ -152,24 +152,24 @@ export const SystemHealthDialog = ({
 
                       {/* NEW: Audio / Image breakdown thay vì chỉ dbReadable */}
                       <div className="grid grid-cols-2 gap-2">
-                        <div className="flex items-center gap-2 px-3 py-2 bg-violet-50 dark:bg-violet-900/20 rounded-lg border border-violet-200 dark:border-violet-800">
-                          <FileAudio className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
+                        <div className="flex items-center gap-2 px-3 py-2 bg-wave-1/10 rounded-lg border border-wave-1/25">
+                          <FileAudio className="w-3.5 h-3.5 text-wave-1 shrink-0" />
                           <div className="min-w-0">
-                            <p className="text-[10px] text-violet-600 dark:text-violet-400 font-bold uppercase tracking-wide">
+                            <p className="text-[10px] text-wave-1 font-bold uppercase tracking-wide">
                               Audio
                             </p>
-                            <p className="font-mono text-xs font-black text-violet-900 dark:text-violet-100 truncate">
+                            <p className="font-mono text-xs font-black text-foreground truncate">
                               {data.storage.audioReadable}
                             </p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 px-3 py-2 bg-pink-50 dark:bg-pink-900/20 rounded-lg border border-pink-200 dark:border-pink-800">
-                          <Image className="w-3.5 h-3.5 text-pink-600 dark:text-pink-400 shrink-0" />
+                        <div className="flex items-center gap-2 px-3 py-2 bg-wave-2/10 rounded-lg border border-wave-2/25">
+                          <Image className="w-3.5 h-3.5 text-wave-2 shrink-0" />
                           <div className="min-w-0">
-                            <p className="text-[10px] text-pink-600 dark:text-pink-400 font-bold uppercase tracking-wide">
+                            <p className="text-[10px] text-wave-2 font-bold uppercase tracking-wide">
                               Images
                             </p>
-                            <p className="font-mono text-xs font-black text-pink-900 dark:text-pink-100 truncate">
+                            <p className="font-mono text-xs font-black text-foreground truncate">
                               {data.storage.imageReadable}
                             </p>
                           </div>
@@ -183,7 +183,7 @@ export const SystemHealthDialog = ({
                     <div className="space-y-3">
                       <div className="flex justify-between items-center">
                         <div className="flex items-center gap-2">
-                          <div className="p-1.5 bg-orange-100 dark:bg-orange-900/30 rounded text-orange-600">
+                          <div className="p-1.5 bg-wave-4/15 rounded text-wave-4">
                             <CloudLightning className="w-3.5 h-3.5" />
                           </div>
                           <span className="text-sm font-semibold text-foreground">
@@ -211,11 +211,11 @@ export const SystemHealthDialog = ({
                                 className={cn(
                                   "h-full transition-all duration-700 ease-out rounded-full",
                                   data.storage.cloudinary.bandwidth.percent > 90
-                                    ? "bg-gradient-to-r from-red-500 to-red-600"
+                                    ? "bg-destructive"
                                     : data.storage.cloudinary.bandwidth
                                           .percent > 70
-                                      ? "bg-gradient-to-r from-amber-400 to-amber-500"
-                                      : "bg-gradient-to-r from-blue-400 to-blue-600",
+                                      ? "bg-warning"
+                                      : "bg-info",
                                 )}
                                 style={{
                                   width: `${Math.min(
@@ -263,7 +263,7 @@ export const SystemHealthDialog = ({
                 <SectionCard
                   icon={Cpu}
                   title="Redis Cache"
-                  iconColor="text-red-500"
+                  iconColor="text-destructive"
                 >
                   <div className="space-y-4">
                     {/* Queue Worker detail */}
@@ -339,7 +339,7 @@ export const SystemHealthDialog = ({
                         </div>
                       </div>
                     ) : (
-                      <div className="flex items-center justify-center gap-2 text-amber-600 bg-amber-50 dark:bg-amber-900/10 p-3 rounded-lg text-sm border border-amber-200 dark:border-amber-800">
+                      <div className="flex items-center justify-center gap-2 text-warning bg-warning/10 p-3 rounded-lg text-sm border border-warning/30">
                         <AlertTriangle className="w-4 h-4" />
                         <span className="font-medium">
                           Chưa có số liệu Upstash
@@ -360,7 +360,7 @@ export const SystemHealthDialog = ({
                 <SectionCard
                   icon={Server}
                   title="Job Queue (BullMQ)"
-                  iconColor="text-purple-500"
+                  iconColor="text-primary"
                 >
                   <div className="space-y-3">
                     <div className="grid grid-cols-3 gap-3">
@@ -401,7 +401,7 @@ export const SystemHealthDialog = ({
                     {/* NEW: Retry Failed Jobs button */}
                     {data.queue.failed > 0 && (
                       <div className="space-y-2">
-                        <div className="p-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-xs text-red-600 dark:text-red-400 flex items-center gap-2">
+                        <div className="p-2 bg-destructive/10 border border-destructive/30 rounded-lg text-xs text-destructive flex items-center gap-2">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             {data.queue.failed} job
@@ -419,7 +419,7 @@ export const SystemHealthDialog = ({
                 <SectionCard
                   icon={Activity}
                   title="Track Status Pipeline"
-                  iconColor="text-indigo-500"
+                  iconColor="text-wave-1"
                 >
                   <div className="space-y-1">
                     <PipelineRow
@@ -488,9 +488,9 @@ const StorageVelocityBlock = ({
       className={cn(
         "rounded-xl border p-3 space-y-2 transition-colors",
         isUrgent
-          ? "bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-800"
+          ? "bg-destructive/10 border-destructive/30"
           : isWarn
-            ? "bg-amber-50 dark:bg-amber-900/10 border-amber-200 dark:border-amber-800"
+            ? "bg-warning/10 border-warning/30"
             : "bg-muted/40 border-border/60",
       )}
     >
@@ -499,9 +499,9 @@ const StorageVelocityBlock = ({
           className={cn(
             "w-3.5 h-3.5 shrink-0",
             isUrgent
-              ? "text-red-600 dark:text-red-400"
+              ? "text-destructive"
               : isWarn
-                ? "text-amber-600 dark:text-amber-400"
+                ? "text-warning"
                 : "text-muted-foreground",
           )}
         />
@@ -509,9 +509,9 @@ const StorageVelocityBlock = ({
           className={cn(
             "text-[11px] font-bold uppercase tracking-wider",
             isUrgent
-              ? "text-red-700 dark:text-red-400"
+              ? "text-destructive"
               : isWarn
-                ? "text-amber-700 dark:text-amber-400"
+                ? "text-warning"
                 : "text-muted-foreground",
           )}
         >
@@ -532,9 +532,9 @@ const StorageVelocityBlock = ({
               className={cn(
                 "font-bold text-right",
                 isUrgent
-                  ? "text-red-700 dark:text-red-400"
+                  ? "text-destructive"
                   : isWarn
-                    ? "text-amber-700 dark:text-amber-400"
+                    ? "text-warning"
                     : "text-foreground",
               )}
             >
@@ -601,7 +601,7 @@ const RetryFailedButton = ({
       size="sm"
       onClick={handleRetry}
       disabled={loading}
-      className="w-full h-9 text-xs font-bold gap-2 border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:border-red-400 transition-all"
+      className="w-full h-9 text-xs font-bold gap-2 border-destructive/30 text-destructive hover:bg-destructive/10 hover:border-destructive/50 transition-all"
     >
       {loading ? (
         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -633,11 +633,11 @@ const RedisMetricCell = ({
 }) => {
   const valueColor =
     semantic === "good"
-      ? "text-emerald-700 dark:text-emerald-400"
+      ? "text-success"
       : semantic === "warn"
-        ? "text-amber-700 dark:text-amber-400"
+        ? "text-warning"
         : semantic === "bad"
-          ? "text-red-700 dark:text-red-400"
+          ? "text-destructive"
           : "text-foreground";
 
   return (
@@ -645,7 +645,7 @@ const RedisMetricCell = ({
       className={cn(
         "relative flex flex-col gap-1 p-3 bg-card rounded-xl border shadow-sm transition-colors",
         alert
-          ? "border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-900/10"
+          ? "border-warning/40 bg-warning/10"
           : "border-border",
       )}
       title={alert && alertText ? alertText : undefined}
@@ -663,7 +663,7 @@ const RedisMetricCell = ({
         {value}
       </span>
       {alert && alertText && (
-        <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium leading-tight">
+        <span className="text-[10px] text-warning font-medium leading-tight">
           {alertText}
         </span>
       )}
@@ -690,7 +690,7 @@ const SectionCard = ({
     <div className="flex items-center gap-3 mb-5 pb-3 border-b border-border/60">
       <div
         className={cn(
-          "p-2 rounded-lg bg-background shadow-sm ring-1 ring-inset ring-gray-200 dark:ring-gray-800",
+          "p-2 rounded-lg bg-background shadow-sm ring-1 ring-inset ring-border",
           iconColor,
         )}
       >
@@ -716,11 +716,9 @@ const QueueMetric = ({
   alert?: boolean;
 }) => {
   const themeStyles = {
-    emerald:
-      "bg-emerald-50 dark:bg-emerald-900/10 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400",
-    amber:
-      "bg-amber-50 dark:bg-amber-900/10 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400",
-    red: "bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-800 text-red-700 dark:text-red-400",
+    emerald: "bg-success/10 border-success/30 text-success",
+    amber: "bg-warning/10 border-warning/30 text-warning",
+    red: "bg-destructive/10 border-destructive/30 text-destructive",
   };
 
   return (
@@ -728,7 +726,7 @@ const QueueMetric = ({
       className={cn(
         "flex flex-col items-center justify-center p-3 rounded-xl border transition-all duration-300",
         themeStyles[theme],
-        alert && "animate-pulse ring-2 ring-red-500/50",
+        alert && "animate-pulse ring-2 ring-destructive/50",
       )}
     >
       <span className="text-[10px] uppercase font-bold opacity-80 mb-1 tracking-wide">
@@ -757,19 +755,17 @@ const PipelineRow = ({
   alert?: boolean;
 }) => {
   const activeIconColor = {
-    emerald: "text-emerald-500",
-    blue: "text-blue-500",
-    red: "text-red-500",
-    amber: "text-amber-500",
+    emerald: "text-success",
+    blue: "text-info",
+    red: "text-destructive",
+    amber: "text-warning",
   }[theme];
 
   const badgeStyle = {
-    emerald:
-      "text-emerald-700 bg-emerald-100/50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-900/20 dark:border-emerald-800",
-    blue: "text-blue-700 bg-blue-100/50 border-blue-200 dark:text-blue-400 dark:bg-blue-900/20 dark:border-blue-800",
-    red: "text-red-700 bg-red-100/50 border-red-200 dark:text-red-400 dark:bg-red-900/20 dark:border-red-800",
-    amber:
-      "text-amber-700 bg-amber-100/50 border-amber-200 dark:text-amber-400 dark:bg-amber-900/20 dark:border-amber-800",
+    emerald: "text-success bg-success/10 border-success/30",
+    blue: "text-info bg-info/10 border-info/30",
+    red: "text-destructive bg-destructive/10 border-destructive/30",
+    amber: "text-warning bg-warning/10 border-warning/30",
   }[theme];
 
   return (
@@ -777,8 +773,7 @@ const PipelineRow = ({
       className={cn(
         "flex justify-between items-center p-3 rounded-xl transition-colors border",
         "bg-background border-border/40 hover:border-border hover:bg-muted/30",
-        alert &&
-          "bg-red-50/50 border-red-200 dark:bg-red-900/10 dark:border-red-900/50",
+        alert && "bg-destructive/5 border-destructive/30",
       )}
     >
       <div className="flex items-center gap-3">
@@ -792,7 +787,7 @@ const PipelineRow = ({
         <span
           className={cn(
             "text-sm font-semibold",
-            alert ? "text-red-700 dark:text-red-400" : "text-foreground/80",
+            alert ? "text-destructive" : "text-foreground/80",
           )}
         >
           {label}
@@ -819,14 +814,14 @@ const StatusBadge = ({ status }: { status: string }) => {
       className={cn(
         "text-[10px] px-2 py-1 rounded-full border flex items-center gap-1.5 uppercase font-bold tracking-wider",
         isOnline
-          ? "bg-emerald-100/50 border-emerald-200 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-800"
-          : "bg-red-100/50 border-red-200 text-red-700 dark:bg-red-500/10 dark:text-red-400 dark:border-red-800",
+          ? "bg-success/10 border-success/30 text-success"
+          : "bg-destructive/10 border-destructive/30 text-destructive",
       )}
     >
       <span
         className={cn(
           "w-1.5 h-1.5 rounded-full",
-          isOnline ? "bg-emerald-500" : "bg-red-500",
+          isOnline ? "bg-success" : "bg-destructive",
         )}
       />
       {status}

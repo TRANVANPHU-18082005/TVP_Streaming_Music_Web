@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import { Loader2, Pause, Play } from "lucide-react";
 import { prefersReducedMotion } from "@/utils/playerLayout";
+import { cn } from "@/lib/utils";
 
 interface LazyImageProps {
   src: string;
@@ -11,6 +12,7 @@ interface LazyImageProps {
   isCurrentPlaying?: boolean;
   isLoading?: boolean;
   onClick: (e: React.MouseEvent) => void;
+  className?: string;
 }
 
 const LazyImage = memo(
@@ -21,6 +23,7 @@ const LazyImage = memo(
     isCurrentPlaying,
     isLoading,
     onClick,
+    className,
   }: LazyImageProps) => {
     const [loaded, setLoaded] = useState(false);
     const [inView, setInView] = useState(false);
@@ -49,7 +52,10 @@ const LazyImage = memo(
         role="button"
         tabIndex={-1}
         aria-hidden="true"
-        className="relative size-10 shrink-0 overflow-hidden rounded-md cursor-pointer select-none"
+        className={cn(
+          "relative size-10 shrink-0 overflow-hidden rounded-md cursor-pointer select-none",
+          className,
+        )}
         style={{
           transition: prefersReducedMotion ? "none" : "box-shadow 0.2s ease",
           boxShadow: isActive
@@ -90,7 +96,7 @@ const LazyImage = memo(
               }}
             />
             <motion.div
-              className="absolute inset-0 flex items-center justify-center dark:bg-black/40 bg-black/30 backdrop-blur-[1px]"
+              className="absolute inset-0 flex items-center justify-center bg-media-bg/50 backdrop-blur-[1px]"
               initial={{ opacity: 0 }}
               whileHover={{ opacity: 1 }}
               animate={{
@@ -103,11 +109,11 @@ const LazyImage = memo(
             >
               <AnimatePresence mode="wait">
                 {isLoading ? (
-                  <Loader2 className="size-4 text-white animate-spin" />
+                  <Loader2 className="size-4 text-media-fg animate-spin" />
                 ) : isCurrentPlaying ? (
-                  <Pause className="size-4 text-white fill-white" />
+                  <Pause className="size-4 text-media-fg fill-media-fg" />
                 ) : (
-                  <Play className="size-4 text-white fill-white ml-0.5" />
+                  <Play className="size-4 text-media-fg fill-media-fg ml-0.5" />
                 )}
               </AnimatePresence>
             </motion.div>

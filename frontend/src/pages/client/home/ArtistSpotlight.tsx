@@ -53,28 +53,16 @@ const ArtistSpotlightHeader = memo(
   ({ viewAllHref }: { viewAllHref: string }) => (
     <div className="flex items-start justify-between gap-4 mb-7 sm:mb-8">
       <div className="flex flex-col gap-2">
-        {/* Eyebrow — wave-4 gold tint */}
         <div className="flex items-center gap-2">
-          <div
-            className="flex items-center justify-center size-6 rounded-md"
-            style={{
-              background: "hsl(var(--wave-9) / 0.14)",
-              color: "hsl(var(--wave-9))",
-            }}
-          >
-            <Users className="size-3.5" />
+          <div className="flex items-center justify-center size-6 rounded-md bg-primary/12 text-primary border border-primary/20">
+            <Users className="size-3.5" aria-hidden="true" />
           </div>
-          <span
-            className="text-overline"
-            style={{ color: "hsl(var(--wave-9))" }}
-          >
-            Tiêu điểm
-          </span>
+          <span className="text-overline text-primary">Tiêu điểm</span>
         </div>
 
         <h2
           id="artist-spotlight-heading"
-          className="text-section-title text-foreground leading-tight"
+          className="text-section-title font-display text-foreground leading-tight"
         >
           Nghệ sĩ nổi bật
         </h2>
@@ -86,15 +74,11 @@ const ArtistSpotlightHeader = memo(
 
       <Link
         to={viewAllHref}
-        className={cn(
-          "group flex items-center gap-1.5 shrink-0 mt-1",
-          "text-sm font-medium text-wave-9 opacity-70",
-          "hover:text-wave-9 transition-colors duration-200 hover:opacity-100",
-        )}
+        className="group inline-flex items-center gap-1.5 shrink-0 mt-1 rounded-full px-3 py-1.5 text-xs sm:text-sm font-semibold text-primary bg-primary/[0.06] border border-primary/15 hover:bg-primary/12 hover:border-primary/30 transition-colors"
         aria-label="Xem tất cả nghệ sĩ nổi bật"
       >
         <span>Xem tất cả</span>
-        <ChevronRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+        <ChevronRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
       </Link>
     </div>
   ),
@@ -114,13 +98,13 @@ const SkeletonGrid = memo(({ count }: { count: number }) => (
       aria-busy="true"
     >
       {Array.from({ length: 3 }).map((_, i) => (
-        <div key={i} className="w-[160px] sm:w-[180px] shrink-0 space-y-3">
-          <div
-            className="skeleton skeleton-avatar w-full"
-            style={{ aspectRatio: "1/1", borderRadius: "50%" }}
-          />
-          <div className="skeleton skeleton-text w-2/3 mx-auto" />
-          <div className="skeleton skeleton-text w-1/3 mx-auto" />
+        <div key={i} className="w-[160px] sm:w-[180px] shrink-0 rounded-2xl border border-border/60 bg-card/60 overflow-hidden">
+          <div className="skeleton w-full aspect-square rounded-none" />
+          <div className="p-3 space-y-2">
+            <div className="skeleton skeleton-text w-2/3" />
+            <div className="skeleton skeleton-text w-1/2" />
+            <div className="skeleton h-8 w-full rounded-xl mt-2" />
+          </div>
         </div>
       ))}
     </div>
@@ -132,13 +116,13 @@ const SkeletonGrid = memo(({ count }: { count: number }) => (
       aria-busy="true"
     >
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="space-y-3">
-          <div
-            className="skeleton skeleton-avatar w-full"
-            style={{ aspectRatio: "1/1", borderRadius: "50%" }}
-          />
-          <div className="skeleton skeleton-text w-2/3 mx-auto" />
-          <div className="skeleton skeleton-text w-1/3 mx-auto" />
+        <div key={i} className="rounded-2xl border border-border/60 bg-card/60 overflow-hidden">
+          <div className="skeleton w-full aspect-square rounded-none" />
+          <div className="p-4 space-y-2.5">
+            <div className="skeleton skeleton-text w-2/3" />
+            <div className="skeleton skeleton-text w-1/2" />
+            <div className="skeleton h-9 w-full rounded-xl mt-2" />
+          </div>
         </div>
       ))}
     </div>
@@ -225,7 +209,7 @@ export function ArtistSpotlight() {
 
   const renderContent = () => {
     if (isLoading && !hasResults) {
-      return <SkeletonGrid count={3} />;
+      return <SkeletonGrid count={5} />;
     }
     // Switching
     if (isLoading && hasResults) {
@@ -264,24 +248,17 @@ export function ArtistSpotlight() {
   return (
     <>
       <div
-        className="block h-px"
+        className="h-px"
         style={{
-          background: `linear-gradient(
-              to right,
-              transparent,
-              hsl(var(--wave-9) / 0.3) 30%,
-              hsl(var(--wave-9) / 0.28) 70%,
-              transparent
-            )`,
-          boxShadow: "0 0 8px hsl(var(--wave-9) / 0.1)",
+          background:
+            "linear-gradient(to right, transparent, hsl(var(--primary) / 0.25) 30%, hsl(var(--primary) / 0.22) 70%, transparent)",
         }}
       />
       <section
         className="section-block section-block--alt"
         aria-labelledby="artist-spotlight-heading"
       >
-        {/* <SectionAmbient /> */}
-        <SectionAmbient style="wave-9" />
+        <SectionAmbient style="brand" />
         <div className="section-container">
           <ArtistSpotlightHeader viewAllHref="/artists" />
 

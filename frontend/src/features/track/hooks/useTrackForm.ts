@@ -1,6 +1,6 @@
 import { useMemo, useEffect, useState, useCallback } from "react";
 import { applyServerErrors } from "@/utils/applyServerErrors";
-import { useForm } from "react-hook-form";
+import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 
@@ -14,115 +14,147 @@ import { mapTrackToForm } from "../utils/formMapper";
 import { buildTrackPayload } from "../utils/payloadBuilder";
 import { ITrack } from "@/features/track/types";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// TYPES
-// ─────────────────────────────────────────────────────────────────────────────
+export interface AudioFileMeta {
+  size: number;
+  duration: number | null;
+}
 
-/** Overload types — TS biết chính xác return type theo mode */
 interface UseTrackFormCreateProps {
   mode: "create";
   trackToEdit?: never;
   onSubmit: (formData: FormData) => Promise<void>;
+  onValidationError?: (
+    errors: FieldErrors<TrackCreateFormValues | TrackEditFormValues>,
+  ) => void;
 }
 
 interface UseTrackFormEditProps {
   mode: "edit";
   trackToEdit: ITrack;
   onSubmit: (formData: FormData) => Promise<void>;
+  onValidationError?: (
+    errors: FieldErrors<TrackCreateFormValues | TrackEditFormValues>,
+  ) => void;
 }
 
 type UseTrackFormProps = UseTrackFormCreateProps | UseTrackFormEditProps;
 
-// ─────────────────────────────────────────────────────────────────────────────
-// HOOK
-// ─────────────────────────────────────────────────────────────────────────────
+function findFirstErrorMessage(errors: unknown): string | null {
+  if (!errors || typeof errors !== "object") return null;
+  const obj = errors as Record<string, unknown>;
+  if (typeof obj.message === "string" && obj.message.trim()) {
+    return obj.message;
+  }
+  for (const key of Object.keys(obj)) {
+    const found = findFirstErrorMessage(obj[key]);
+    if (found) return found;
+  }
+  return null;
+}
+
+function formatTitleFromFilename(fileName: string): string {
+  return fileName
+    .replace(/\.[^/.]+$/, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 export const useTrackForm = ({
   mode,
   trackToEdit,
   onSubmit,
+  onValidationError,
 }: UseTrackFormProps) => {
   const isEditMode = mode === "edit";
-
-  // Schema khác nhau theo mode:
-  // - create: audio/coverImage chỉ nhận File | undefined
-  // - edit:   audio/coverImage nhận string URL | File | null | undefined
   const schema = isEditMode ? trackEditSchema : trackCreateSchema;
 
   const defaultValues = useMemo(
     () => mapTrackToForm(isEditMode ? trackToEdit : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [trackToEdit?._id, isEditMode], // dùng _id thay vì object reference — tránh reset vô tội vạ
+    [trackToEdit?._id, isEditMode],
   );
 
-  // ── Init form ──────────────────────────────────────────────────────────────
   const form = useForm<TrackCreateFormValues | TrackEditFormValues>({
     resolver: zodResolver(schema) as any,
-    defaultValues: defaultValues as any, // Cast 1 lần ở đây, không ảnh hưởng DX bên ngoài
-    mode: "onSubmit", // validate khi submit
-    reValidateMode: "onChange", // sau lần submit đầu, re-validate realtime
+    defaultValues: defaultValues as any,
+    mode: "onSubmit",
+    reValidateMode: "onChange",
   });
 
-  // ── Reset khi mở modal Edit với track khác ────────────────────────────────
   useEffect(() => {
     form.reset(defaultValues);
   }, [defaultValues, form]);
 
-  // ── PREVIEWS LOGIC (Ảnh & Tên File) ────────────────────────────────────────
+  // ── PREVIEWS LOGIC ────────────────────────────────────────────────────────
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [audioName, setAudioName] = useState<string | null>(null);
+  const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
+  const [audioMeta, setAudioMeta] = useState<AudioFileMeta | null>(null);
 
   const coverValue = form.watch("coverImage" as any);
   const audioValue = form.watch("audio" as any);
-  const lyricType = form.watch("lyricType" as any);
 
-  // Xử lý Preview ảnh bìa
   useEffect(() => {
     if (coverValue instanceof File) {
       const url = URL.createObjectURL(coverValue);
       setImagePreview(url);
       return () => URL.revokeObjectURL(url);
     }
-    // Nếu là string (URL từ server) thì dùng luôn, không thì null
     setImagePreview(typeof coverValue === "string" ? coverValue : null);
   }, [coverValue]);
 
-  // Xử lý hiển thị tên file nhạc
   useEffect(() => {
     if (audioValue instanceof File) {
       setAudioName(audioValue.name);
-    } else if (typeof audioValue === "string") {
-      setAudioName("Existing audio (Keep current)");
+      const url = URL.createObjectURL(audioValue);
+      setAudioPreviewUrl(url);
+      setAudioMeta({ size: audioValue.size, duration: null });
+
+      const probe = new Audio();
+      probe.preload = "metadata";
+      probe.src = url;
+      const handleLoaded = () => {
+        if (Number.isFinite(probe.duration) && probe.duration > 0) {
+          const rounded = Math.round(probe.duration);
+          setAudioMeta({ size: audioValue.size, duration: rounded });
+          if (!isEditMode) {
+            form.setValue("duration" as any, rounded, { shouldDirty: false });
+          }
+        }
+      };
+      probe.addEventListener("loadedmetadata", handleLoaded);
+
+      return () => {
+        probe.removeEventListener("loadedmetadata", handleLoaded);
+        probe.src = "";
+        URL.revokeObjectURL(url);
+      };
+    }
+
+    setAudioPreviewUrl(null);
+    setAudioMeta(null);
+    if (typeof audioValue === "string" && audioValue) {
+      setAudioName("Tệp âm thanh hiện tại (giữ nguyên)");
     } else {
       setAudioName(null);
     }
-  }, [audioValue]);
+  }, [audioValue, form, isEditMode]);
 
-  // ── SMART UX LOGIC ─────────────────────────────────────────────────────────
-
-  // Sync Lời bài hát: Nếu chọn "none" thì clear text, ngược lại nếu có text mà đang "none" thì auto "plain"
-  useEffect(() => {
-    if (lyricType === "none") {
-      const currentLyrics = form.getValues("plainLyrics" as any);
-      if (currentLyrics) {
-        form.setValue("plainLyrics" as any, "", { shouldDirty: true });
-      }
-    }
-  }, [lyricType, form]);
-
-  // Handler khi chọn File nhạc
-  const handleAudioChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
+  // ── AUDIO HANDLERS ────────────────────────────────────────────────────────
+  const handleAudioFile = useCallback(
+    (file: File | null) => {
       if (!file) return;
 
-      // Auto-fill Title từ tên file nếu Title đang trống
-      if (!form.getValues("title" as any)) {
-        const fileNameWithoutExt = file.name.replace(/\.[^/.]+$/, "");
-        form.setValue("title" as any, fileNameWithoutExt, {
-          shouldValidate: true,
-          shouldDirty: true,
-        });
+      const currentTitle = form.getValues("title" as any);
+      if (!currentTitle || !String(currentTitle).trim()) {
+        const suggested = formatTitleFromFilename(file.name);
+        if (suggested) {
+          form.setValue("title" as any, suggested, {
+            shouldValidate: true,
+            shouldDirty: true,
+          });
+        }
       }
 
       form.setValue("audio" as any, file, {
@@ -133,54 +165,65 @@ export const useTrackForm = ({
     [form],
   );
 
-  // ── Submit handler ─────────────────────────────────────────────────────────
+  const handleAudioChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0] ?? null;
+      handleAudioFile(file);
+      // Reset input so selecting the same file again still triggers onChange
+      e.target.value = "";
+    },
+    [handleAudioFile],
+  );
+
+  // ── SUBMIT HANDLER ────────────────────────────────────────────────────────
   const handleSubmit = form.handleSubmit(
     async (values) => {
       const { dirtyFields } = form.formState;
 
-      // Tối ưu băng thông: Edit mode + không có thay đổi → skip
       if (isEditMode) {
         const hasNewAudio = values.audio instanceof File;
         const hasNewImage = (values as any).coverImage instanceof File;
         const hasDirtyFields = Object.keys(dirtyFields).length > 0;
 
         if (!hasDirtyFields && !hasNewAudio && !hasNewImage) {
-          // Không throw, không toast — gọi callback để component tự xử lý (đóng modal,...)
-          console.warn("[TrackForm] No changes detected, skipping API call.");
+          toast.info("Không có thay đổi nào để lưu");
           return;
         }
       }
 
-      // Build payload — chỉ gửi dirtyFields khi Edit, gửi tất cả khi Create
-      const payload = buildTrackPayload(values as any, dirtyFields, isEditMode);
+      const payload = buildTrackPayload(
+        values as any,
+        dirtyFields as any,
+        isEditMode,
+      );
 
       try {
         await onSubmit(payload);
       } catch (err) {
-      // Mutation đã toast lỗi chung; ở đây gán lỗi theo field để người dùng sửa ngay trên form.
-      applyServerErrors(err, form.setError, {
-        knownFields: Object.keys(form.getValues()),
-      });
-
-      // Giữ modal mở để người dùng sửa lỗi — nuốt lỗi tại đây.
-      return;
+        applyServerErrors(err, form.setError, {
+          knownFields: Object.keys(form.getValues()),
+        });
+        return;
       }
     },
     (errors) => {
-      console.error("[TrackForm] Validation failed:", errors);
-      const errorKeys = Object.keys(errors);
-      if (errorKeys.length > 0) {
-        toast.error(`Vui lòng kiểm tra lại thông tin bị lỗi!`);
-      }
-    }
+      const firstMessage = findFirstErrorMessage(errors);
+      toast.error(
+        firstMessage || "Vui lòng kiểm tra lại các trường thông tin bị lỗi!",
+      );
+      onValidationError?.(errors);
+    },
   );
 
   return {
     form,
     handleSubmit,
     handleAudioChange,
+    handleAudioFile,
     imagePreview,
     audioName,
+    audioPreviewUrl,
+    audioMeta,
     isSubmitting: form.formState.isSubmitting,
     isDirty: form.formState.isDirty,
     isEditMode,

@@ -16,6 +16,13 @@ import {
 } from "@/components/MusicVisualizer";
 import { useIsMobile } from "@/components/ui/use-mobile";
 
+const TYPE_BADGE: Record<string, string> = {
+  album: "Album",
+  single: "Single",
+  ep: "EP",
+  compilation: "Tuyển tập",
+};
+
 interface PublicAlbumCardProps {
   album: IAlbum;
   className?: string;
@@ -26,7 +33,6 @@ const PublicAlbumCard = memo<PublicAlbumCardProps>(
     const navigate = useNavigate();
     const isMobile = useIsMobile();
 
-    // 1. Sử dụng Hook vạn năng đã đóng gói logic Source Context
     const {
       togglePlayAlbum,
       isThisAlbumActive,
@@ -39,9 +45,27 @@ const PublicAlbumCard = memo<PublicAlbumCardProps>(
       [album.releaseYear],
     );
 
+    const artistObj =
+      typeof album.artist === "object" && album.artist !== null
+        ? album.artist
+        : null;
+    const artistName = artistObj?.name || "";
+    const artistSlug = artistObj?.slug || artistObj?._id || "";
+    const typeLabel = TYPE_BADGE[album.type ?? "album"] || "Album";
+
     const handleNavigate = useCallback(() => {
       navigate(`/albums/${album.slug || album._id}`);
     }, [navigate, album.slug, album._id]);
+
+    const handleKeyDown = useCallback(
+      (e: React.KeyboardEvent) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          handleNavigate();
+        }
+      },
+      [handleNavigate],
+    );
 
     const stopProp = useCallback(
       (e: React.MouseEvent) => e.stopPropagation(),
@@ -51,90 +75,98 @@ const PublicAlbumCard = memo<PublicAlbumCardProps>(
     return (
       <article
         onClick={handleNavigate}
+        onKeyDown={handleKeyDown}
+        tabIndex={0}
+        role="article"
+        aria-label={`Đĩa nhạc ${album.title}`}
         className={cn(
           "group cursor-pointer flex flex-col gap-3 relative",
-          "album-card !overflow-visible p-2 rounded-2xl transition-all duration-300",
-          !isMobile && "hover:bg-muted/10",
-          isThisAlbumActive && "bg-primary/5 shadow-brand-soft", // Highlight vùng card
+          "album-card !overflow-visible p-2 rounded-2xl border border-transparent transition-all duration-300",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+          !isMobile &&
+            "hover:bg-surface-1/85 hover:border-border/60 hover:shadow-raised",
+          isThisAlbumActive && "bg-primary/[0.06] border-primary/25 shadow-brand",
           className,
         )}
       >
-        {/* ── ARTWORK CONTAINER ── */}
+        {/* Artwork */}
         <div
           className={cn(
-            "relative aspect-square overflow-hidden rounded-[18px] transition-all duration-500",
-            "bg-muted border border-border/10 shadow-raised group-hover:shadow-elevated",
+            "relative aspect-square overflow-hidden rounded-2xl transition-all duration-500",
+            "bg-surface-2 border border-border/60 shadow-raised group-hover:shadow-floating",
             isThisAlbumActive
-              ? "ring-2 ring-primary shadow-glow-md"
-              : "ring-1 ring-border/50",
+              ? "ring-2 ring-primary shadow-brand"
+              : "ring-1 ring-border/40",
           )}
         >
           <ImageWithFallback
             src={album.coverImage}
             alt={album.title}
             className={cn(
-              "img-cover transition-transform duration-1000",
-              !isMobile && "group-hover:scale-110",
-              isThisAlbumPlaying && "blur-[2px] opacity-70 scale-105", // Làm mờ nhẹ khi đĩa than hiện lên
+              "img-cover transition-transform duration-700",
+              !isMobile && "group-hover:scale-105",
+              isThisAlbumPlaying && "blur-[2px] opacity-70 scale-105",
             )}
           />
-          {/* Premium Visualizer - Chỉ hiện khi đang ACTIVE (kể cả pause) */}
+
           <AnimatePresence>
             {isThisAlbumActive && (
               <motion.div
-                initial={{ opacity: 0, scale: 0.9 }} // Thay đổi hiệu ứng một chút cho sang
+                initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
-                /* Thay đổi chính ở đây: 
-         - inset-0: Phủ toàn bộ diện tích card
-         - h-full: Chiều cao 100%
-         - background: Sử dụng radial-gradient để tối ở tâm, giúp visualizer nổi bật hơn 
-      */
-                className="absolute inset-0 h-full flex items-center justify-center z-20 pointer-events-none bg-black/20 backdrop-blur-[2px]"
+                className="absolute inset-0 h-full flex items-center justify-center z-20 pointer-events-none bg-media-bg/35 backdrop-blur-[2px]"
               >
-                {/* Visualizer bây giờ sẽ căn giữa tuyệt đối nhờ Flexbox của div cha
-                 */}
                 <PremiumMusicVisualizer
                   active={isThisAlbumPlaying}
-                  size="md" // Nâng size lên md nếu đặt ở giữa card cho rõ nét
+                  size="md"
                   barCount={10}
-                  className="drop-shadow-brand-glow" // Thêm glow để trông Neural hơn
                 />
               </motion.div>
             )}
           </AnimatePresence>
-          {/* Overlays */}
+
           <div
+            aria-hidden="true"
             className={cn(
-              "absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-60 transition-opacity",
-              !isMobile && "group-hover:opacity-80"
+              "absolute inset-0 bg-gradient-to-t from-media-bg/70 via-media-bg/10 to-transparent opacity-55 transition-opacity",
+              !isMobile && "group-hover:opacity-80",
             )}
           />
 
+          {/* Type Badge */}
+          <span className="absolute top-2.5 left-2.5 z-20 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-media-bg/70 border border-media-border/20 text-media-fg backdrop-blur-sm">
+            {typeLabel}
+          </span>
+
           {/* Like Button */}
-          <div className="absolute top-2.5 right-2.5 z-20 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+          <div className="absolute top-2 right-2 z-20 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity">
             <AlbumLikeButton id={album._id} variant="card" />
           </div>
 
-          {/* ── Play Button ── */}
+          {/* Play Button */}
           <div
             className={cn(
-              "absolute right-2 bottom-4 sm:bottom-3 md:right-3 z-20 transition-all duration-300 ease-out",
+              "absolute right-2.5 bottom-2.5 z-20 transition-all duration-300 ease-out",
               isThisAlbumActive || isFetching
                 ? "translate-y-0 opacity-100 scale-100"
-                : cn(
-                  "translate-y-3 opacity-0 scale-90",
-                  isMobile ? "hidden" : "group-hover:translate-y-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 group-hover:scale-100"
-                )
+                : isMobile
+                  ? "hidden"
+                  : "translate-y-2 scale-90 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-hover:translate-y-0 md:group-hover:scale-100 md:group-focus-within:opacity-100 md:group-focus-within:translate-y-0 md:group-focus-within:scale-100",
             )}
           >
             <button
               type="button"
               onClick={(e) => togglePlayAlbum(e)}
               disabled={isFetching}
+              aria-label={
+                isThisAlbumPlaying
+                  ? `Tạm dừng ${album.title}`
+                  : `Phát album ${album.title}`
+              }
               className={cn(
-                "control-btn control-btn--primary size-12 sm:size-14 shadow-glow-sm",
-                isThisAlbumActive && "bg-primary text-white",
+                "control-btn control-btn--primary size-11 sm:size-12 shadow-brand",
+                isThisAlbumActive && "bg-primary text-primary-foreground",
               )}
             >
               <AnimatePresence mode="wait">
@@ -145,7 +177,7 @@ const PublicAlbumCard = memo<PublicAlbumCardProps>(
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                   >
-                    <Loader2 className="size-5 animate-spin" />
+                    <Loader2 className="size-5 animate-spin" aria-hidden="true" />
                   </motion.div>
                 ) : isThisAlbumPlaying ? (
                   <motion.div
@@ -154,7 +186,7 @@ const PublicAlbumCard = memo<PublicAlbumCardProps>(
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0.5, opacity: 0 }}
                   >
-                    <Pause className="size-5 fill-current" />
+                    <Pause className="size-5 fill-current" aria-hidden="true" />
                   </motion.div>
                 ) : (
                   <motion.div
@@ -163,25 +195,27 @@ const PublicAlbumCard = memo<PublicAlbumCardProps>(
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0.5, opacity: 0 }}
                   >
-                    <Play className="size-5 ml-0.5 fill-current" />
+                    <Play
+                      className="size-5 ml-0.5 fill-current"
+                      aria-hidden="true"
+                    />
                   </motion.div>
                 )}
               </AnimatePresence>
             </button>
           </div>
 
-          {/* Active Glow Ring khi đang tải */}
           {isFetching && (
-            <div className="absolute inset-0 rounded-xl ring-2 ring-primary animate-glow-pulse pointer-events-none" />
+            <div className="absolute inset-0 rounded-2xl ring-2 ring-primary animate-glow-pulse pointer-events-none" />
           )}
         </div>
 
-        {/* ── INFO SECTION ── */}
-        <div className="px-1 flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
+        {/* Info Section */}
+        <div className="px-1 flex flex-col gap-1 min-w-0">
+          <div className="flex items-center justify-between gap-2 min-w-0">
             <h3
               className={cn(
-                "text-track-title truncate transition-colors duration-200 flex-1",
+                "font-display font-bold text-sm sm:text-[15px] truncate transition-colors duration-200 flex-1",
                 isThisAlbumActive
                   ? "text-primary"
                   : "text-foreground group-hover:text-primary",
@@ -190,23 +224,24 @@ const PublicAlbumCard = memo<PublicAlbumCardProps>(
               {album.title}
             </h3>
 
-            {/* Sóng nhạc mini cạnh tiêu đề - Chỉ hiện khi Active */}
             {isThisAlbumActive && (
               <WaveformBars active={isThisAlbumPlaying} bars={3} />
             )}
           </div>
-          <div className="flex items-center gap-2 text-track-meta truncate">
-            <Link
-              to={`/artists/${typeof album.artist === "object" ? (album.artist?.slug || album.artist?._id) : album.artist}`}
-              onClick={stopProp}
-              className="hover:text-primary hover:underline transition-colors"
-            >
-              {typeof album.artist === "object" && album.artist?.name ? album.artist.name : ""}
-            </Link>
-            {typeof album.artist === "object" && album?.artist?.name && (
-              <span className="text-[10px] opacity-30">•</span>
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground truncate">
+            {artistName && artistSlug ? (
+              <Link
+                to={`/artists/${artistSlug}`}
+                onClick={stopProp}
+                className="hover:text-primary hover:underline transition-colors truncate"
+              >
+                {artistName}
+              </Link>
+            ) : (
+              <span className="truncate italic opacity-70">Nghệ sĩ ẩn danh</span>
             )}
-            <span className="text-duration">{releaseYear}</span>
+            <span className="text-[10px] opacity-40 shrink-0">•</span>
+            <span className="font-mono tabular-nums shrink-0">{releaseYear}</span>
           </div>
         </div>
       </article>
@@ -215,7 +250,8 @@ const PublicAlbumCard = memo<PublicAlbumCardProps>(
   (p, n) =>
     p.album._id === n.album._id &&
     p.album.coverImage === n.album.coverImage &&
-    p.album.title === n.album.title,
+    p.album.title === n.album.title &&
+    p.album.type === n.album.type,
 );
 
 export default PublicAlbumCard;

@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import systemService from "../services/system.service";
+import recommendationService from "../services/recommendation.service";
 
 // Biến cờ chống chạy chồng chéo trong cùng 1 process
 let isRunning = false;
@@ -22,6 +23,13 @@ export const startSystemSyncJob = () => {
         // Gọi service đã tối ưu Batching ở bài trước
         const result = await systemService.syncAll();
         console.log("✅ [CRON] System Sync Completed.", result);
+
+        try {
+          const revival = await recommendationService.refreshCatalogRevivalSignals();
+          console.log("✅ [CRON] Catalog Revival Signals Refreshed.", revival);
+        } catch (revivalError) {
+          console.error("⚠️ [CRON] Catalog Revival Refresh Failed:", revivalError);
+        }
       } catch (error) {
         console.error("❌ [CRON] System Sync Failed:", error);
       } finally {

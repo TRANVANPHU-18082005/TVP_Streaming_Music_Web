@@ -1,15 +1,9 @@
-// features/music-room/components/RoomChat.tsx
-/**
- * Live chat panel cho Music Room.
- * Tuân theo design system index.css — dark/light mode.
- */
-
 import React, { memo, useState, KeyboardEvent } from "react";
 import { Send, ChevronUp, MessageSquare, Smile } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import type { RoomMessage } from "../types/room.types";
 import { cn } from "@/lib/utils";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
-import { motion, AnimatePresence } from "framer-motion";
 
 interface RoomChatProps {
   messages: RoomMessage[];
@@ -19,57 +13,60 @@ interface RoomChatProps {
   hasMoreHistory: boolean;
   onSendMessage: (content: string) => void;
   onLoadMore: () => void;
-  accentColor: string;
+  accentColor?: string;
   currentUserId?: string;
   hostId?: string;
   isListener?: boolean;
+  hideHeader?: boolean;
 }
-
-// ── Message bubble ──────────────────────────────────────────────────────────
 
 const MessageBubble = memo(
   ({
     msg,
     isOwn,
-    accentColor,
     hostId,
   }: {
     msg: RoomMessage;
     isOwn: boolean;
-    accentColor: string;
     hostId?: string;
   }) => {
-    const isMsgHost = msg.sender === hostId;
+    const isMsgHost = Boolean(hostId && msg.sender === hostId);
 
-    // System event
     if (msg.type === "system") {
       return (
-        <div className="flex justify-center my-2" role="status" aria-live="polite">
-          <span className="glass border border-border/50 dark:border-border/20 text-muted-foreground text-[10px] uppercase font-bold px-3 py-1 rounded-full shadow-sm tracking-wide">
+        <div className="flex justify-center my-1.5" role="status" aria-live="polite">
+          <span className="bg-surface-1/85 border border-border/60 text-muted-foreground text-[10px] font-semibold px-3 py-1 rounded-full tracking-wide">
             {msg.content}
           </span>
         </div>
       );
     }
 
-    // Floating reaction
     if (msg.type === "reaction") {
       return (
-        <div className={cn("flex items-center gap-2 px-1", isOwn ? "justify-end" : "justify-start")}>
-          <span className="text-[10px] font-bold text-muted-foreground glass px-2 py-0.5 rounded-full border border-border/50 dark:border-border/20">
+        <div
+          className={cn(
+            "flex items-center gap-2 px-1",
+            isOwn ? "justify-end" : "justify-start",
+          )}
+        >
+          <span className="text-[10px] font-semibold text-muted-foreground bg-surface-1/80 px-2 py-0.5 rounded-full border border-border/60">
             {msg.senderName}
           </span>
-          <span className="text-2xl leading-none">{msg.reaction}</span>
+          <span className="text-xl leading-none">{msg.reaction}</span>
         </div>
       );
     }
 
-    // Normal text message
     return (
-      <div className={cn("flex gap-2 items-end group", isOwn ? "flex-row-reverse" : "flex-row")}>
-        {/* Avatar */}
+      <div
+        className={cn(
+          "flex gap-2 items-end",
+          isOwn ? "flex-row-reverse" : "flex-row",
+        )}
+      >
         {!isOwn && (
-          <div className="size-7 sm:size-8 shrink-0 overflow-hidden rounded-full border border-border/60 dark:border-border/40 shadow-sm">
+          <div className="size-7 shrink-0 overflow-hidden rounded-full border border-border/65 bg-primary/15">
             {msg.senderAvatar ? (
               <ImageWithFallback
                 src={msg.senderAvatar}
@@ -84,41 +81,32 @@ const MessageBubble = memo(
           </div>
         )}
 
-        {/* Bubble */}
-        <div className={cn("flex max-w-[76%] flex-col gap-1", isOwn ? "items-end" : "items-start")}>
-          {/* Name + host badge */}
+        <div
+          className={cn(
+            "flex max-w-[78%] flex-col gap-1",
+            isOwn ? "items-end" : "items-start",
+          )}
+        >
           {!isOwn && (
             <div className="flex items-center gap-1.5 ml-1">
-              <span className="text-[10px] font-bold text-muted-foreground group-hover:text-foreground transition-colors">
+              <span className="text-[10px] font-semibold text-muted-foreground">
                 {msg.senderName}
               </span>
               {isMsgHost && (
-                <span
-                  className="text-[8px] px-1.5 py-px rounded-full font-black uppercase tracking-widest border"
-                  style={{
-                    color: accentColor,
-                    borderColor: `${accentColor}44`,
-                    backgroundColor: `${accentColor}18`,
-                  }}
-                >
-                  HOST
+                <span className="text-[9px] px-1.5 py-px rounded-full font-bold uppercase tracking-wider border border-primary/30 bg-primary/12 text-primary">
+                  Host
                 </span>
               )}
             </div>
           )}
 
-          {/* Message text */}
           <div
             className={cn(
-              "px-3.5 py-2.5 text-[13px] leading-relaxed shadow-sm break-words",
+              "px-3 py-2 text-[13px] leading-relaxed break-words shadow-xs",
               isOwn
-                ? "rounded-2xl rounded-br-sm text-white border border-transparent"
-                : "rounded-2xl rounded-bl-sm glass border border-border/60 dark:border-border/30 text-foreground hover:bg-card/80 transition-colors"
+                ? "rounded-2xl rounded-br-sm bg-primary text-primary-foreground"
+                : "rounded-2xl rounded-bl-sm bg-surface-1/90 border border-border/65 text-foreground",
             )}
-            style={isOwn ? {
-              background: `linear-gradient(135deg, ${accentColor}, ${accentColor}cc)`,
-              boxShadow: `0 4px 12px ${accentColor}33`,
-            } : undefined}
           >
             {msg.content}
           </div>
@@ -129,8 +117,6 @@ const MessageBubble = memo(
 );
 MessageBubble.displayName = "MessageBubble";
 
-// ── RoomChat ─────────────────────────────────────────────────────────────────
-
 const RoomChat = memo(
   ({
     messages,
@@ -140,10 +126,9 @@ const RoomChat = memo(
     hasMoreHistory,
     onSendMessage,
     onLoadMore,
-    accentColor,
     currentUserId,
     hostId,
-    isListener = false,
+    hideHeader = false,
   }: RoomChatProps) => {
     const [input, setInput] = useState("");
 
@@ -161,60 +146,50 @@ const RoomChat = memo(
     };
 
     return (
-      <div className="flex flex-1 min-h-0 flex-col gap-3 w-full">
-
-        {/* ── Header ── */}
-        <div className="flex items-center justify-between shrink-0">
-          <h3 className="text-sm font-bold flex items-center gap-2">
-            <MessageSquare className="size-4" style={{ color: accentColor }} />
-            Live Chat
-          </h3>
-          {/* LIVE badge with ring pulse */}
-          <span
-            className="relative flex items-center gap-1.5 text-[9px] px-2.5 py-1 font-black uppercase tracking-widest rounded-full border"
-            aria-label="Live chat đang hoạt động"
-            style={{
-              color: "#ef4444",
-              borderColor: "#ef444444",
-              backgroundColor: "#ef444415",
-            }}
-          >
-            <span className="relative flex size-1.5">
-              <span className="absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75 animate-ping" />
-              <span className="relative inline-flex size-1.5 rounded-full bg-red-500" />
+      <div className="flex flex-1 min-h-0 flex-col gap-2.5 w-full">
+        {!hideHeader && (
+          <div className="flex items-center justify-between shrink-0">
+            <h3 className="text-sm font-bold font-display flex items-center gap-2 text-foreground">
+              <MessageSquare className="size-4 text-primary" />
+              Trò chuyện
+            </h3>
+            <span
+              className="inline-flex items-center gap-1.5 text-[10px] px-2.5 py-0.5 font-bold uppercase tracking-wider rounded-full border border-destructive/25 bg-destructive/12 text-destructive"
+              aria-label="Live chat đang hoạt động"
+            >
+              <span className="size-1.5 rounded-full bg-destructive animate-pulse" />
+              Live
             </span>
-            LIVE
-          </span>
-        </div>
+          </div>
+        )}
 
-        {/* ── Load more button ── */}
         {hasMoreHistory && (
           <button
+            type="button"
             onClick={onLoadMore}
             disabled={isLoadingHistory}
-            className="shrink-0 mx-auto flex items-center justify-center gap-2 text-xs font-bold text-foreground/70 dark:text-muted-foreground bg-card/60 hover:bg-card shadow-sm dark:bg-transparent px-4 py-1.5 rounded-full border border-border/60 dark:border-border/20 transition-all hover:scale-105 active:scale-95 hover:text-foreground"
+            className="shrink-0 mx-auto inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground bg-surface-1/85 hover:text-foreground px-3.5 py-1 rounded-full border border-border/65 transition-colors"
           >
             {isLoadingHistory ? (
-              <div className="size-3 rounded-full border-2 border-foreground/40 dark:border-muted-foreground/40 border-t-foreground dark:border-t-muted-foreground animate-spin" />
+              <span className="size-3 rounded-full border-2 border-muted-foreground/30 border-t-primary animate-spin" />
             ) : (
-              <ChevronUp className="size-3" />
+              <ChevronUp className="size-3.5" />
             )}
-            {isLoadingHistory ? "Đang tải..." : "Xem tin nhắn cũ hơn"}
+            {isLoadingHistory ? "Đang tải..." : "Xem tin cũ hơn"}
           </button>
         )}
 
-        {/* ── Messages list ── */}
         <div
           ref={chatContainerRef}
-          className="scrollbar-glass flex-1 space-y-3 overflow-y-auto px-0.5 py-1 min-h-0"
+          className="scrollbar-glass flex-1 space-y-2.5 overflow-y-auto px-0.5 py-1 min-h-0"
           role="log"
           aria-label="Tin nhắn phòng"
           aria-live="polite"
         >
           {messages.length === 0 && (
-            <div className="flex flex-col items-center justify-center h-full gap-3 text-muted-foreground/50">
-              <Smile className="size-8" />
-              <p className="text-xs font-medium">Hãy là người đầu tiên nhắn gì đó!</p>
+            <div className="flex flex-col items-center justify-center h-full gap-2 text-muted-foreground py-8">
+              <Smile className="size-7 opacity-40" />
+              <p className="text-xs">Hãy là người đầu tiên nhắn gì đó!</p>
             </div>
           )}
           <AnimatePresence initial={false}>
@@ -222,14 +197,13 @@ const RoomChat = memo(
               <motion.div
                 key={msg._id}
                 layout
-                initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{ duration: 0.2, ease: "easeOut" }}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.18 }}
               >
                 <MessageBubble
                   msg={msg}
-                  isOwn={msg.sender === currentUserId}
-                  accentColor={accentColor}
+                  isOwn={Boolean(currentUserId && msg.sender === currentUserId)}
                   hostId={hostId}
                 />
               </motion.div>
@@ -238,10 +212,10 @@ const RoomChat = memo(
           <div ref={chatEndRef} />
         </div>
 
-        {/* ── Input ── */}
+        {/* Input */}
         <div className="shrink-0 pt-1">
-          <div className="flex items-end gap-1.5 bg-input/50 backdrop-blur-sm border border-border/50 p-1.5 rounded-[1.25rem] transition-all focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/50 shadow-sm group">
-            <div className="relative flex-1 flex flex-col min-h-[40px]">
+          <div className="flex items-end gap-1.5 bg-surface-1/90 border border-border/70 p-1.5 rounded-2xl focus-within:border-primary/55 focus-within:ring-2 focus-within:ring-ring/35 transition-all">
+            <div className="relative flex-1 flex flex-col min-h-[38px]">
               <textarea
                 id="room-chat-input"
                 value={input}
@@ -250,33 +224,34 @@ const RoomChat = memo(
                 placeholder="Nhắn gì đó..."
                 rows={1}
                 aria-label="Nhập tin nhắn"
-                className="flex-1 resize-none bg-transparent pl-3 pr-10 py-2.5 text-[13px] font-medium text-foreground placeholder:text-muted-foreground/60 outline-none scrollbar-none"
+                className="flex-1 resize-none bg-transparent pl-3 pr-12 py-2 text-[13px] text-foreground placeholder:text-muted-foreground outline-none scrollbar-none"
                 style={{ maxHeight: "80px" }}
               />
-              <div 
-                className={cn(
-                  "absolute right-2 bottom-2.5 text-[9px] font-bold pointer-events-none transition-opacity",
-                  input.length > 0 ? "opacity-100" : "opacity-0",
-                  input.length >= 280 ? "text-red-500" : "text-muted-foreground/40"
-                )}
-              >
-                {input.length}/300
-              </div>
+              {input.length > 0 && (
+                <span
+                  className={cn(
+                    "absolute right-2 bottom-2.5 text-[10px] font-mono tabular-nums pointer-events-none",
+                    input.length >= 280
+                      ? "text-destructive"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {input.length}/300
+                </span>
+              )}
             </div>
             <button
               id="room-chat-send-btn"
+              type="button"
               onClick={handleSend}
               disabled={!input.trim()}
-              className={cn(
-                "size-10 rounded-xl flex items-center justify-center shrink-0 transition-all shadow-sm",
-                input.trim()
-                  ? "text-white hover:scale-105 active:scale-95"
-                  : "bg-background border border-border/50 text-muted-foreground/50 cursor-not-allowed"
-              )}
               aria-label="Gửi tin nhắn"
-              style={{
-                background: input.trim() ? `linear-gradient(135deg, ${accentColor}, ${accentColor}cc)` : undefined,
-              }}
+              className={cn(
+                "size-9 rounded-xl flex items-center justify-center shrink-0 transition-all",
+                input.trim()
+                  ? "bg-primary text-primary-foreground shadow-brand hover:brightness-105 active:scale-95"
+                  : "bg-muted text-muted-foreground cursor-not-allowed",
+              )}
             >
               <Send className="size-4 ml-0.5" />
             </button>

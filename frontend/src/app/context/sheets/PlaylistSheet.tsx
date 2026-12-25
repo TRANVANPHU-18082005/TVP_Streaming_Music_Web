@@ -44,7 +44,7 @@ import { appendQueueIds, selectPlayer } from "@/features/player";
 const PlaylistPreviewRow = memo(({ playlist }: { playlist: IPlaylist }) => {
   const { user } = useAppSelector((state) => state.auth);
   return (
-    <div className="flex items-center gap-3 px-5 py-3 border-b border-border">
+    <div className="flex items-center gap-3.5 px-5 py-3.5 border-b border-border/60 bg-surface-1/40">
       {playlist.coverImage ? (
         <ImageWithFallback
           src={playlist.coverImage}
@@ -53,31 +53,32 @@ const PlaylistPreviewRow = memo(({ playlist }: { playlist: IPlaylist }) => {
           loading="lazy"
         />
       ) : (
-        <div className="w-14 h-14 rounded-xl bg-muted flex items-center justify-center shrink-0 ring-1 ring-border">
+        <div className="w-14 h-14 rounded-xl bg-surface-2 flex items-center justify-center shrink-0 ring-1 ring-border">
           <ListMusic className="w-6 h-6 text-muted-foreground" aria-hidden />
         </div>
       )}
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-foreground truncate">
+        <p className="font-display text-sm font-bold text-foreground truncate">
           {playlist.title}
         </p>
-        {playlist.user._id === user?._id && (
-          <p className="text-xs text-muted-foreground truncate mt-0.5">
-            {playlist.user.fullName || playlist.user.username}
-          </p>
-        )}
+        {playlist.user?._id &&
+          playlist.user._id === (user?._id || user?.id) && (
+            <p className="text-xs text-muted-foreground truncate mt-0.5">
+              {playlist.user.fullName || playlist.user.username}
+            </p>
+          )}
         <div className="flex items-center gap-2 mt-1">
           {playlist.visibility === "public" ? (
-            <Globe className="w-2.5 h-2.5 text-muted-foreground" aria-hidden />
+            <Globe className="w-2.5 h-2.5 text-muted-foreground shrink-0" aria-hidden />
           ) : (
-            <Lock className="w-2.5 h-2.5 text-muted-foreground" aria-hidden />
+            <Lock className="w-2.5 h-2.5 text-muted-foreground shrink-0" aria-hidden />
           )}
 
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-[10px] font-mono tabular-nums text-muted-foreground shrink-0">
             {playlist.totalTracks ?? 0} bài
           </span>
           {playlist.description && (
-            <span className="text-[10px] text-muted-foreground truncate max-w-30">
+            <span className="text-[10px] text-muted-foreground truncate max-w-[140px]">
               {playlist.description}
             </span>
           )}
@@ -191,7 +192,9 @@ export const PlaylistSheet = memo(
     const actions = useMemo<ActionItem[]>(() => {
       if (!playlist) return [];
       const userId = user?._id || user?.id;
-      const isOwner = playlist.user?._id === userId;
+      const isOwner = Boolean(
+        userId && playlist.user?._id && playlist.user._id === userId,
+      );
 
       return [
         {
@@ -243,11 +246,11 @@ export const PlaylistSheet = memo(
     }, [
       playlist?._id,
       user?._id,
+      isThisPlaylistPlaying,
       onPlay,
       onShuffle,
       onEdit,
       onDelete,
-
       onClose,
     ]);
 
@@ -269,7 +272,7 @@ export const PlaylistSheet = memo(
             >
               <HandleBar />
               <PlaylistPreviewRow playlist={playlist} />
-              <div className="py-2">
+              <div className="px-2.5 py-2 space-y-0.5 max-h-[60dvh] overflow-y-auto custom-scrollbar">
                 {actions.map((action) => (
                   <ActionButton key={action.label} {...action} />
                 ))}
@@ -283,7 +286,14 @@ export const PlaylistSheet = memo(
           isOpen={isConfirmOpen}
           onCancel={() => setConfirmOpen(false)}
           onConfirm={() => {
-            if (playlist) deletePlaylist(playlist._id);
+            if (playlist) {
+              deletePlaylist(playlist._id, {
+                onSuccess: () => {
+                  setConfirmOpen(false);
+                  onClose();
+                },
+              });
+            }
           }}
           title="Xóa playlist?"
           isLoading={isDeleting}

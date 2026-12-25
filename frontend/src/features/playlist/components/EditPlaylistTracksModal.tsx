@@ -31,6 +31,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import MusicResult from "@/components/ui/Result";
 import { cn } from "@/lib/utils";
+import { acquireScrollLock } from "@/utils/scrollLock";
+import { prefersReducedMotion } from "@/utils/playerLayout";
 
 import {
   DndContext,
@@ -70,7 +72,6 @@ import { handleError } from "@/utils/handleError";
 import LazyImage from "@/features/track/components/LazyImage";
 import { useSelector } from "react-redux";
 import ArtistDisplay from "@/features/artist/components/ArtistDisplay";
-import { prefersReducedMotion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { TrackTitleMarquee } from "@/features/player/components/TrackTitleMarquee";
 
@@ -99,9 +100,8 @@ const UndoToast = memo(({ message, onUndo, onDismiss }: UndoToastProps) => {
   }, [onDismiss]);
 
   return (
-    // fixed position inside modal — bottom-4 + safe area on iOS
     <div className="absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30 animate-in slide-in-from-bottom-3 fade-in duration-200 pointer-events-auto w-[calc(100%-2rem)] max-w-sm">
-      <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-foreground text-background shadow-2xl text-sm font-medium">
+      <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-foreground text-background shadow-floating text-sm font-medium">
         <span className="flex-1 truncate text-[13px]">{message}</span>
         <button
           type="button"
@@ -115,7 +115,7 @@ const UndoToast = memo(({ message, onUndo, onDismiss }: UndoToastProps) => {
           type="button"
           onClick={onDismiss}
           aria-label="Đóng thông báo"
-          className="text-background/40 hover:text-background transition-colors shrink-0 ml-0.5"
+          className="text-background/50 hover:text-background transition-colors shrink-0 ml-0.5"
         >
           <X className="size-3.5" />
         </button>
@@ -146,7 +146,7 @@ const ConfirmDialog = memo(
     onCancel,
   }: ConfirmDialogProps) => (
     <div className="absolute inset-0 z-40 flex items-center justify-center p-5 bg-background/80 backdrop-blur-sm rounded-[inherit] animate-in fade-in duration-150">
-      <div className="w-full max-w-xs bg-card border border-border/60 rounded-2xl shadow-2xl p-5 space-y-4 animate-in zoom-in-95 duration-200">
+      <div className="w-full max-w-xs bg-card border border-border/60 rounded-2xl shadow-floating p-5 space-y-4 animate-in zoom-in-95 duration-200">
         <div className="flex gap-3">
           <div className="size-9 rounded-xl bg-destructive/10 flex items-center justify-center shrink-0">
             <AlertCircle className="size-4.5 text-destructive" />
@@ -194,14 +194,14 @@ const TrackListSkeleton = ({ count = 6 }: { count?: number }) => (
       <div
         key={i}
         style={{ animationDelay: `${i * 50}ms` }}
-        className="flex items-center gap-3 p-2.5 rounded-2xl bg-card border border-border/30 animate-pulse"
+        className="flex items-center gap-3 p-2.5 rounded-2xl bg-card border border-border/40"
       >
-        <div className="size-10 rounded-xl bg-muted/50 shrink-0" />
+        <div className="size-10 rounded-xl skeleton shrink-0" />
         <div className="flex-1 space-y-1.5 min-w-0">
-          <div className="h-3 w-3/5 bg-muted/50 rounded-full" />
-          <div className="h-2.5 w-2/5 bg-muted/30 rounded-full" />
+          <div className="h-3 w-3/5 skeleton rounded-full" />
+          <div className="h-2.5 w-2/5 skeleton rounded-full" />
         </div>
-        <div className="size-7 rounded-full bg-muted/30 shrink-0" />
+        <div className="size-7 rounded-full skeleton shrink-0" />
       </div>
     ))}
   </div>
@@ -210,7 +210,7 @@ const TrackListSkeleton = ({ count = 6 }: { count?: number }) => (
 // ─── Drag Preview Card ─────────────────────────────────────────────────────
 
 const DragPreviewCard = ({ track }: { track: ITrack }) => (
-  <div className="flex items-center gap-3 px-3 py-2.5 rounded-2xl border border-primary/50 bg-background/95 shadow-2xl ring-1 ring-primary/20 cursor-grabbing">
+  <div className="flex items-center gap-3 px-3 py-2.5 rounded-2xl border border-primary/50 bg-background/95 shadow-floating ring-1 ring-primary/20 cursor-grabbing">
     <div className="size-8 flex items-center justify-center text-primary/60 shrink-0">
       <svg viewBox="0 0 24 24" fill="currentColor" className="size-4">
         {[5, 12, 19].flatMap((cy) =>
@@ -238,7 +238,6 @@ const DragPreviewCard = ({ track }: { track: ITrack }) => (
 );
 
 // ─── Shared Track Info Cell ────────────────────────────────────────────────
-// Reusable block to avoid duplicating Link + ArtistDisplay logic
 
 const TrackInfo = memo(
   ({ track, isActive }: { track: ITrack; isActive: boolean }) => {
@@ -271,8 +270,8 @@ const TrackInfo = memo(
           mainArtist={track.artist}
           featuringArtists={track.featuringArtists}
           className={cn(
-            "block truncate text-[11px] text-muted-foreground/55",
-            "hover:text-muted-foreground/80 hover:underline underline-offset-2",
+            "block truncate text-[11px] text-muted-foreground/70",
+            "hover:text-foreground hover:underline underline-offset-2",
             prefersReducedMotion ? "" : "transition-colors duration-100",
           )}
         />
@@ -320,11 +319,10 @@ const AddTrackRow = memo(
           "flex items-center gap-2.5 p-2.5 rounded-2xl border transition-all duration-200 group",
           "animate-in fade-in slide-in-from-bottom-1",
           isAdded
-            ? "bg-emerald-500/5 border-emerald-500/15"
-            : "bg-card border-border/40 hover:border-primary/25 hover:shadow-sm",
+            ? "bg-success/10 border-success/25"
+            : "bg-card border-border/50 hover:border-primary/30 hover:shadow-raised",
         )}
       >
-        {/* Cover */}
         <div className="shrink-0">
           <LazyImage
             src={track.coverImage}
@@ -336,12 +334,10 @@ const AddTrackRow = memo(
           />
         </div>
 
-        {/* Info — flex-1 + min-w-0 is the only constraint needed */}
         <div className="min-w-0 flex-1 overflow-hidden max-w-55 md:max-w-none">
           <TrackInfo track={track} isActive={isActive} />
         </div>
 
-        {/* Add button — 44×44 touch area via padding trick */}
         <button
           type="button"
           disabled={disabled}
@@ -355,11 +351,11 @@ const AddTrackRow = memo(
             "focus-visible:ring-2 focus-visible:ring-primary/50",
             "size-8 p-[6px] -m-[3px]",
             isAdded
-              ? "text-emerald-500 cursor-default"
+              ? "text-success cursor-default"
               : [
-                  "border border-border/50 bg-background shadow-sm",
+                  "border border-border/60 bg-background shadow-raised",
                   "hover:bg-primary hover:text-primary-foreground hover:border-primary",
-                  "hover:shadow-md hover:scale-110 active:scale-90",
+                  "hover:scale-110 active:scale-90",
                   disabled &&
                     "opacity-40 cursor-not-allowed pointer-events-none",
                 ],
@@ -413,15 +409,13 @@ const ManageTrackRow = memo(
         className={cn(
           "flex items-center gap-2.5 p-2.5 rounded-2xl border transition-all duration-200 group",
           "animate-in fade-in slide-in-from-bottom-1",
-          "bg-card border-border/40 hover:border-destructive/15",
+          "bg-card border-border/50 hover:border-destructive/25",
         )}
       >
-        {/* Index number */}
-        <span className="w-5 text-center text-[10px] font-mono font-bold text-muted-foreground/35 shrink-0 tabular-nums select-none">
+        <span className="w-5 text-center text-[10px] font-mono font-bold text-muted-foreground/50 shrink-0 tabular-nums select-none">
           {String(index + 1).padStart(2, "0")}
         </span>
 
-        {/* Cover */}
         <div className="shrink-0">
           <LazyImage
             src={track.coverImage}
@@ -433,12 +427,10 @@ const ManageTrackRow = memo(
           />
         </div>
 
-        {/* Info */}
         <div className="min-w-0 flex-1 overflow-hidden max-w-50 md:max-w-none">
           <TrackInfo track={track} isActive={isActive} />
         </div>
 
-        {/* Remove button */}
         <button
           type="button"
           disabled={isRemoving || isAnyMutating}
@@ -450,10 +442,9 @@ const ManageTrackRow = memo(
             "focus-visible:ring-2 focus-visible:ring-destructive/50",
             "size-8 p-[6px] -m-[3px]",
             isRemoving
-              ? "cursor-wait text-muted-foreground/30"
+              ? "cursor-wait text-muted-foreground/40"
               : [
-                  "text-muted-foreground/40",
-                  // Always visible on touch devices, subtle on desktop until hover
+                  "text-muted-foreground/50",
                   "opacity-100 sm:opacity-0 sm:group-hover:opacity-100",
                   "hover:text-destructive hover:bg-destructive/10 active:scale-90",
                   isAnyMutating &&
@@ -475,14 +466,13 @@ const ManageTrackRow = memo(
 ManageTrackRow.displayName = "ManageTrackRow";
 
 // ─── Summary Bar ──────────────────────────────────────────────────────────
-// Sticky info + action row used in Add and Manage tabs
 
 interface SummaryBarProps {
   left: React.ReactNode;
   right: React.ReactNode;
 }
 const SummaryBar = ({ left, right }: SummaryBarProps) => (
-  <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border border-border/40 bg-card/80 backdrop-blur-sm">
+  <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border border-border/50 bg-card/90 backdrop-blur-sm">
     <div className="min-w-0">{left}</div>
     <div className="shrink-0">{right}</div>
   </div>
@@ -585,22 +575,32 @@ export const EditPlaylistTracksModal: React.FC<
     prevMutating.current = isTrackMutating;
   }, [isTrackMutating]);
 
-  // ── Lock body scroll ───────────────────────────────────────────────────
-  useEffect(() => {
-    if (!isOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, [isOpen]);
-
   // ── Helpers ────────────────────────────────────────────────────────────
   const handleClose = useCallback(() => {
     setConfirmDialog(null);
     setUndoToast(null);
     onClose();
   }, [onClose]);
+
+  // ── Lock body scroll + Escape key ──────────────────────────────────────
+  useEffect(() => {
+    if (!isOpen) return;
+    return acquireScrollLock("edit-playlist-tracks-modal");
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (confirmDialog) {
+        setConfirmDialog(null);
+        return;
+      }
+      if (!isTrackMutating) handleClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, confirmDialog, isTrackMutating, handleClose]);
 
   const addToMutating = useCallback((...ids: string[]) => {
     setMutatingIds((prev) => {
@@ -750,7 +750,6 @@ export const EditPlaylistTracksModal: React.FC<
 
   if (!isOpen) return null;
 
-  // ── Tab config ─────────────────────────────────────────────────────────
   const tabs = [
     {
       val: "add" as TabKey,
@@ -784,29 +783,23 @@ export const EditPlaylistTracksModal: React.FC<
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200"
+        className="fixed inset-0 bg-overlay/75 backdrop-blur-sm animate-in fade-in duration-200"
         aria-hidden="true"
         onClick={handleClose}
       />
 
-      {/* ── Modal shell ─────────────────────────────────────────────────
-          On mobile  : full-height sheet from bottom (100dvh)
-          On sm+     : centered card, max 740px tall
-          flex-col + overflow-hidden is the key — each section controls
-          its own scroll, no fixed-height inner divs needed.
-      */}
-      <div className="relative z-[101] w-full max-w-2xl flex flex-col h-[100dvh] sm:h-[88vh] sm:max-h-[740px] rounded-t-[28px] sm:rounded-3xl bg-background border border-border/30 shadow-2xl animate-in slide-in-from-bottom-8 sm:zoom-in-95 duration-300 overflow-hidden">
-        {/* ── HEADER ──────────────────────────────────────────────────── */}
-        <div className="shrink-0 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-border/40 flex items-center gap-3 bg-background/95 backdrop-blur-md z-10">
-          {/* Drag handle (mobile only) */}
-          <div className="absolute top-2.5 left-1/2 -translate-x-1/2 w-10 h-1 rounded-full bg-border/60 sm:hidden" />
+      {/* Modal shell */}
+      <div className="relative z-[101] w-full max-w-2xl flex flex-col h-[100dvh] sm:h-[88vh] sm:max-h-[740px] rounded-t-[28px] sm:rounded-3xl bg-background border border-border/50 shadow-floating animate-in slide-in-from-bottom-8 sm:zoom-in-95 duration-300 overflow-hidden">
+        {/* ── HEADER ── */}
+        <div className="shrink-0 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-border/50 flex items-center gap-3 bg-card/95 backdrop-blur-md z-10">
+          <div className="absolute top-2.5 left-1/2 -translate-x-1/2 w-10 h-1 rounded-full bg-border sm:hidden" />
 
-          <div className="size-9 sm:size-10 bg-primary/10 rounded-2xl flex items-center justify-center border border-primary/15 shrink-0">
+          <div className="size-9 sm:size-10 bg-primary/10 rounded-2xl flex items-center justify-center border border-primary/20 shrink-0">
             <ListMusic className="size-4 sm:size-5 text-primary" />
           </div>
 
           <div className="min-w-0 flex-1">
-            <h2 className="font-bold text-[15px] sm:text-[17px] text-foreground tracking-tight truncate leading-tight">
+            <h2 className="font-display font-bold text-[15px] sm:text-[17px] text-foreground tracking-tight truncate leading-tight">
               Quản lý Bài hát
             </h2>
             <p className="text-[11px] sm:text-[12px] text-muted-foreground truncate mt-0.5">
@@ -828,13 +821,13 @@ export const EditPlaylistTracksModal: React.FC<
           </Button>
         </div>
 
-        {/* ── TABS + FILTER ────────────────────────────────────────────── */}
-        <div className="shrink-0 px-4 sm:px-6 pt-3 pb-3 border-b border-border/30 bg-card/40 z-10 space-y-3">
+        {/* ── TABS + FILTER ── */}
+        <div className="shrink-0 px-4 sm:px-6 pt-3 pb-3 border-b border-border/40 bg-card/40 z-10 space-y-3">
           <Tabs
             value={activeTab}
             onValueChange={(v) => setActiveTab(v as TabKey)}
           >
-            <TabsList className="w-full h-10 sm:h-11 bg-muted/40 p-1 grid grid-cols-3 rounded-2xl">
+            <TabsList className="w-full h-10 sm:h-11 bg-surface-1 p-1 grid grid-cols-3 rounded-2xl">
               {tabs.map((item) => (
                 <TabsTrigger
                   key={item.val}
@@ -842,12 +835,11 @@ export const EditPlaylistTracksModal: React.FC<
                   className={cn(
                     "flex items-center justify-center gap-1.5 h-full rounded-xl transition-all",
                     "text-[11px] sm:text-[12px] font-bold uppercase tracking-wide",
-                    "data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm",
+                    "data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-raised",
                     "text-muted-foreground",
                   )}
                 >
                   <item.icon className="size-3.5 shrink-0" />
-                  {/* shortLabel on mobile, full label on sm+ */}
                   <span className="sm:hidden">{item.shortLabel}</span>
                   <span className="hidden sm:inline truncate">
                     {item.label}
@@ -858,7 +850,7 @@ export const EditPlaylistTracksModal: React.FC<
                         "inline-flex items-center justify-center rounded-full leading-none",
                         item.badge === "●"
                           ? "text-primary text-[14px] -mt-0.5"
-                          : "bg-primary/15 text-primary text-[9px] font-black px-1.5 py-0.5 min-w-[18px]",
+                          : "bg-primary/15 text-primary text-[9px] font-mono font-bold px-1.5 py-0.5 min-w-[18px]",
                       )}
                     >
                       {item.badge}
@@ -869,7 +861,6 @@ export const EditPlaylistTracksModal: React.FC<
             </TabsList>
           </Tabs>
 
-          {/* Filter only shown in Add tab */}
           {activeTab === "add" && (
             <div className="animate-in fade-in slide-in-from-top-1 duration-200">
               <ModalTrackFilter
@@ -880,21 +871,16 @@ export const EditPlaylistTracksModal: React.FC<
           )}
         </div>
 
-        {/* ── CONTENT AREA ─────────────────────────────────────────────
-            flex-1 + min-h-0 lets this section grow to fill remaining space.
-            Each tab wraps its list in a single ScrollArea — no nested
-            overflow divs with fixed heights.
-        */}
+        {/* ── CONTENT AREA ── */}
         <div className="flex-1 min-h-0 relative flex flex-col">
-          {/* ══ TAB: ADD ══════════════════════════════════════════════ */}
+          {/* ══ TAB: ADD ══ */}
           {activeTab === "add" && (
             <ScrollArea className="flex-1 min-h-0">
               <div className="px-4 sm:px-5 pt-3 pb-6 space-y-2.5">
-                {/* Summary bar */}
                 <SummaryBar
                   left={
                     <>
-                      <p className="text-[13px] font-bold text-foreground">
+                      <p className="text-[13px] font-bold text-foreground font-mono tabular-nums">
                         {searchResults.length} kết quả
                       </p>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
@@ -926,7 +912,6 @@ export const EditPlaylistTracksModal: React.FC<
                   }
                 />
 
-                {/* Track list */}
                 {isSearching ? (
                   <TrackListSkeleton />
                 ) : searchResults.length === 0 ? (
@@ -958,7 +943,6 @@ export const EditPlaylistTracksModal: React.FC<
                   </div>
                 )}
 
-                {/* Pagination */}
                 {!isSearching && searchResults.length > 0 && (
                   <div className="pt-1">
                     <Pagination
@@ -974,7 +958,7 @@ export const EditPlaylistTracksModal: React.FC<
             </ScrollArea>
           )}
 
-          {/* ══ TAB: REORDER ══════════════════════════════════════════ */}
+          {/* ══ TAB: REORDER ══ */}
           {activeTab === "reorder" && (
             <DndContext
               sensors={sensors}
@@ -987,10 +971,9 @@ export const EditPlaylistTracksModal: React.FC<
                   {isLoadingContent ? (
                     <TrackListSkeleton />
                   ) : orderedTracks.length === 0 ? (
-                    // Empty state — centered vertically using min-h trick
                     <div className="flex flex-col items-center justify-center py-16 gap-4 text-muted-foreground animate-in fade-in">
                       <div className="size-14 rounded-full bg-card border border-dashed border-border flex items-center justify-center">
-                        <Music4 className="size-7 opacity-20" />
+                        <Music4 className="size-7 opacity-30" />
                       </div>
                       <p className="text-sm font-bold">Playlist đang trống</p>
                       <Button
@@ -1004,10 +987,9 @@ export const EditPlaylistTracksModal: React.FC<
                     </div>
                   ) : (
                     <>
-                      {/* Drag hint bar */}
-                      <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl border border-border/30 bg-card/50 text-[11px] sm:text-[12px] text-muted-foreground">
+                      <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl border border-border/50 bg-card/60 text-[11px] sm:text-[12px] text-muted-foreground">
                         <div className="flex items-center gap-2">
-                          <MoveVertical className="size-3.5 shrink-0 opacity-50" />
+                          <MoveVertical className="size-3.5 shrink-0 opacity-60" />
                           <span>
                             Kéo thả để sắp xếp.{" "}
                             <strong className="text-foreground">
@@ -1057,7 +1039,7 @@ export const EditPlaylistTracksModal: React.FC<
             </DndContext>
           )}
 
-          {/* ══ TAB: MANAGE ═══════════════════════════════════════════ */}
+          {/* ══ TAB: MANAGE ══ */}
           {activeTab === "manage" && (
             <ScrollArea className="flex-1 min-h-0">
               <div className="px-4 sm:px-5 pt-3 pb-6 space-y-2.5">
@@ -1065,11 +1047,11 @@ export const EditPlaylistTracksModal: React.FC<
                   <SummaryBar
                     left={
                       <>
-                        <p className="text-[13px] font-bold text-foreground">
+                        <p className="text-[13px] font-bold text-foreground font-mono tabular-nums">
                           {currentTracks.length} bài hát
                         </p>
                         <p className="text-[11px] text-muted-foreground mt-0.5">
-                          Nhấn ⏐ để xóa từng bài.
+                          Nhấn biểu tượng thùng rác để xóa từng bài.
                         </p>
                       </>
                     }
@@ -1130,7 +1112,6 @@ export const EditPlaylistTracksModal: React.FC<
             </ScrollArea>
           )}
 
-          {/* ── Confirm overlay ── */}
           {confirmDialog && (
             <ConfirmDialog
               message={confirmDialog.message}
@@ -1141,7 +1122,6 @@ export const EditPlaylistTracksModal: React.FC<
             />
           )}
 
-          {/* ── Undo toast ── */}
           {undoToast && (
             <UndoToast
               message={undoToast.message}
@@ -1151,17 +1131,15 @@ export const EditPlaylistTracksModal: React.FC<
           )}
         </div>
 
-        {/* ── FOOTER ──────────────────────────────────────────────────── */}
-        {/* pb-safe: handles iPhone home indicator */}
+        {/* ── FOOTER ── */}
         <div
           className={cn(
             "shrink-0 px-4 sm:px-6 py-3",
             "pb-[calc(0.75rem+env(safe-area-inset-bottom))]",
-            "border-t border-border/40 bg-background/95 backdrop-blur-md",
+            "border-t border-border/50 bg-card/95 backdrop-blur-md",
             "flex items-center justify-between gap-3 z-20",
           )}
         >
-          {/* Hint text — two lines on mobile, one on sm+ */}
           <p className="text-[11px] text-muted-foreground font-medium min-w-0 flex-1 hidden sm:block truncate">
             {activeTab === "reorder"
               ? isDirty
@@ -1170,9 +1148,8 @@ export const EditPlaylistTracksModal: React.FC<
               : "Thay đổi được đồng bộ tự động."}
           </p>
 
-          {/* Mobile: show dirty indicator instead of full hint */}
           {activeTab === "reorder" && isDirty && (
-            <p className="text-[11px] text-amber-500 font-bold sm:hidden flex-1 min-w-0 truncate">
+            <p className="text-[11px] text-warning font-bold sm:hidden flex-1 min-w-0 truncate">
               Chưa lưu
             </p>
           )}
@@ -1193,7 +1170,7 @@ export const EditPlaylistTracksModal: React.FC<
                 type="button"
                 onClick={handleSaveOrder}
                 disabled={isTrackMutating}
-                className="h-9 px-4 rounded-xl text-sm font-bold shadow-sm animate-in zoom-in-95 duration-200"
+                className="h-9 px-4 rounded-xl text-sm font-bold shadow-brand animate-in zoom-in-95 duration-200"
               >
                 {isTrackMutating ? (
                   <Loader2 className="size-3.5 animate-spin mr-1.5" />

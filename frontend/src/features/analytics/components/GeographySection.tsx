@@ -192,13 +192,13 @@ const GeographySection = ({ data }: { data: GeoLocation[] }) => {
           <div className="flex items-center gap-2.5">
             <div className="p-1.5 rounded-xl bg-primary/10 text-primary shrink-0 relative">
               <span className="absolute -top-1 -right-1 flex size-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full size-2 bg-emerald-500" />
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75" />
+                <span className="relative inline-flex rounded-full size-2 bg-success" />
               </span>
               <Globe size={14} />
             </div>
             <div className="leading-none">
-              <h3 className="text-section-title text-sm">Quốc gia</h3>
+              <h3 className="font-display text-section-title text-sm">Quốc gia</h3>
               <p className="text-section-subtitle text-[10px] mt-0.5">
                 Người đang nghe theo quốc gia
               </p>

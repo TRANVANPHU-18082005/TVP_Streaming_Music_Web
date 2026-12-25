@@ -136,10 +136,11 @@ export const usePlaylistDetail = (slugOrId: string) => {
 /**
  * Hook lấy danh sách Playlist của User đang đăng nhập (My Library)
  */
-export const useMyPlaylists = () => {
+export const useMyPlaylists = (options?: { enabled?: boolean }) => {
   return useQuery({
     queryKey: playlistKeys.myList(), // Key riêng biệt
     queryFn: () => playlistApi.getMyLibrary(),
+    enabled: options?.enabled ?? true,
     staleTime: 1000 * 60 * 5,
     select: (response) => response.data.data,
   });

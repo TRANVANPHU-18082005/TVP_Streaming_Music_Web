@@ -133,6 +133,23 @@ export interface DashboardMeta {
   isStale: boolean;
 }
 
+export interface CatalogHealthMetrics {
+  totalReadyTracks: number;
+  activeTracks30d: number;
+  dormantTracks14d: number;
+  exposedTracks7d: number;
+  medianPlayCount: number;
+  totalPlays30d: number;
+  longTailPlays30d: number;
+  totalCompletes: number;
+  totalEarlySkips: number;
+  catalogCoverage30d: number;
+  longTailPlayShare: number;
+  exposureCoverage7d: number;
+  hiddenGemAcceptanceRate: number | null;
+  computedAt: string;
+}
+
 export interface DashboardData {
   overview: {
     users: StatItem;
@@ -149,6 +166,7 @@ export interface DashboardData {
     topTracks: TopTrack[];
     topArtists: TopArtist[];
   };
+  catalogHealth?: CatalogHealthMetrics | null;
   _meta: DashboardMeta;
 }
 

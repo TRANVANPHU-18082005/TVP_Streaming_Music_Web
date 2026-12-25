@@ -7,7 +7,7 @@ export const ARTIST_DEFAULT_VALUES: ArtistEditFormValues = {
   nationality: "VN",
   userId: undefined,
   bio: undefined,
-  themeColor: "#ffffff",
+  themeColor: "#7c3aed",
   isVerified: false,
   // ── FLAT SOCIAL LINKS (match schema) ──
   facebook: undefined,
@@ -35,7 +35,7 @@ export const mapEntityToForm = (
     // Nếu API trả về object user -> lấy _id
     userId: typeof artist.user === "object" ? artist.user?._id : artist.user,
     bio: artist.bio,
-    themeColor: artist.themeColor || "#ffffff",
+    themeColor: artist.themeColor || "#7c3aed",
     isVerified: artist.isVerified || false,
     // ── FLAT SOCIAL LINKS (match schema) ──
     facebook: artist.socialLinks?.facebook,

@@ -1,4 +1,4 @@
-import React, { memo, useMemo } from "react";
+import React, { memo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/hooks/useTheme";
@@ -16,25 +16,16 @@ export type AlbumHeroCoverProps = {
 export const AlbumHeroCover = memo<AlbumHeroCoverProps>(
   ({ src, alt, palette, isPlaying = false, size = "lg" }) => {
     const isLg = size === "lg";
-    const { theme } = useTheme();
-    const isDark = useMemo(() => {
-      if (typeof window === "undefined") return true;
-      if (theme === "dark") return true;
-      if (theme === "light") return false;
-      return (
-        typeof window !== "undefined" &&
-        window.matchMedia &&
-        window.matchMedia("(prefers-color-scheme: dark)").matches
-      );
-    }, [theme]);
+    const { resolvedTheme } = useTheme();
+    const isDark = resolvedTheme === "dark";
 
     const haloOpacity = isPlaying
       ? isDark
-        ? 0.48
-        : 0.12
+        ? 0.45
+        : 0.14
       : isDark
-        ? 0.2
-        : 0.06;
+        ? 0.22
+        : 0.08;
 
     return (
       <div
@@ -77,18 +68,18 @@ export const AlbumHeroCover = memo<AlbumHeroCoverProps>(
 
         <div
           className={cn(
-            "relative rounded-2xl overflow-hidden border border-white/10 bg-muted",
+            "relative rounded-2xl overflow-hidden border border-border/50 bg-surface-2 shadow-floating",
             "transition-[transform,box-shadow] duration-500 group-hover:scale-[1.012]",
             isLg
-              ? "size-[200px] sm:size-[240px] md:size-[280px] lg:size-[320px]"
-              : "size-20",
+              ? "size-[200px] sm:size-[240px] md:size-[280px] lg:size-[300px]"
+              : "size-20 shadow-raised",
           )}
           style={
             isPlaying && isLg
               ? {
-                  boxShadow: `0 0 0 3px ${palette.r(0.65)}, 0 24px 60px rgba(0,0,0,0.48)`,
+                  boxShadow: `0 0 0 3px ${palette.r(0.65)}, 0 24px 60px hsl(var(--media-bg) / 0.55)`,
                 }
-              : { boxShadow: "0 24px 60px rgba(0,0,0,0.45)" }
+              : undefined
           }
         >
           <ImageWithFallback
@@ -105,7 +96,6 @@ export const AlbumHeroCover = memo<AlbumHeroCoverProps>(
                   : "saturate-[1.08] brightness-[1]"),
             )}
             loading={isLg ? "eager" : "lazy"}
-            fetchPriority={isLg ? "high" : "auto"}
             decoding="async"
           />
 
@@ -116,10 +106,7 @@ export const AlbumHeroCover = memo<AlbumHeroCoverProps>(
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.35 }}
-                className="absolute inset-0 flex flex-col items-center justify-end pb-5 gap-2"
-                style={{
-                  background: `linear-gradient(to top, ${palette.r(0.82)} 0%, ${palette.r(0.18)} 55%, transparent 100%)`,
-                }}
+                className="absolute inset-0 flex flex-col items-center justify-end pb-5 gap-2 bg-media-bg/65 border border-media-border/25 backdrop-blur-[2px]"
                 aria-hidden="true"
               >
                 <div className="eq-bars h-7">
@@ -127,11 +114,11 @@ export const AlbumHeroCover = memo<AlbumHeroCoverProps>(
                     <span
                       key={i}
                       className="eq-bar"
-                      style={{ background: "rgba(255,255,255,0.88)" }}
+                      style={{ background: "hsl(var(--media-fg) / 0.9)" }}
                     />
                   ))}
                 </div>
-                <span className="text-[9px] font-black text-white/72 uppercase tracking-[0.22em]">
+                <span className="text-[9px] font-black text-media-fg/85 uppercase tracking-[0.22em]">
                   Đang phát
                 </span>
               </motion.div>
@@ -140,7 +127,7 @@ export const AlbumHeroCover = memo<AlbumHeroCoverProps>(
 
           <div
             aria-hidden="true"
-            className="absolute inset-0 rounded-2xl ring-1 ring-inset ring-black/20 pointer-events-none"
+            className="absolute inset-0 rounded-2xl ring-1 ring-inset ring-border/25 pointer-events-none"
           />
         </div>
       </div>

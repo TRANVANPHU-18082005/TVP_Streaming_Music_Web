@@ -1,26 +1,31 @@
-import React, { useState, useEffect } from "react";
-import { Search, Loader2, Music, Check, Send } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Search, Loader2, Check, Send, X } from "lucide-react";
+import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import { useDebounce } from "@/hooks/useDebounce";
 import { searchApi } from "@/features/search";
 import type { SearchTrack } from "@/features/search/types";
 import { APP_CONFIG } from "@/config/constants";
 import { cn } from "@/lib/utils";
+import { formatRoomTrackArtist } from "../types/room.types";
 
 interface Props {
   roomCode: string;
   onRequestTrack: (trackId: string) => void;
+  compact?: boolean;
 }
 
-export const RoomRequestTrack = ({ roomCode, onRequestTrack }: Props) => {
+export const RoomRequestTrack = ({ onRequestTrack, compact = false }: Props) => {
   const [searchTerm, setSearchTerm] = useState("");
   const [results, setResults] = useState<SearchTrack[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [requestedTracks, setRequestedTracks] = useState<Set<string>>(new Set());
+  const [requestedTracks, setRequestedTracks] = useState<Set<string>>(
+    new Set(),
+  );
 
-  const debouncedSearch = useDebounce(searchTerm, 500);
+  const debouncedSearch = useDebounce(searchTerm, 400);
 
   useEffect(() => {
-    if (!debouncedSearch) {
+    if (!debouncedSearch.trim()) {
       setResults([]);
       return;
     }
@@ -28,52 +33,61 @@ export const RoomRequestTrack = ({ roomCode, onRequestTrack }: Props) => {
     const fetchResults = async () => {
       setIsLoading(true);
       try {
-        const data = await searchApi.search({ q: debouncedSearch, limit: APP_CONFIG.PAGINATION_LIMIT });
-        if (data.tracks) {
-          setResults(data.tracks);
-        }
-      } catch (error) {
-        console.error("Lỗi tìm kiếm:", error);
+        const data = await searchApi.search({
+          q: debouncedSearch,
+          limit: APP_CONFIG.PAGINATION_LIMIT,
+        });
+        setResults(data.tracks ?? []);
+      } catch {
+        setResults([]);
       } finally {
         setIsLoading(false);
       }
     };
-    fetchResults();
+    void fetchResults();
   }, [debouncedSearch]);
 
   const handleRequest = (trackId: string) => {
     onRequestTrack(trackId);
-    setRequestedTracks((prev) => {
-      const next = new Set(prev);
-      next.add(trackId);
-      return next;
-    });
+    setRequestedTracks((prev) => new Set(prev).add(trackId));
   };
 
   return (
-    <div className="w-full flex flex-1 min-h-0 flex-col bg-transparent">
-
-      <div className="relative mb-2">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+    <div className="w-full flex flex-1 min-h-0 flex-col bg-transparent gap-2">
+      <div className="relative">
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
         <input
           type="text"
-          placeholder="Tìm tên bài hát hoặc ca sĩ..."
+          placeholder="Tìm tên bài hát hoặc nghệ sĩ..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className={cn(
-            "w-full pl-11 pr-10 py-3.5 bg-background/60 backdrop-blur-md border border-border/40 rounded-[1.25rem] text-sm font-medium",
-            "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/50 transition-all text-foreground shadow-sm placeholder:text-muted-foreground/70"
-          )}
-          autoFocus
+          className="w-full pl-10 pr-9 py-2.5 bg-surface-1/90 border border-border/70 rounded-xl text-sm text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring/35 focus:border-primary/55 transition-all"
         />
-        {isLoading && (
-          <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 size-4 animate-spin text-primary" />
-        )}
+        {isLoading ? (
+          <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 size-4 animate-spin text-primary" />
+        ) : searchTerm ? (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchTerm("");
+              setResults([]);
+            }}
+            aria-label="Xóa tìm kiếm"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-3.5" />
+          </button>
+        ) : null}
       </div>
 
-      <div className="flex-1 overflow-y-auto mt-1 space-y-1.5 scrollbar-glass pb-2 min-h-[100px]">
+      <div
+        className={cn(
+          "overflow-y-auto space-y-1.5 scrollbar-glass pb-2",
+          compact ? "max-h-44" : "flex-1 min-h-[100px]",
+        )}
+      >
         {!isLoading && results.length === 0 && searchTerm.trim() !== "" && (
-          <div className="text-center text-sm font-medium text-muted-foreground py-12 bg-card/30 rounded-2xl border border-border/20 backdrop-blur-sm">
+          <div className="text-center text-xs text-muted-foreground py-8 bg-surface-1/60 rounded-2xl border border-dashed border-border/65">
             Không tìm thấy bài hát nào.
           </div>
         )}
@@ -83,27 +97,30 @@ export const RoomRequestTrack = ({ roomCode, onRequestTrack }: Props) => {
           return (
             <div
               key={track._id}
-              className="flex items-center gap-2.5 p-2 bg-card/40 backdrop-blur-sm hover:bg-card/70 rounded-xl transition-all border border-border/20 hover:border-primary/30 group shadow-sm"
+              className="flex items-center gap-2.5 p-2 bg-surface-1/80 hover:bg-accent/50 rounded-2xl transition-colors border border-border/60"
             >
-              <img
-                src={track.coverImage || "/placeholder-track.png"}
+              <ImageWithFallback
+                src={track.coverImage}
                 alt={track.title}
-                className="size-10 rounded-lg object-cover shadow-sm group-hover:scale-105 transition-transform shrink-0"
+                className="size-10 rounded-xl object-cover shrink-0 bg-media-surface"
               />
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-foreground truncate">{track.title}</p>
-                <p className="text-xs font-medium text-muted-foreground truncate mt-0.5">
-                  {track.artist?.name || "Unknown"}
+                <p className="text-xs sm:text-sm font-semibold text-foreground truncate">
+                  {track.title}
+                </p>
+                <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                  {formatRoomTrackArtist(track)}
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => handleRequest(track._id)}
                 disabled={isRequested}
                 className={cn(
-                  "px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 shadow-sm",
+                  "px-3 py-1.5 rounded-full text-xs font-semibold transition-all shrink-0 inline-flex items-center gap-1 border",
                   isRequested
-                    ? "bg-green-500/20 text-green-500 border border-green-500/20 cursor-not-allowed"
-                    : "bg-primary text-primary-foreground hover:bg-primary/90 hover:scale-105 active:scale-95"
+                    ? "bg-success/12 text-success border-success/25 cursor-not-allowed"
+                    : "bg-primary text-primary-foreground border-primary hover:brightness-105 shadow-sm",
                 )}
               >
                 {isRequested ? (

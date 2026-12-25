@@ -1,40 +1,32 @@
-import React, { memo, useMemo } from "react";
+import React, { memo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { Music4 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/hooks/useTheme";
 import type { Palette } from "@/utils/color";
-import { Music4 } from "lucide-react";
 
 export type GenreCoverProps = {
   image?: string;
   name: string;
   palette: Palette;
+  gradient?: string;
   isPlaying?: boolean;
   size?: "sm" | "lg";
 };
 
 export const GenreCover = memo<GenreCoverProps>(
-  ({ image, name, palette, isPlaying = false, size = "lg" }) => {
+  ({ image, name, palette, gradient, isPlaying = false, size = "lg" }) => {
     const isLg = size === "lg";
-    const { theme } = useTheme();
-    const isDark = useMemo(() => {
-      if (typeof window === "undefined") return true;
-      if (theme === "dark") return true;
-      if (theme === "light") return false;
-      return (
-        typeof window !== "undefined" &&
-        window.matchMedia &&
-        window.matchMedia("(prefers-color-scheme: dark)").matches
-      );
-    }, [theme]);
+    const { resolvedTheme } = useTheme();
+    const isDark = resolvedTheme === "dark";
 
     const haloOpacity = isPlaying
       ? isDark
         ? 0.48
-        : 0.12
+        : 0.14
       : isDark
-        ? 0.2
-        : 0.06;
+        ? 0.22
+        : 0.08;
 
     return (
       <div
@@ -64,11 +56,11 @@ export const GenreCover = memo<GenreCoverProps>(
               className="absolute -inset-[5px] rounded-2xl pointer-events-none"
               style={{
                 background: `conic-gradient(
-                ${palette.r(0.9)} 0deg,
-                ${palette.r(0.1)} 120deg,
-                ${palette.r(0.7)} 240deg,
-                ${palette.r(0.9)} 360deg
-              )`,
+                  ${palette.r(0.9)} 0deg,
+                  ${palette.r(0.12)} 120deg,
+                  ${palette.r(0.7)} 240deg,
+                  ${palette.r(0.9)} 360deg
+                )`,
                 animation: "album-ring-spin 4s linear infinite",
               }}
             />
@@ -77,18 +69,16 @@ export const GenreCover = memo<GenreCoverProps>(
 
         <div
           className={cn(
-            "relative rounded-2xl overflow-hidden border border-white/10 bg-muted",
+            "relative overflow-hidden border border-border/50 bg-media-bg",
             "transition-[transform,box-shadow] duration-500 group-hover:scale-[1.012]",
             isLg
-              ? "size-[180px] sm:size-[220px] md:size-[260px] lg:size-[300px]"
-              : "size-16 sm:size-20 rounded-xl",
+              ? "size-[180px] sm:size-[220px] md:size-[260px] lg:size-[300px] rounded-2xl shadow-floating"
+              : "size-16 sm:size-20 rounded-xl shadow-raised",
           )}
           style={
             isPlaying && isLg
-              ? {
-                  boxShadow: `0 0 0 3px ${palette.r(0.65)}, 0 24px 60px rgba(0,0,0,0.48)`,
-                }
-              : { boxShadow: "0 16px 40px rgba(0,0,0,0.38)" }
+              ? { boxShadow: `0 0 0 3px ${palette.r(0.65)}` }
+              : undefined
           }
         >
           {image ? (
@@ -101,21 +91,20 @@ export const GenreCover = memo<GenreCoverProps>(
                 isPlaying && isLg && "saturate-[1.15] brightness-[0.88]",
               )}
               loading={isLg ? "eager" : "lazy"}
-              // `fetchPriority` is not recognized by all React versions and
-              // may trigger warnings. Use a data-attribute as a hint instead.
-              data-fetchpriority={isLg ? "high" : "auto"}
               decoding="async"
             />
           ) : (
             <div
               className="size-full flex items-center justify-center"
               style={{
-                background: `linear-gradient(135deg, ${palette.r(0.3)} 0%, ${palette.r(0.08)} 100%)`,
+                background:
+                  gradient ||
+                  `linear-gradient(135deg, ${palette.r(0.42)} 0%, ${palette.r(0.1)} 100%)`,
               }}
             >
               <Music4
                 className={cn(
-                  "text-muted-foreground/30",
+                  "text-media-fg/40",
                   isLg ? "size-16" : "size-7",
                 )}
                 aria-hidden="true"
@@ -141,11 +130,11 @@ export const GenreCover = memo<GenreCoverProps>(
                     <span
                       key={i}
                       className="eq-bar"
-                      style={{ background: "rgba(255,255,255,0.88)" }}
+                      style={{ background: "hsl(var(--media-fg) / 0.9)" }}
                     />
                   ))}
                 </div>
-                <span className="text-[9px] font-black text-white/72 uppercase tracking-[0.22em]">
+                <span className="text-[9px] font-bold text-media-fg/80 uppercase tracking-[0.22em]">
                   Đang phát
                 </span>
               </motion.div>
@@ -154,7 +143,7 @@ export const GenreCover = memo<GenreCoverProps>(
 
           <div
             aria-hidden="true"
-            className="absolute inset-0 rounded-2xl ring-1 ring-inset ring-black/20 pointer-events-none"
+            className="absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-media-border/30 pointer-events-none"
           />
         </div>
       </div>

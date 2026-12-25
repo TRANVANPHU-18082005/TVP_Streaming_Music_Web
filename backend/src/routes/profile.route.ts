@@ -7,6 +7,7 @@ import {
   updateProfileSchema,
 } from "../validations/profile.validate";
 import validate from "../middlewares/validate";
+import { uploadUserAvatar } from "../config/upload";
 
 const router = Router();
 
@@ -27,6 +28,7 @@ router.get(
 
 router.patch(
   "/update",
+  uploadUserAvatar,
   validate(updateProfileSchema),
   profileController.updateProfile,
 );

@@ -1,7 +1,8 @@
 import { type AlbumFormValues } from "../schemas/album.schema";
 import { IAlbum } from "../types";
 
-// 1. Định nghĩa giá trị mặc định chuẩn xác
+export const ALBUM_DEFAULT_THEME_COLOR = "#7c3aed";
+
 export const ALBUM_DEFAULT_VALUES: AlbumFormValues = {
   title: "",
   type: "album",
@@ -10,8 +11,8 @@ export const ALBUM_DEFAULT_VALUES: AlbumFormValues = {
   isPublic: false,
   artist: "",
   tags: [],
-  coverImage: null,
-  themeColor: "#1db954",
+  coverImage: undefined,
+  themeColor: ALBUM_DEFAULT_THEME_COLOR,
 };
 
 export const mapEntityToForm = (album?: IAlbum | null): AlbumFormValues => {
@@ -40,7 +41,7 @@ export const mapEntityToForm = (album?: IAlbum | null): AlbumFormValues => {
     isPublic: album.isPublic,
     artist: artistId,
     tags: Array.isArray(album.tags) ? album.tags : [],
-    coverImage: album.coverImage,
-    themeColor: album.themeColor || "#1db954",
+    coverImage: album.coverImage || undefined,
+    themeColor: album.themeColor || ALBUM_DEFAULT_THEME_COLOR,
   };
 };

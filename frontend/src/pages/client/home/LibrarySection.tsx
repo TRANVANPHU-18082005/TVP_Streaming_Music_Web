@@ -32,27 +32,27 @@ const TABS: TabConfig[] = [
   {
     id: "tracks",
     label: "Bài hát",
-    shortLabel: "",
+    shortLabel: "Bài hát",
     icon: <AudioLines className="size-3.5" aria-hidden="true" />,
-    wave: "--wave-3",
+    wave: "--primary",
     viewAllHref: "/profile?tab=library&sub=liked_tracks",
     viewAllLabel: "Xem tất cả bài hát",
   },
   {
     id: "albums",
     label: "Albums",
-    shortLabel: "",
+    shortLabel: "Albums",
     icon: <DiscAlbum className="size-3.5" aria-hidden="true" />,
-    wave: "--wave-4",
+    wave: "--primary",
     viewAllHref: "/profile?tab=library&sub=liked_albums",
     viewAllLabel: "Xem tất cả albums",
   },
   {
     id: "playlists",
     label: "Playlists",
-    shortLabel: "",
+    shortLabel: "Playlists",
     icon: <ListMusic className="size-3.5" aria-hidden="true" />,
-    wave: "--wave-5",
+    wave: "--primary",
     viewAllHref: "/profile?tab=library&sub=liked_playlists",
     viewAllLabel: "Xem tất cả playlists",
   },
@@ -288,18 +288,11 @@ export function LibrarySection() {
 
   return (
     <>
-      {/* Wave-tinted section divider */}
       <div
-        className="block h-px transition-all duration-500"
+        className="h-px"
         style={{
-          background: `linear-gradient(
-            to right,
-            transparent,
-            hsl(var(${activeTabConfig.wave}) / 0.3) 30%,
-            hsl(var(${activeTabConfig.wave}) / 0.28) 70%,
-            transparent
-          )`,
-          boxShadow: `0 0 8px hsl(var(${activeTabConfig.wave}) / 0.1)`,
+          background:
+            "linear-gradient(to right, transparent, hsl(var(--primary) / 0.25) 30%, hsl(var(--primary) / 0.22) 70%, transparent)",
         }}
       />
 
@@ -307,16 +300,7 @@ export function LibrarySection() {
         className="section-block section-block--alt relative overflow-hidden transition-colors duration-300"
         aria-labelledby="library-section-heading"
       >
-        <SectionAmbient
-          key={resolvedTab}
-          style={
-            resolvedTab === "tracks"
-              ? "wave-3"
-              : resolvedTab === "albums"
-                ? "wave-4"
-                : "wave-5"
-          }
-        />
+        <SectionAmbient style="brand" />
 
         <div className="section-container relative z-[1]">
           <LibraryHeader
