@@ -15,6 +15,13 @@ export const requireSameOrigin = (
   // Only enforce in production
   if (!config || config.nodeEnv !== "production") return next();
 
+  // Explicit body-token flow for native mobile apps does not rely on ambient cookies.
+  const isMobileExplicitToken =
+    req.get("x-client-platform")?.toLowerCase() === "mobile" &&
+    typeof req.body?.refreshToken === "string" &&
+    req.body.refreshToken.trim().length > 0;
+  if (isMobileExplicitToken) return next();
+
   const allowed = config.allowedOrigins || [];
 
   const originHeader = req.get("origin") || req.get("referer");

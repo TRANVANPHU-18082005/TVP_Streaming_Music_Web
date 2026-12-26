@@ -15,6 +15,18 @@ import User, { IUser } from "../models/User";
 import crypto from "crypto";
 import { cacheRedis } from "../config/redis";
 
+const isMobileClient = (req: Request): boolean =>
+  req.get("x-client-platform")?.toLowerCase() === "mobile";
+
+const readRefreshToken = (req: Request): string | undefined => {
+  if (req.cookies?.refreshToken) return req.cookies.refreshToken;
+  if (isMobileClient(req) && typeof req.body?.refreshToken === "string") {
+    const token = req.body.refreshToken.trim();
+    return token.length > 0 ? token : undefined;
+  }
+  return undefined;
+};
+
 const redirectGoogleDisabled = (res: Response) => {
   res.redirect(
     `${config.clientUrl}/login?error=OAUTH_PROVIDER_ERROR&provider=google&reason=${encodeURIComponent("Đăng nhập Google chưa được cấu hình")}`,
@@ -89,6 +101,7 @@ export const exchangeSocialCode = catchAsync(async (req: Request, res: Response)
     success: true,
     data: {
       accessToken,
+      ...(isMobileClient(req) ? { refreshToken } : {}),
       user: {
         id: user._id,
         email: user.email,
@@ -165,6 +178,7 @@ export const verifyEmail = catchAsync(async (req: Request, res: Response) => {
     message: "Xác thực thành công!",
     data: {
       accessToken: result.accessToken,
+      ...(isMobileClient(req) ? { refreshToken: result.refreshToken } : {}),
       user: {
         id: result.user._id,
         username: result.user.username,
@@ -201,6 +215,7 @@ export const login = catchAsync(async (req: Request, res: Response) => {
     message: "Đăng nhập thành công",
     data: {
       accessToken: result.accessToken,
+      ...(isMobileClient(req) ? { refreshToken: result.refreshToken } : {}),
       user: {
         id: result.user._id,
         email: result.user.email,
@@ -216,8 +231,8 @@ export const login = catchAsync(async (req: Request, res: Response) => {
 // 6. Refresh Token
 export const refreshAccessToken = catchAsync(
   async (req: Request, res: Response) => {
-    const cookieToken = req.cookies.refreshToken; // Hoặc req.body.refreshToken
-    const result = await AuthService.refreshToken(cookieToken);
+    const token = readRefreshToken(req);
+    const result = await AuthService.refreshToken(token as string);
 
     setRefreshTokenCookie(res, result.refreshToken);
 
@@ -225,6 +240,7 @@ export const refreshAccessToken = catchAsync(
       success: true,
       data: {
         accessToken: result.accessToken,
+        ...(isMobileClient(req) ? { refreshToken: result.refreshToken } : {}),
         user: {
           id: result.user._id,
           username: result.user.username,
@@ -253,7 +269,7 @@ export const logout = catchAsync(async (req: Request, res: Response) => {
     : undefined;
 
   // If we have an authenticated user, revoke server-side refresh token
-  const cookieToken = req.cookies?.refreshToken;
+  const cookieToken = readRefreshToken(req);
 
   if (currentUserId) {
     await AuthService.logout(currentUserId, cookieToken);

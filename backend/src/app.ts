@@ -10,6 +10,7 @@ import "./config/passport";
 import { apiLimiter } from "./middlewares/rateLimiter";
 import { httpCacheHeaders } from "./middlewares/httpCache";
 import { collectReadiness, ROUTES_MOUNTED_KEY } from "./health/readiness";
+import config from "./config/env";
 
 const app = express();
 
@@ -23,14 +24,7 @@ app.use(
   }),
 );
 
-const rawOrigins =
-  process.env.ALLOW_ORIGINS ||
-  process.env.CLIENT_URL ||
-  "http://localhost:5173";
-const allowedOrigins = rawOrigins
-  .split(",")
-  .map((s) => s.trim())
-  .filter(Boolean);
+const allowedOrigins = config.allowedOrigins;
 
 app.use(
   cors({
@@ -46,7 +40,12 @@ app.use(
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "X-Requested-With",
+      "X-Client-Platform",
+    ],
   }),
 );
 

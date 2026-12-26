@@ -37,6 +37,25 @@ if (nodeEnv === "production") {
   }
 }
 
+export const MOBILE_CAPACITOR_ORIGINS = [
+  "https://localhost",
+  "http://localhost",
+  "capacitor://localhost",
+];
+
+function buildAllowedOrigins(): string[] {
+  const raw =
+    process.env.ALLOW_ORIGINS ||
+    process.env.CLIENT_URL ||
+    (nodeEnv !== "production" ? "*" : "");
+  const parsed = raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (parsed.includes("*")) return parsed;
+  return Array.from(new Set([...parsed, ...MOBILE_CAPACITOR_ORIGINS]));
+}
+
 export const config = {
   nodeEnv,
   port: Number(process.env.PORT || 8000),
@@ -115,10 +134,7 @@ export const config = {
   // Gemini
   geminiApiKey: process.env.GEMINI_API_KEY || "",
   // CORS
-  allowedOrigins: (process.env.ALLOW_ORIGINS || process.env.CLIENT_URL || (nodeEnv !== "production" ? "*" : ""))
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean),
+  allowedOrigins: buildAllowedOrigins(),
 };
 
 export default config;
