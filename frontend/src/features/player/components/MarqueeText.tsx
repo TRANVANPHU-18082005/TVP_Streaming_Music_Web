@@ -1,64 +1,75 @@
-/**
- * MarqueeText.tsx — Production v2.0
- * ─────────────────────────────────────────────────────────────────────────────
- * CHANGES v1 → v2:
- *
- * BUG-1   animName collision: dùng Math.abs(shift) — shift=0 trước khi measure
- *         Fix: thêm text.length vào animName key để uniqueness tốt hơn
- *
- * UX-1    Thêm prop `disabled` — cho phép tắt marquee animation từ bên ngoài
- *         Ví dụ: khi TrackRow bị hover, parent muốn pause marquee
- *
- * UX-2    Thêm prop `gap` — khoảng trống cuối text trước khi text lặp lại
- *         Giúp đọc rõ hơn khi text chạy qua fade edge
- *
- * PERF-1  animName bây giờ include text.slice(0,12) để tránh hash collision
- *         giữa các chuỗi text khác nhau nhưng cùng length
- *
- * ARCH:   Giữ nguyên pattern CSS @keyframes inject + ResizeObserver
- *         — không cần Framer Motion cho feature này
- */
-
-import { memo, useRef, useEffect, useState, useId } from "react";
+import React, { memo, useRef, useEffect, useState, useId } from "react";
 import { cn } from "@/lib/utils";
 
-interface MarqueeTextProps {
-  text: string;
+export interface MarqueeContentProps {
+  children: React.ReactNode;
+  /** Optional non-interactive duplicate rendered when scrolling loops seamlessly. */
+  duplicate?: React.ReactNode;
   className?: string;
-  /** Tốc độ px/s — mặc định 40 */
+  /** Scroll speed in px/s (default 34). */
   speed?: number;
-  /** Delay (ms) trước khi bắt đầu chạy và sau khi reset */
+  /** Pause duration in ms at the start before scrolling begins (default 1800). */
   pauseMs?: number;
-  /** Tắt animation (nhưng vẫn render text bình thường) */
+  /** Space in px between copy 1 and copy 2 during seamless loop (default 40). */
+  gap?: number;
+  /** Force static rendering with no animation. */
   disabled?: boolean;
 }
 
-export const MarqueeText = memo(
-  ({ text, className, speed = 40, pauseMs = 1400, disabled = false }: MarqueeTextProps) => {
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReduced(mq.matches);
+    const handler = (e: MediaQueryListEvent) => setReduced(e.matches);
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, []);
+
+  return reduced;
+}
+
+export const MarqueeContent = memo(
+  ({
+    children,
+    duplicate,
+    className,
+    speed = 34,
+    pauseMs = 1800,
+    gap = 40,
+    disabled = false,
+  }: MarqueeContentProps) => {
     const outerRef = useRef<HTMLDivElement>(null);
-    const innerRef = useRef<HTMLSpanElement>(null);
-    const [shift, setShift] = useState(0);
+    const measureRef = useRef<HTMLSpanElement>(null);
+    const [distance, setDistance] = useState(0);
     const [duration, setDuration] = useState(0);
     const [isOverflowing, setIsOverflowing] = useState(false);
+    const prefersReducedMotion = usePrefersReducedMotion();
 
-    // PERF-1: unique ID per instance — avoids keyframe name collision
     const uid = useId().replace(/:/g, "_");
+    const effectiveDisabled = disabled || prefersReducedMotion;
 
     useEffect(() => {
       const outer = outerRef.current;
-      const inner = innerRef.current;
-      if (!outer || !inner) return;
+      const measureEl = measureRef.current;
+      if (!outer || !measureEl) return;
 
       const measure = () => {
-        const overflow = inner.scrollWidth - outer.clientWidth;
-        if (!disabled && overflow > 4) {
-          const px = overflow + 24; // extra to push past fade mask
-          setShift(-px);
-          // Total duration = scroll time + 2× pause (start + end)
-          setDuration(px / speed + (pauseMs * 2) / 1000);
+        const contentWidth = measureEl.scrollWidth;
+        const containerWidth = outer.clientWidth;
+        const overflow = contentWidth - containerWidth;
+
+        if (!effectiveDisabled && containerWidth > 0 && overflow > 4) {
+          const travel = Math.ceil(contentWidth + gap);
+          const scrollSec = travel / Math.max(12, speed);
+          const pauseSec = Math.max(0.4, pauseMs / 1000);
+          setDistance(travel);
+          setDuration(pauseSec + scrollSec);
           setIsOverflowing(true);
         } else {
-          setShift(0);
+          setDistance(0);
           setDuration(0);
           setIsOverflowing(false);
         }
@@ -67,53 +78,52 @@ export const MarqueeText = memo(
       measure();
       const ro = new ResizeObserver(measure);
       ro.observe(outer);
+      ro.observe(measureEl);
       return () => ro.disconnect();
-    }, [text, speed, pauseMs, disabled]);
+    }, [children, speed, pauseMs, gap, effectiveDisabled]);
 
-    // Keyframe: pause → scroll → pause → instant-reset (via animation-iteration)
-    const pauseFrac = duration > 0 ? (pauseMs / 1000 / duration) * 100 : 0;
-    const runEnd    = 100 - pauseFrac;
+    const shouldAnimate = isOverflowing && !effectiveDisabled && distance > 0 && duration > 0;
+    const pauseFrac = shouldAnimate
+      ? Math.min(45, (pauseMs / 1000 / duration) * 100)
+      : 0;
+    const animName = `_mq_${uid}_${distance}`;
 
-    // BUG-1 fix: unique animName using uid (from useId) — guaranteed collision-free
-    const animName = `_mq_${uid}_${Math.abs(shift).toFixed(0)}`;
-
-    const keyframes =
-      isOverflowing && duration > 0
-        ? `
-        @keyframes ${animName} {
-          0%                    { transform: translateX(0); }
-          ${pauseFrac.toFixed(1)}% { transform: translateX(0); }
-          ${runEnd.toFixed(1)}%  { transform: translateX(${shift}px); }
-          100%                  { transform: translateX(${shift}px); }
-        }
-      `
-        : "";
-
-    const shouldAnimate = isOverflowing && !disabled;
+    const keyframes = shouldAnimate
+      ? `@keyframes ${animName} {
+          0% { transform: translate3d(0, 0, 0); }
+          ${pauseFrac.toFixed(2)}% { transform: translate3d(0, 0, 0); }
+          100% { transform: translate3d(-${distance}px, 0, 0); }
+        }`
+      : "";
 
     return (
       <div
         ref={outerRef}
         className={cn(
-          "group relative overflow-hidden whitespace-nowrap",
+          "group relative overflow-hidden whitespace-nowrap max-w-full",
+          shouldAnimate && "px-2 -mx-2",
+          !shouldAnimate && effectiveDisabled && "truncate",
           className,
         )}
         style={
           shouldAnimate
             ? {
                 maskImage:
-                  "linear-gradient(to right, black 0px, black calc(100% - 20px), transparent 100%)",
+                  "linear-gradient(to right, transparent 0px, black 10px, black calc(100% - 20px), transparent 100%)",
                 WebkitMaskImage:
-                  "linear-gradient(to right, black 0px, black calc(100% - 20px), transparent 100%)",
+                  "linear-gradient(to right, transparent 0px, black 10px, black calc(100% - 20px), transparent 100%)",
               }
             : undefined
         }
       >
         {shouldAnimate && <style>{keyframes}</style>}
 
-        <span
-          ref={innerRef}
-          className="inline-block whitespace-nowrap will-change-transform group-hover:[animation-play-state:paused]"
+        <div
+          className={cn(
+            "inline-flex items-baseline whitespace-nowrap",
+            shouldAnimate &&
+              "will-change-transform group-hover:[animation-play-state:paused]",
+          )}
           style={
             shouldAnimate
               ? {
@@ -121,16 +131,62 @@ export const MarqueeText = memo(
                   animationDuration: `${duration.toFixed(2)}s`,
                   animationTimingFunction: "linear",
                   animationIterationCount: "infinite",
-                  // Parent can override via CSS var --marquee-play-state
                   animationPlayState: "var(--marquee-play-state, running)",
                 }
               : undefined
           }
         >
-          {text}
-        </span>
+          <span
+            ref={measureRef}
+            className="inline-flex items-baseline whitespace-nowrap shrink-0"
+          >
+            {children}
+          </span>
+
+          {shouldAnimate && (
+            <span
+              aria-hidden="true"
+              className="inline-flex items-baseline whitespace-nowrap shrink-0 select-none pointer-events-none"
+              style={{ marginLeft: `${gap}px` }}
+            >
+              {duplicate ?? children}
+            </span>
+          )}
+        </div>
       </div>
     );
   },
+);
+MarqueeContent.displayName = "MarqueeContent";
+
+export interface MarqueeTextProps {
+  text: string;
+  className?: string;
+  speed?: number;
+  pauseMs?: number;
+  gap?: number;
+  disabled?: boolean;
+}
+
+export const MarqueeText = memo(
+  ({
+    text,
+    className,
+    speed = 34,
+    pauseMs = 1800,
+    gap = 40,
+    disabled = false,
+  }: MarqueeTextProps) => (
+    <MarqueeContent
+      className={className}
+      speed={speed}
+      pauseMs={pauseMs}
+      gap={gap}
+      disabled={disabled}
+      duplicate={text}
+    >
+      {text}
+    </MarqueeContent>
+  ),
 );
 MarqueeText.displayName = "MarqueeText";

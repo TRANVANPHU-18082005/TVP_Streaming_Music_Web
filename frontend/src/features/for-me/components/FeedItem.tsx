@@ -19,7 +19,7 @@ import { ForMeLyrics } from "./ForMeLyrics";
 import { ForMeSheet } from "./ForMeSheet";
 import { useImageColor } from "@/hooks/useImageColor";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
-import { MarqueeText } from "@/features/player/components/MarqueeText";
+import { MarqueeContent, MarqueeText } from "@/features/player/components/MarqueeText";
 import ArtistDisplay from "@/features/artist/components/ArtistDisplay";
 import type { ITrack } from "@/features/track/types";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -187,7 +187,19 @@ export const FeedItem = ({
                     pauseMs={1600}
                   />
                 </div>
-                <ArtistDisplay mainArtist={track.artist} featuringArtists={track.featuringArtists} className="mt-1 text-base font-medium text-media-fg-muted" />
+                <MarqueeContent
+                  className="mt-1 text-base font-medium w-full text-center"
+                  speed={28}
+                  pauseMs={1800}
+                >
+                  <ArtistDisplay
+                    mainArtist={track.artist}
+                    featuringArtists={track.featuringArtists}
+                    variant="media"
+                    singleLine
+                    className="text-base font-medium"
+                  />
+                </MarqueeContent>
               </motion.div>
             )}
           </AnimatePresence>
@@ -260,11 +272,21 @@ export const FeedItem = ({
                     <ImageWithFallback src={artistAvatar} className="h-6 w-6 object-cover" />
                   </button>
                 )}
-                <ArtistDisplay
-                  mainArtist={track.artist}
-                  featuringArtists={track.featuringArtists}
-                  className="truncate text-base font-medium text-media-fg-muted hover:text-media-fg md:text-lg"
-                />
+                <div className="flex-1 min-w-0 overflow-hidden">
+                  <MarqueeContent
+                    className="text-base md:text-lg font-medium"
+                    speed={30}
+                    pauseMs={1800}
+                  >
+                    <ArtistDisplay
+                      mainArtist={track.artist}
+                      featuringArtists={track.featuringArtists}
+                      variant="media"
+                      singleLine
+                      className="text-base md:text-lg font-medium"
+                    />
+                  </MarqueeContent>
+                </div>
               </div>
             </div>
 

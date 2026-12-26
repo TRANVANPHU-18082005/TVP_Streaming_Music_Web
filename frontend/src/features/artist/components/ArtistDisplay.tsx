@@ -5,16 +5,17 @@ import { cn } from "@/lib/utils";
 interface Artist {
   _id: string;
   name: string;
-  slug: string;
+  slug?: string;
   avatarUrl?: string;
 }
 
-type Variant = "list" | "player" | "detail";
+type Variant = "list" | "player" | "media" | "detail";
 
 interface ArtistDisplayProps {
   mainArtist: Artist;
   featuringArtists?: Artist[];
   variant?: Variant;
+  singleLine?: boolean;
   className?: string;
 }
 
@@ -28,18 +29,19 @@ const ArtistChip = memo(
     isMain: boolean;
     variant: Variant;
   }) => {
+    const isMedia = variant === "media" || variant === "player";
+
     if (variant === "detail") {
-      return (
-        <Link
-          to={`/artists/${artist.slug}`}
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
-            "bg-surface-1/70 border-border/60 hover:border-primary/40 hover:text-primary",
-            isMain
-              ? "font-semibold text-foreground"
-              : "font-medium text-muted-foreground",
-          )}
-        >
+      const chipCls = cn(
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+        "bg-surface-1/80 border-border/70 hover:border-primary/45 hover:text-primary",
+        isMain
+          ? "font-semibold text-foreground"
+          : "font-medium text-foreground/80",
+      );
+
+      const content = (
+        <>
           {artist.avatarUrl && (
             <img
               src={artist.avatarUrl}
@@ -50,19 +52,40 @@ const ArtistChip = memo(
             />
           )}
           {artist.name}
+        </>
+      );
+
+      if (!artist?.slug) return <span className={chipCls}>{content}</span>;
+
+      return (
+        <Link
+          to={`/artists/${artist.slug}`}
+          className={chipCls}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {content}
         </Link>
       );
     }
 
+    const linkCls = cn(
+      "rounded text-[1em] transition-colors hover:underline underline-offset-2",
+      isMedia
+        ? isMain
+          ? "font-medium text-media-fg/95 hover:text-media-fg"
+          : "font-normal text-media-fg/82 hover:text-media-fg"
+        : isMain
+          ? "font-medium text-foreground/90 hover:text-primary"
+          : "font-normal text-muted-foreground hover:text-foreground",
+    );
+
+    if (!artist?.slug) return <span className={linkCls}>{artist?.name}</span>;
+
     return (
       <Link
         to={`/artists/${artist.slug}`}
-        className={cn(
-          "rounded text-xs truncate hover:text-primary transition-colors",
-          isMain
-            ? "font-medium text-foreground/90"
-            : "text-muted-foreground",
-        )}
+        className={linkCls}
+        onClick={(e) => e.stopPropagation()}
       >
         {artist.name}
       </Link>
@@ -71,17 +94,21 @@ const ArtistChip = memo(
 );
 ArtistChip.displayName = "ArtistChip";
 
-const FeatLabel = memo(({ variant }: { variant: Variant }) => (
-  <span
-    className={cn(
-      "select-none text-muted-foreground/70",
-      variant === "detail" ? "text-[11px]" : "text-[10px]",
-    )}
-    aria-hidden="true"
-  >
-    ft.
-  </span>
-));
+const FeatLabel = memo(({ variant }: { variant: Variant }) => {
+  const isMedia = variant === "media" || variant === "player";
+  return (
+    <span
+      className={cn(
+        "select-none font-normal mx-0.5",
+        variant === "detail" ? "text-[11px]" : "text-[0.86em]",
+        isMedia ? "text-media-fg/70" : "text-muted-foreground/85",
+      )}
+      aria-hidden="true"
+    >
+      ft.
+    </span>
+  );
+});
 FeatLabel.displayName = "FeatLabel";
 
 export const ArtistDisplay = memo(
@@ -89,15 +116,20 @@ export const ArtistDisplay = memo(
     mainArtist,
     featuringArtists = [],
     variant = "list",
+    singleLine = false,
     className = "",
   }: ArtistDisplayProps) => {
+    const isMedia = variant === "media" || variant === "player";
     const hasFeaturing = featuringArtists.length > 0;
 
     return (
       <span
         className={cn(
-          "flex items-center flex-wrap",
-          variant === "detail" ? "gap-1.5" : "gap-0.5",
+          singleLine
+            ? "inline-flex items-baseline flex-nowrap whitespace-nowrap gap-1"
+            : "flex items-center flex-wrap",
+          !singleLine && (variant === "detail" ? "gap-1.5" : "gap-x-1 gap-y-0.5"),
+          "text-xs",
           className,
         )}
       >
@@ -110,7 +142,7 @@ export const ArtistDisplay = memo(
             {featuringArtists.map((artist, index) => (
               <span
                 key={artist._id ?? artist.slug ?? `feat-${index}`}
-                className="inline-flex items-center"
+                className="inline-flex items-baseline whitespace-nowrap"
               >
                 <ArtistChip
                   artist={artist}
@@ -119,7 +151,10 @@ export const ArtistDisplay = memo(
                 />
                 {index < featuringArtists.length - 1 && (
                   <span
-                    className="text-xs text-muted-foreground/60 -ml-0.5 select-none"
+                    className={cn(
+                      "select-none text-[1em]",
+                      isMedia ? "text-media-fg/65" : "text-muted-foreground/80",
+                    )}
                     aria-hidden="true"
                   >
                     ,

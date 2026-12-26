@@ -16,7 +16,8 @@ import { useAppDispatch } from "@/store/hooks";
 import { ITrack } from "@/features/track";
 import { PremiumMusicVisualizer } from "@/components/MusicVisualizer";
 
-import { TrackTitleMarquee } from "./TrackTitleMarquee";
+import { MarqueeContent, MarqueeText } from "./MarqueeText";
+import ArtistDisplay from "@/features/artist/components/ArtistDisplay";
 import { MiniPlayerSkeleton } from "./MiniPlayerSkeleton";
 import { TourBeacon, useTour, PLAYER_TOUR_ID } from "@/features/onboarding";
 
@@ -487,10 +488,10 @@ const TrackInfo = memo(
       <div
         data-tour="mini-player-track"
         className="flex items-center gap-2.5 flex-1 md:w-[32%] md:flex-none min-w-0 cursor-pointer group"
-       
         role="button"
         tabIndex={0}
         aria-label={`${track.title} by ${track.artist?.name}. Click to expand player.`}
+        onClick={onExpand}
         onKeyDown={handleKeyDown}
         onPointerEnter={() => onPrefetch?.()}
         onFocus={() => onPrefetch?.()}
@@ -499,10 +500,10 @@ const TrackInfo = memo(
           src={track.coverImage}
           alt={`${track.title} album art`}
           isPlaying={isPlaying}
-           onExpand={onExpand}
+          onExpand={onExpand}
         />
         <div
-          className="min-w-0 flex flex-col gap-0.5"
+          className="min-w-0 flex-1 flex flex-col gap-0.5"
           onMouseEnter={(e) =>
             e.currentTarget.style.setProperty("--marquee-play-state", "paused")
           }
@@ -511,18 +512,28 @@ const TrackInfo = memo(
           }
         >
           <div className="flex items-center gap-1.5 min-w-0">
-            <TrackTitleMarquee
-              id={track._id}
-              title={track.title}
-              mainArtist={track.artist}
-              featuringArtists={track.featuringArtists}
-              className="text-sm"
-              artistClassName="text-xs"
+            <MarqueeText
+              text={track.title}
+              className="flex-1 min-w-0 text-sm font-semibold text-foreground leading-tight"
+              speed={34}
+              pauseMs={1800}
             />
             <div className="md:hidden shrink-0">
               <PremiumMusicVisualizer active={isPlaying} barCount={7} />
             </div>
           </div>
+          <MarqueeContent
+            speed={30}
+            pauseMs={2000}
+            className="text-xs leading-tight"
+          >
+            <ArtistDisplay
+              mainArtist={track.artist}
+              featuringArtists={track.featuringArtists}
+              variant="list"
+              singleLine
+            />
+          </MarqueeContent>
         </div>
       </div>
     );

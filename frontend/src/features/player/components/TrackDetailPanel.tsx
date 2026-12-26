@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import PlayCell from "@/features/track/components/PlayCell";
 import LazyImage from "@/features/track/components/LazyImage";
-import { MarqueeText } from "./MarqueeText";
+import { MarqueeContent, MarqueeText } from "./MarqueeText";
 import { TrackLikeButton } from "@/features/interaction/components/LikeButton";
 import ArtistDisplay from "@/features/artist/components/ArtistDisplay";
 import { useContextSheet } from "@/app/provider/SheetProvider";
@@ -215,7 +215,9 @@ const TrackRow = memo(
           <ArtistDisplay
             mainArtist={item.artist}
             featuringArtists={item.featuringArtists}
-            className="text-[11px]"
+            variant="media"
+            singleLine
+            className="text-[11px] truncate block"
           />
         </div>
 
@@ -324,15 +326,18 @@ const TrackInfoSection = memo(({ track }: { track: ITrack }) => {
         <div className="flex-1 min-w-0">
           <MarqueeText
             text={track.title}
-            className="font-display font-bold tracking-tight text-foreground text-sm"
-            speed={38}
+            className="font-display font-bold tracking-tight text-media-fg text-sm"
+            speed={34}
             pauseMs={1600}
           />
-          <ArtistDisplay
-            mainArtist={track.artist}
-            featuringArtists={track.featuringArtists}
-            className="text-[11px]"
-          />
+          <MarqueeContent className="text-[11px] mt-0.5" speed={30} pauseMs={1800}>
+            <ArtistDisplay
+              mainArtist={track.artist}
+              featuringArtists={track.featuringArtists}
+              variant="media"
+              singleLine
+            />
+          </MarqueeContent>
         </div>
       </div>
       <dl className="space-y-0.5">

@@ -339,9 +339,9 @@ export const NightClockOverlay: React.FC = () => {
                           }
                         }
                         featuringArtists={currentTrack.featuringArtists}
+                        tone="media"
                         className="text-xs sm:text-sm font-medium"
                         titleClassName="text-media-fg font-semibold"
-                        artistClassName="text-[11px] text-media-fg-muted"
                       />
                     </div>
                   </div>
