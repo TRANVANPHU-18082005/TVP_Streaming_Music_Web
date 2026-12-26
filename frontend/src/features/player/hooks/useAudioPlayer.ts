@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import Hls from "hls.js";
 import { toast } from "sonner";
+import { App } from "@capacitor/app";
+import type { PluginListenerHandle } from "@capacitor/core";
 import { playWakeLock, pauseWakeLock, destroyWakeLock } from "@/utils/audioWakeLock";
 import { publishAudioClock } from "@/features/player/utils/audioClock";
 import { createHls, isHlsSource, promotePrefetchToCatalog } from "@/features/player/utils/hlsProfile";
@@ -9,6 +11,12 @@ import {
   bindPlaybackOwner,
   releasePlayback,
 } from "@/features/player/utils/playbackSession";
+import {
+  TVPNativeAudio,
+  toNativeTrackItem,
+  type NativeTrackItem,
+} from "@/features/player/native/nativeAudioPlugin";
+import { isNativeApp } from "@/lib/mobileAuth";
 import {
   selectPlayer,
   selectCurrentTrack,
@@ -19,6 +27,7 @@ import {
   seekTo,
   nextTrack,
   prevTrack,
+  jumpToIndex,
   appendQueueIds,
   upsertMetadataCache,
   hasPlayableUrl,
@@ -97,6 +106,7 @@ export const useAudioPlayer = () => {
   );
 
   // ── Audio Refs ─────────────────────────────────────────────────────────────
+  const nativeMode = isNativeApp();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -106,6 +116,25 @@ export const useAudioPlayer = () => {
   const positionStampRef = useRef(0);
   const completedFeedbackTrackIdRef = useRef<string | null>(null);
   const suspendSelfRef = useRef<() => void>(() => undefined);
+
+  // ── Native Engine Refs ─────────────────────────────────────────────────────
+  const nativeTimeRef = useRef(0);
+  const nativeDurationRef = useRef(0);
+  const nativeQueueIdsRef = useRef<string[]>([]);
+  const nativeCurrentTrackIdRef = useRef<string | null>(null);
+  const nativeTrackSyncRef = useRef(false);
+  const activeQueueIdsRef = useRef<string[]>(activeQueueIds);
+  activeQueueIdsRef.current = activeQueueIds;
+  const currentTrackIdRef = useRef<string | null>(currentTrackId);
+  currentTrackIdRef.current = currentTrackId;
+  const sourceIdRef = useRef(sourceId);
+  sourceIdRef.current = sourceId;
+  const sourceTypeRef = useRef(sourceType);
+  sourceTypeRef.current = sourceType;
+  const isLoggedInRef = useRef(isLoggedIn);
+  isLoggedInRef.current = isLoggedIn;
+  const handleEndedRef = useRef<() => Promise<void>>(async () => undefined);
+  const handleRecordViewRef = useRef<(trackId: string) => void>(() => undefined);
 
   useEffect(() => {
     completedFeedbackTrackIdRef.current = null;
@@ -169,6 +198,8 @@ export const useAudioPlayer = () => {
     [socket, isConnected, sourceId, user],
   );
 
+  handleRecordViewRef.current = handleRecordView;
+
   // ==========================================================================
   // B. SEEK — Handle seek từ Redux & F5 resume
   //
@@ -179,6 +210,20 @@ export const useAudioPlayer = () => {
   // ==========================================================================
 
   useEffect(() => {
+    if (nativeMode) {
+      if (lastSeekTime === lastSeekTimeRef.current) return;
+      if (Number.isFinite(seekPosition)) {
+        nativeTimeRef.current = seekPosition;
+        setCurrentTime(seekPosition);
+        publishAudioClock(seekPosition);
+        void TVPNativeAudio.seekTo({ position: seekPosition }).catch(
+          () => undefined,
+        );
+      }
+      lastSeekTimeRef.current = lastSeekTime;
+      return;
+    }
+
     if (!audioRef.current) return;
     if (lastSeekTime === lastSeekTimeRef.current) return;
 
@@ -220,6 +265,7 @@ export const useAudioPlayer = () => {
   // ==========================================================================
 
   useEffect(() => {
+    if (nativeMode) return;
     const audio = audioRef.current;
     const src = currentTrack?.hlsUrl || currentTrack?.trackUrl || "";
     const parked = parkedPreloadRef.current;
@@ -371,6 +417,7 @@ export const useAudioPlayer = () => {
   // ==========================================================================
 
   useEffect(() => {
+    if (nativeMode) return;
     const parked = parkedPreloadRef.current;
     const rawSrc = nextTrackPreload?.hlsUrl || nextTrackPreload?.trackUrl || "";
     const src = isNextCached ? rawSrc : "";
@@ -443,6 +490,11 @@ export const useAudioPlayer = () => {
 
   useEffect(() => {
     const suspend = () => {
+      if (nativeMode) {
+        void TVPNativeAudio.pause().catch(() => undefined);
+        if (isPlayingRef.current) dispatch(setIsPlaying(false));
+        return;
+      }
       loadStoppedRef.current = true;
       audioRef.current?.pause();
       hlsRef.current?.stopLoad();
@@ -450,9 +502,20 @@ export const useAudioPlayer = () => {
     };
     suspendSelfRef.current = suspend;
     return bindPlaybackOwner("catalog", suspend);
-  }, [dispatch]);
+  }, [dispatch, nativeMode]);
 
   useEffect(() => {
+    if (nativeMode) {
+      if (isPlaying) {
+        acquirePlayback("catalog", suspendSelfRef.current);
+        void TVPNativeAudio.play().catch(() => dispatch(setIsPlaying(false)));
+      } else {
+        void TVPNativeAudio.pause().catch(() => undefined);
+        releasePlayback("catalog", suspendSelfRef.current);
+      }
+      return;
+    }
+
     if (!audioRef.current) return;
 
     if (isPlaying) {
@@ -476,9 +539,23 @@ export const useAudioPlayer = () => {
   // ==========================================================================
 
   useEffect(() => {
+    if (nativeMode) {
+      const targetVol = isMuted ? 0 : toLogVolume(volume);
+      void TVPNativeAudio.setVolume({ volume: targetVol }).catch(
+        () => undefined,
+      );
+      return;
+    }
     if (!audioRef.current) return;
     audioRef.current.volume = isMuted ? 0 : toLogVolume(volume);
-  }, [volume, isMuted]);
+  }, [volume, isMuted, nativeMode]);
+
+  useEffect(() => {
+    if (!nativeMode) return;
+    void TVPNativeAudio.setRepeatMode({ mode: repeatMode }).catch(
+      () => undefined,
+    );
+  }, [repeatMode, nativeMode]);
 
   // ==========================================================================
   // G. MEDIA SESSION API
@@ -494,6 +571,7 @@ export const useAudioPlayer = () => {
   // ==========================================================================
 
   useEffect(() => {
+    if (nativeMode) return;
     if (!("mediaSession" in navigator) || !currentTrack) return;
 
     const fullArtist =
@@ -738,11 +816,257 @@ export const useAudioPlayer = () => {
     // isPlaying thay đổi liên tục → callback mới liên tục nếu là dep trực tiếp
   }, [dispatch]);
 
+  // Keep latest handleEnded ref for native listeners
+  handleEndedRef.current = handleEnded;
+
+  // ==========================================================================
+  // G2. NATIVE AUDIO QUEUE SYNC & EVENTS (Capacitor Android Media3 ExoPlayer)
+  // ==========================================================================
+
+  useEffect(() => {
+    if (!nativeMode) return;
+
+    const handles: PluginListenerHandle[] = [];
+    let disposed = false;
+
+    const syncFromNativeState = async () => {
+      try {
+        const state = await TVPNativeAudio.getState();
+        if (disposed || !state) return;
+
+        nativeTimeRef.current = state.position || 0;
+        nativeDurationRef.current = state.duration || 0;
+        setCurrentTime(nativeTimeRef.current);
+        publishAudioClock(nativeTimeRef.current);
+
+        if (
+          state.duration > 0 &&
+          Number.isFinite(state.duration) &&
+          Math.floor(state.duration) !== Math.floor(reduxDurationRef.current)
+        ) {
+          dispatch(setReduxDuration(state.duration));
+        }
+
+        if (state.trackId && state.trackId !== currentTrackIdRef.current) {
+          const matchedIdx = activeQueueIdsRef.current.indexOf(state.trackId);
+          if (matchedIdx !== -1) {
+            nativeTrackSyncRef.current = true;
+            nativeCurrentTrackIdRef.current = state.trackId;
+            dispatch(jumpToIndex(matchedIdx));
+          }
+        }
+
+        if (state.isPlaying !== isPlayingRef.current) {
+          dispatch(setIsPlaying(state.isPlaying));
+        }
+        dispatch(
+          setLoadingState(
+            state.isBuffering ? "buffering" : state.isPlaying ? "ready" : "idle",
+          ),
+        );
+      } catch {
+        // Ignore if service is not bound yet
+      }
+    };
+
+    const setup = async () => {
+      const register = async (p: Promise<PluginListenerHandle>) => {
+        try {
+          const h = await p;
+          if (disposed) {
+            void h.remove();
+          } else {
+            handles.push(h);
+          }
+        } catch {
+          // ignore unsupported listener
+        }
+      };
+
+      await register(
+        TVPNativeAudio.addListener("timeUpdate", ({ position, duration, trackId }) => {
+          nativeTimeRef.current = position;
+          nativeDurationRef.current = duration;
+          setCurrentTime(position);
+          publishAudioClock(position);
+
+          if (
+            duration > 0 &&
+            Number.isFinite(duration) &&
+            Math.floor(duration) !== Math.floor(reduxDurationRef.current)
+          ) {
+            dispatch(setReduxDuration(duration));
+          }
+
+          if (trackId && duration > 0 && Number.isFinite(duration)) {
+            if (position >= Math.floor(duration * 0.9)) {
+              handleRecordViewRef.current(trackId);
+            }
+            if (
+              isLoggedInRef.current &&
+              position >= duration * 0.75 &&
+              (sourceTypeRef.current === "suggestions" ||
+                sourceIdRef.current === CLIENT_PATHS.FOR_ME) &&
+              completedFeedbackTrackIdRef.current !== trackId
+            ) {
+              completedFeedbackTrackIdRef.current = trackId;
+              void recommendationApi
+                .sendFeedback(trackId, "complete")
+                .catch(() => undefined);
+            }
+          }
+        }),
+      );
+
+      await register(
+        TVPNativeAudio.addListener("trackChanged", ({ trackId }) => {
+          if (!trackId) return;
+          nativeCurrentTrackIdRef.current = trackId;
+          if (trackId !== currentTrackIdRef.current) {
+            const matchedIdx = activeQueueIdsRef.current.indexOf(trackId);
+            if (matchedIdx !== -1) {
+              nativeTrackSyncRef.current = true;
+              dispatch(jumpToIndex(matchedIdx));
+            }
+          }
+        }),
+      );
+
+      await register(
+        TVPNativeAudio.addListener("stateChanged", ({ isPlaying: playing, isBuffering }) => {
+          dispatch(
+            setLoadingState(isBuffering ? "buffering" : playing ? "ready" : "idle"),
+          );
+          if (playing !== isPlayingRef.current) {
+            dispatch(setIsPlaying(playing));
+          }
+        }),
+      );
+
+      await register(
+        TVPNativeAudio.addListener("queueEnded", () => {
+          void handleEndedRef.current();
+        }),
+      );
+
+      await register(
+        TVPNativeAudio.addListener("error", ({ message }) => {
+          if (hasNextInQueueRef.current) {
+            toast.error("Không thể phát bài hát này. Đang chuyển sang bài kế tiếp.");
+            dispatch(nextTrack());
+          } else {
+            dispatch(setIsPlaying(false));
+            dispatch(setLoadingState("idle"));
+            toast.error(message || "Không thể phát bài hát này.");
+          }
+        }),
+      );
+
+      await register(
+        App.addListener("appStateChange", ({ isActive }) => {
+          if (isActive) {
+            void syncFromNativeState();
+          }
+        }),
+      );
+
+      await syncFromNativeState();
+    };
+
+    void setup();
+
+    return () => {
+      disposed = true;
+      handles.forEach((h) => {
+        void h.remove();
+      });
+    };
+  }, [dispatch, nativeMode]);
+
+  useEffect(() => {
+    if (!nativeMode) return;
+    if (!currentTrack || !isCurrentCached) return;
+
+    const currentNativeItem = toNativeTrackItem(currentTrack);
+    if (!currentNativeItem) {
+      dispatch(setLoadingState("idle"));
+      dispatch(setIsPlaying(false));
+      return;
+    }
+
+    if (
+      nativeTrackSyncRef.current &&
+      nativeCurrentTrackIdRef.current === currentTrack._id
+    ) {
+      nativeTrackSyncRef.current = false;
+      return;
+    }
+
+    const playableItems: NativeTrackItem[] = [];
+    for (const id of activeQueueIds) {
+      const item = toNativeTrackItem(trackMetadataCache[id]);
+      if (item) playableItems.push(item);
+    }
+
+    if (playableItems.length === 0) {
+      playableItems.push(currentNativeItem);
+    }
+
+    const nextIds = playableItems.map((i) => i.id);
+    const prevIds = nativeQueueIdsRef.current;
+    const targetPlayableIdx = nextIds.indexOf(currentTrack._id);
+
+    if (targetPlayableIdx === -1) return;
+
+    // Prefix matches: append only new items or skip without reloading audio
+    const prefixMatches =
+      prevIds.length > 0 &&
+      nextIds.length >= prevIds.length &&
+      prevIds.every((id, i) => nextIds[i] === id);
+
+    if (prefixMatches) {
+      if (nextIds.length > prevIds.length) {
+        const added = playableItems.slice(prevIds.length);
+        nativeQueueIdsRef.current = nextIds;
+        void TVPNativeAudio.appendQueue({ items: added }).catch(() => undefined);
+      }
+      if (nativeCurrentTrackIdRef.current !== currentTrack._id) {
+        nativeCurrentTrackIdRef.current = currentTrack._id;
+        dispatch(setLoadingState("buffering"));
+        void TVPNativeAudio.skipToIndex({
+          index: targetPlayableIdx,
+          autoPlay: isPlayingRef.current,
+        }).catch(() => undefined);
+      }
+      return;
+    }
+
+    nativeQueueIdsRef.current = nextIds;
+    nativeCurrentTrackIdRef.current = currentTrack._id;
+    dispatch(setLoadingState("buffering"));
+    void TVPNativeAudio.setQueue({
+      items: playableItems,
+      startIndex: targetPlayableIdx,
+      autoPlay: isPlayingRef.current,
+    }).catch(() => {
+      dispatch(setLoadingState("idle"));
+      dispatch(setIsPlaying(false));
+    });
+  }, [
+    nativeMode,
+    currentTrack?._id,
+    isCurrentCached,
+    activeQueueIds,
+    trackMetadataCache,
+    dispatch,
+  ]);
+
   // ==========================================================================
   // J. AUTO-RESUME: Tự động phục hồi khi màn hình bật lại hoặc có mạng trở lại
   // ==========================================================================
 
   useEffect(() => {
+    if (nativeMode) return;
     const tryResume = () => {
       const audio = audioRef.current;
       if (!audio || !isPlayingRef.current) return;
@@ -801,8 +1125,9 @@ export const useAudioPlayer = () => {
   // ==========================================================================
 
   const getCurrentTime = useCallback(
-    (): number => audioRef.current?.currentTime ?? 0,
-    [],
+    (): number =>
+      nativeMode ? nativeTimeRef.current : (audioRef.current?.currentTime ?? 0),
+    [nativeMode],
   );
 
   /**
@@ -814,15 +1139,26 @@ export const useAudioPlayer = () => {
    */
   const seek = useCallback(
     (time: number): void => {
-      if (!audioRef.current) return;
       const validTime = Number.isFinite(time) ? time : 0;
+      if (nativeMode) {
+        nativeTimeRef.current = validTime;
+        setCurrentTime(validTime);
+        publishAudioClock(validTime);
+        lastSeekTimeRef.current = Date.now();
+        dispatch(seekTo(validTime));
+        void TVPNativeAudio.seekTo({ position: validTime }).catch(
+          () => undefined,
+        );
+        return;
+      }
+      if (!audioRef.current) return;
       audioRef.current.currentTime = validTime;
       setCurrentTime(validTime);
       publishAudioClock(validTime);
       lastSeekTimeRef.current = Date.now(); // sync trước khi dispatch
       dispatch(seekTo(validTime));
     },
-    [dispatch],
+    [dispatch, nativeMode],
   );
 
   // ==========================================================================

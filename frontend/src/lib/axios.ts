@@ -3,6 +3,12 @@ import { env } from "@/config/env";
 import type { Store } from "@reduxjs/toolkit";
 export const LOGOUT_ACTION = "auth/logout";
 import { handleError } from "@/utils/handleError";
+import {
+  clearStoredRefreshToken,
+  getStoredRefreshToken,
+  isNativeApp,
+  setStoredRefreshToken,
+} from "@/lib/mobileAuth";
 
 // Định nghĩa Interface
 interface CustomAxiosRequestConfig extends InternalAxiosRequestConfig {
@@ -67,6 +73,19 @@ api.interceptors.request.use(
     if (currentAccessToken && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${currentAccessToken}`;
     }
+    if (isNativeApp()) {
+      config.headers["X-Client-Platform"] = "mobile";
+    }
+    return config;
+  },
+  (error) => Promise.reject(error),
+);
+
+refreshApi.interceptors.request.use(
+  (config) => {
+    if (isNativeApp()) {
+      config.headers["X-Client-Platform"] = "mobile";
+    }
     return config;
   },
   (error) => Promise.reject(error),
@@ -113,6 +132,7 @@ api.interceptors.response.use(
       // 1. Xóa Redux/Local data
       store?.dispatch({ type: LOGOUT_ACTION });
       setGlobalAccessToken(null);
+      void clearStoredRefreshToken();
 
       // 2. Đá về Login kèm tín hiệu trên URL
       // Dùng window.location để đảm bảo clean sạch memory cũ
@@ -168,13 +188,25 @@ api.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        // Gọi API bằng instance sạch
-        const { data } = await refreshApi.post("/auth/refresh-token");
+        // Gọi API bằng instance sạch (native gửi refreshToken từ Preferences, web dùng httpOnly cookie)
+        const storedRefresh = isNativeApp()
+          ? await getStoredRefreshToken()
+          : null;
+        const { data } = await refreshApi.post(
+          "/auth/refresh-token",
+          storedRefresh ? { refreshToken: storedRefresh } : undefined,
+        );
         const newAccessToken =
           data.data?.accessToken || data.accessToken || data.token;
+        const newRefreshToken =
+          data.data?.refreshToken || data.refreshToken;
 
         if (!newAccessToken) {
           throw new Error("Không lấy được token mới");
+        }
+
+        if (isNativeApp() && newRefreshToken) {
+          await setStoredRefreshToken(newRefreshToken);
         }
 
         setGlobalAccessToken(newAccessToken);
@@ -205,6 +237,7 @@ api.interceptors.response.use(
           // để tránh điều hướng bất ngờ khi app đang khởi tạo (ví dụ: trang Home).
           store?.dispatch({ type: LOGOUT_ACTION });
           setGlobalAccessToken(null);
+          void clearStoredRefreshToken();
 
           // NOTE: Frontend routing should observe auth state and redirect user
           // to the login page when appropriate (for protected routes). If you

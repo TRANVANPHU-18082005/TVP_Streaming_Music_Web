@@ -11,6 +11,12 @@ import type {
 } from "@/features/auth/types";
 import type { UserProfile } from "@/features/user";
 import api from "@/lib/axios";
+import {
+  clearStoredRefreshToken,
+  getStoredRefreshToken,
+  isNativeApp,
+  setStoredRefreshToken,
+} from "@/lib/mobileAuth";
 import type { ApiErrorResponse, ApiResponse } from "@/types";
 
 const authApi = {
@@ -24,6 +30,9 @@ const authApi = {
       "/auth/login",
       payload
     );
+    if (isNativeApp() && res.data?.data?.refreshToken) {
+      await setStoredRefreshToken(res.data.data.refreshToken);
+    }
     return res.data;
   },
 
@@ -48,6 +57,9 @@ const authApi = {
       "/auth/verify-email",
       payload
     );
+    if (isNativeApp() && res.data?.data?.refreshToken) {
+      await setStoredRefreshToken(res.data.data.refreshToken);
+    }
     return res.data;
   },
 
@@ -61,9 +73,14 @@ const authApi = {
 
   // 5. Làm mới Access Token
   refreshAuth: async (): Promise<ApiResponse<RefreshResponse>> => {
+    const storedRefresh = isNativeApp() ? await getStoredRefreshToken() : null;
     const res = await api.post<ApiResponse<RefreshResponse>>(
-      "/auth/refresh-token"
+      "/auth/refresh-token",
+      storedRefresh ? { refreshToken: storedRefresh } : undefined
     );
+    if (isNativeApp() && res.data?.data?.refreshToken) {
+      await setStoredRefreshToken(res.data.data.refreshToken);
+    }
 
     return res.data;
   },
@@ -127,18 +144,27 @@ const authApi = {
 
   // 11. Đăng xuất
   logout: async (): Promise<void> => {
+    const storedRefresh = isNativeApp() ? await getStoredRefreshToken() : null;
     try {
-      await api.post("/auth/logout");
+      await api.post(
+        "/auth/logout",
+        storedRefresh ? { refreshToken: storedRefresh } : undefined
+      );
     } catch (err: unknown) {
       const error = err as ApiErrorResponse;
 
       console.warn(error.response?.data?.message);
+    } finally {
+      await clearStoredRefreshToken();
     }
   },
 
   // 12. Social Auth Code Exchange
   exchangeSocialCode: async (code: string): Promise<ApiResponse<LoginResponse>> => {
     const res = await api.post<ApiResponse<LoginResponse>>("/auth/social/exchange", { code });
+    if (isNativeApp() && res.data?.data?.refreshToken) {
+      await setStoredRefreshToken(res.data.data.refreshToken);
+    }
     return res.data;
   },
 
