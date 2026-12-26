@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { Mail, ArrowLeft, KeyRound } from "lucide-react";
-
-// --- Logic Imports ---
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { handleError } from "@/utils/handleError";
 import { applyServerErrors } from "@/utils/applyServerErrors";
@@ -14,15 +13,12 @@ import {
 } from "@/features/auth/schemas/auth.schema";
 import { useSmartBack } from "@/hooks/useSmartBack";
 import { Button } from "@/components/ui/button";
-import { AuthInputField } from "./AuthPrimitives";
-
-// ==========================================
-// MAIN LOGIC: FORGOT PASSWORD FORM
-// ==========================================
+import { AuthBrandLogo, AuthInputField } from "./AuthPrimitives";
 
 const ForgotPasswordForm = () => {
   const [isSent, setIsSent] = useState(false);
   const [sentEmail, setSentEmail] = useState("");
+  const handleBack = useSmartBack();
 
   const {
     register,
@@ -49,23 +45,28 @@ const ForgotPasswordForm = () => {
       }
     }
   };
-  const handleBack = useSmartBack();
 
   if (isSent) {
     return (
       <div className="animate-fade-up text-center">
-        <div className="w-20 h-20 bg-primary/15 rounded-full flex items-center justify-center mx-auto mb-6 border border-primary/25">
-          <Mail className="w-10 h-10 text-primary animate-pulse" />
+        <div className="flex justify-center mb-6">
+          <AuthBrandLogo size="sm" />
         </div>
-        <h2 className="font-display text-3xl font-bold mb-3 tracking-tight text-foreground">
-          Kiểm tra email
+        <div className="w-16 h-16 bg-primary/12 rounded-2xl flex items-center justify-center mx-auto mb-5 border border-primary/25">
+          <Mail className="w-8 h-8 text-primary" />
+        </div>
+        <h2 className="font-display text-2xl sm:text-3xl font-bold mb-2.5 tracking-tight text-foreground">
+          Kiểm tra email của bạn
         </h2>
-        <p className="text-muted-foreground text-sm mb-8 leading-relaxed">
-          Chúng tôi đã gửi hướng dẫn đặt lại mật khẩu đến email của bạn{" "}
-          <span className="text-foreground font-medium">{sentEmail}</span>.
+        <p className="text-muted-foreground text-sm mb-7 leading-relaxed">
+          Chúng tôi đã gửi hướng dẫn đặt lại mật khẩu đến{" "}
+          <span className="text-foreground font-semibold break-all">
+            {sentEmail}
+          </span>
+          .
         </p>
 
-        <div className="space-y-4">
+        <div className="space-y-3">
           <Button
             variant="brand"
             size="lg"
@@ -75,22 +76,20 @@ const ForgotPasswordForm = () => {
             Mở ứng dụng email
           </Button>
 
-          <p className="text-muted-foreground text-xs">
+          <Button asChild variant="outline" className="w-full h-11 rounded-2xl font-semibold">
+            <Link to="/login">Quay lại đăng nhập</Link>
+          </Button>
+
+          <p className="text-muted-foreground text-xs pt-2">
             Không nhận được email?{" "}
             <button
+              type="button"
               onClick={() => setIsSent(false)}
-              className="text-primary hover:underline font-medium"
+              className="text-primary hover:underline underline-offset-4 font-semibold"
             >
               Thử email khác
             </button>
           </p>
-
-          <button
-            onClick={handleBack}
-            className="flex items-center justify-center w-full text-muted-foreground hover:text-foreground transition-colors text-sm mt-6"
-          >
-            <ArrowLeft className="w-4 h-4 mr-2" /> Trở về
-          </button>
         </div>
       </div>
     );
@@ -98,42 +97,41 @@ const ForgotPasswordForm = () => {
 
   return (
     <div className="animate-fade-up">
-      <button
-        onClick={handleBack}
-        className="flex items-center text-muted-foreground hover:text-foreground mb-8 transition-colors group text-sm"
-      >
-        <ArrowLeft className="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" />{" "}
-        Trở về
-      </button>
+      <div className="flex items-center justify-between gap-2 mb-7">
+        <button
+          type="button"
+          onClick={handleBack}
+          className="inline-flex items-center text-muted-foreground hover:text-foreground transition-colors group text-sm font-medium"
+        >
+          <ArrowLeft className="w-4 h-4 mr-1.5 group-hover:-translate-x-0.5 transition-transform" />
+          Trở về
+        </button>
+        <AuthBrandLogo size="sm" />
+      </div>
 
-      <div className="mb-8 text-center lg:text-left">
-        <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-primary/10 mb-6 border border-primary/20 lg:hidden">
-          <KeyRound className="w-6 h-6 text-primary" />
+      <div className="mb-7 text-center sm:text-left">
+        <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-primary/10 mb-4 border border-primary/20">
+          <KeyRound className="w-5 h-5 text-primary" />
         </div>
-        <h1 className="font-display text-3xl font-bold mb-3 tracking-tight text-foreground">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold mb-2 tracking-tight text-foreground">
           Quên mật khẩu?
         </h1>
-        <p className="text-muted-foreground text-sm">
-          Đừng lo, chúng tôi sẽ gửi hướng dẫn đặt lại mật khẩu cho bạn.
+        <p className="text-muted-foreground text-sm leading-relaxed">
+          Nhập email tài khoản, chúng tôi sẽ gửi liên kết đặt lại mật khẩu cho bạn.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        <div>
-          <AuthInputField
-            id="email"
-            label="Email của bạn"
-            icon={Mail}
-            type="email"
-            error={!!errors.email}
-            {...register("email")}
-          />
-          {errors.email && (
-            <p className="text-destructive text-xs mt-2 ml-2">
-              {errors.email.message}
-            </p>
-          )}
-        </div>
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+        <AuthInputField
+          id="forgot-email"
+          placeholder="Email của bạn"
+          icon={Mail}
+          type="email"
+          autoComplete="email"
+          error={!!errors.email}
+          errorMessage={errors.email?.message}
+          {...register("email")}
+        />
 
         <Button
           type="submit"

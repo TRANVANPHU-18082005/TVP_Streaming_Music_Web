@@ -1,25 +1,19 @@
 import React from "react";
-import {
-  Mail,
-  Lock,
-  Eye,
-  EyeOff,
-  Check,
-  AlertCircle,
-} from "lucide-react";
-import { FaFacebook } from "react-icons/fa";
-import { FcGoogle } from "react-icons/fc";
-import { cn } from "@/lib/utils";
+import { Mail, Lock, Eye, EyeOff, Check, AlertCircle } from "lucide-react";
 import { Link } from "react-router-dom";
-
-// Import Hook vừa tạo
+import { cn } from "@/lib/utils";
 import { useLogin } from "../hooks/useLogin";
-import Avatar, { AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { env } from "@/config/env";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import { AnimatedBackground } from "@/components/AmbientBackground";
-import { AuthInputField } from "./AuthPrimitives";
+import {
+  AuthBrandLogo,
+  AuthInputField,
+  SocialAuthButtons,
+  TVP_BRAND_LOGO_URL,
+} from "./AuthPrimitives";
+import type { SocialAuthProvider } from "../utils/socialAuth";
 
 const Checkbox: React.FC<{
   id: string;
@@ -31,9 +25,11 @@ const Checkbox: React.FC<{
     <button
       type="button"
       id={id}
+      role="checkbox"
+      aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={cn(
-        "w-5 h-5 rounded-lg border flex items-center justify-center transition-all duration-200 shrink-0",
+        "w-5 h-5 rounded-lg border flex items-center justify-center transition-all duration-200 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         checked
           ? "bg-primary border-primary text-primary-foreground shadow-glow-xs"
           : "border-border bg-surface-1 hover:border-border-strong",
@@ -43,8 +39,7 @@ const Checkbox: React.FC<{
     </button>
     <label
       htmlFor={id}
-      className="text-xs md:text-sm text-muted-foreground select-none cursor-pointer hover:text-foreground transition-colors"
-      onClick={() => onChange(!checked)}
+      className="text-xs sm:text-sm text-muted-foreground select-none cursor-pointer hover:text-foreground transition-colors"
     >
       {label}
     </label>
@@ -52,22 +47,23 @@ const Checkbox: React.FC<{
 );
 
 const MusicBars: React.FC = () => (
-  <div className="eq-bars eq-bars--thin h-4 mb-1">
+  <div className="eq-bars eq-bars--thin h-4 mb-0.5" aria-hidden="true">
     {[1, 2, 3, 4].map((i) => (
       <div key={i} className="eq-bar" />
     ))}
   </div>
 );
 
-// ============================================================================
-// MAIN COMPONENT (Sạch sẽ nhờ Custom Hook)
-// ============================================================================
-
 export default function LoginForm() {
-  // 1. Gọi Hook
-  const { form, onSubmit, showPassword, toggleShowPassword, requiredProviders, resetRequiredProviders } = useLogin();
+  const {
+    form,
+    onSubmit,
+    showPassword,
+    toggleShowPassword,
+    requiredProviders,
+    resetRequiredProviders,
+  } = useLogin();
 
-  // Destructuring các giá trị cần dùng từ form
   const {
     register,
     setValue,
@@ -75,62 +71,48 @@ export default function LoginForm() {
     formState: { errors, isSubmitting },
   } = form;
 
-  // Watch giá trị checkbox
   const rememberMe = watch("rememberMe");
+  const socialRequiredProviders = requiredProviders.filter(
+    (p): p is SocialAuthProvider => p === "google" || p === "facebook",
+  );
 
   return (
-    <div className="min-h-screen w-full flex bg-background bg-mesh-brand text-foreground font-sans selection:bg-primary/20 overflow-hidden">
-      {/* --- LEFT COLUMN: Visuals (Media Stage) --- */}
+    <div className="min-h-dvh w-full flex bg-background text-foreground font-sans selection:bg-primary/20 overflow-x-hidden">
+      {/* --- LEFT COLUMN: Desktop Media Stage --- */}
       <div className="hidden lg:flex w-1/2 relative flex-col justify-between p-12 overflow-hidden border-r border-border/50 media-stage z-10">
         <div className="absolute inset-0 z-0">
           <ImageWithFallback
             src="https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?q=80&w=2070&auto=format&fit=crop"
-            alt="Music Background"
-            className="w-full h-full object-cover opacity-50 transition-transform duration-[40s] hover:scale-110 ease-linear"
+            alt="TVP Music Stage"
+            className="w-full h-full object-cover opacity-50"
           />
           <div className="absolute inset-0 media-scrim-bottom" />
-          <div className="absolute inset-0 bg-media-bg/25" />
+          <div className="absolute inset-0 bg-media-bg/30" />
         </div>
 
-        <div className="relative z-10 flex items-center gap-3">
-          <Link
-            to="/"
-            className="group flex items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
-          >
-            <div className="relative flex size-10 items-center justify-center rounded-xl bg-primary/20 border border-primary/30 shadow-sm transition-transform duration-300 group-hover:scale-105">
-              <Avatar className="size-full rounded-xl">
-                <AvatarImage
-                  src="https://res.cloudinary.com/dc5rfjnn5/image/upload/v1770807338/LOGO_o4n02n.png"
-                  alt="Logo"
-                  className="object-cover p-1"
-                />
-                <AvatarFallback className="bg-transparent font-bold text-primary">
-                  TVP
-                </AvatarFallback>
-              </Avatar>
-            </div>
-          </Link>
-          <span className="font-display text-2xl font-bold tracking-tight text-media-fg">
-            TVP MUSIC
-          </span>
+        <div className="relative z-10">
+          <AuthBrandLogo inverted />
         </div>
 
         <div className="relative z-10 max-w-lg">
-          <div className="mb-8 space-y-4">
+          <div className="mb-8 space-y-3">
             <h1 className="font-display text-6xl font-extrabold leading-none tracking-tight text-media-fg drop-shadow-2xl">
               Midnight <br />
               <span className="text-gradient-aurora">Echoes</span>
             </h1>
+            <p className="text-sm text-media-fg-muted max-w-md leading-relaxed">
+              Nghe nhạc chất lượng cao, đồng bộ playlist, phòng nghe chung và phát nền không gián đoạn trên mọi thiết bị.
+            </p>
           </div>
 
-          <div className="glass-dark rounded-2xl p-0 overflow-hidden shadow-elevated group">
+          <div className="glass-dark rounded-2xl overflow-hidden shadow-elevated border border-media-border/15">
             <div className="p-5 flex items-center gap-5">
               <div className="relative h-20 w-20 shrink-0">
                 <div className="absolute inset-0 vinyl-disc animate-vinyl-slow flex items-center justify-center overflow-hidden p-3">
-                  <Avatar className="size-full rounded-full bg-card">
+                  <Avatar className="size-full rounded-full bg-media-surface">
                     <AvatarImage
-                      src="https://res.cloudinary.com/dc5rfjnn5/image/upload/v1770807338/LOGO_o4n02n.png"
-                      alt="Logo"
+                      src={TVP_BRAND_LOGO_URL}
+                      alt="TVP Music"
                       className="object-cover p-1"
                     />
                     <AvatarFallback className="font-bold text-primary">
@@ -140,8 +122,8 @@ export default function LoginForm() {
                 </div>
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex justify-between items-start">
-                  <div>
+                <div className="flex justify-between items-start gap-2">
+                  <div className="min-w-0">
                     <h3 className="font-bold text-lg text-media-fg truncate">
                       Passion of the Night
                     </h3>
@@ -152,7 +134,7 @@ export default function LoginForm() {
                       </p>
                     </div>
                   </div>
-                  <div className="text-xs text-media-fg-muted font-mono mt-1">
+                  <div className="text-xs text-media-fg-muted font-mono mt-1 shrink-0 tabular-nums">
                     3:42
                   </div>
                 </div>
@@ -165,140 +147,105 @@ export default function LoginForm() {
         </div>
 
         <div className="relative z-10 text-xs font-medium text-media-fg-muted uppercase tracking-widest">
-          © 2026 TVP MUSIC Inc.
+          © {new Date().getFullYear()} TVP Music
         </div>
       </div>
 
       {/* --- RIGHT COLUMN: Login Form --- */}
-      <div className="w-full lg:w-1/2 relative flex items-center justify-center overflow-hidden">
+      <div className="w-full lg:w-1/2 relative flex flex-col items-center justify-center py-8 px-4 sm:px-8">
         <AnimatedBackground />
 
-        <div className="relative z-10 w-full max-w-[480px] p-6 sm:p-10">
-          <div className="glass-frosted border border-border/60 rounded-3xl p-6 sm:p-8 shadow-elevated animate-fade-up">
+        <div className="relative z-10 w-full max-w-[440px]">
+          <div className="relative overflow-hidden bg-card/95 dark:bg-card/85 backdrop-blur-xl border border-border/70 rounded-3xl p-6 sm:p-8 shadow-elevated animate-fade-up">
+            <div
+              className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-[2px] bg-gradient-to-r from-transparent via-primary/60 to-transparent pointer-events-none"
+              aria-hidden="true"
+            />
+
             {/* Header */}
-            <div className="mb-8 text-center lg:text-left">
-              <div className="relative z-10 flex items-center justify-center lg:justify-start gap-3 mb-3">
-                <Link
-                  to="/"
-                  className="group flex items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
-                >
-                  <div className="relative flex size-10 items-center justify-center rounded-xl bg-primary/10 border border-primary/20 shadow-sm transition-transform duration-300 group-hover:scale-105">
-                    <Avatar className="size-full rounded-xl">
-                      <AvatarImage
-                        src="https://res.cloudinary.com/dc5rfjnn5/image/upload/v1770807338/LOGO_o4n02n.png"
-                        alt="Logo"
-                        className="object-cover p-1"
-                      />
-                      <AvatarFallback className="font-bold text-primary">
-                        TVP
-                      </AvatarFallback>
-                    </Avatar>
-                  </div>
-                </Link>
-                <span className="font-display text-2xl font-bold tracking-tight text-foreground">
-                  TVP MUSIC
-                </span>
+            <div className="mb-7 text-center lg:text-left">
+              <div className="flex justify-center lg:hidden mb-4">
+                <AuthBrandLogo size="sm" />
               </div>
-              <h1 className="font-display text-4xl font-bold mb-2 tracking-tight text-foreground">
-                Chào mừng.
+              <h1 className="font-display text-3xl sm:text-4xl font-bold mb-2 tracking-tight text-foreground">
+                Chào mừng trở lại
               </h1>
               <p className="text-muted-foreground text-sm">
                 Đăng nhập để tiếp tục hành trình âm nhạc của bạn.
               </p>
             </div>
 
-            {/* ENTERPRISE LOGIN METHOD REQUIRED BANNER */}
-            {requiredProviders.length > 0 ? (
-              <div className="bg-primary/10 border border-primary/25 rounded-2xl p-6 mb-6 animate-fade-in">
+            {/* LOGIN METHOD REQUIRED BANNER */}
+            {socialRequiredProviders.length > 0 ? (
+              <div className="bg-primary/10 border border-primary/25 rounded-2xl p-5 mb-2 animate-fade-in">
                 <div className="flex items-start gap-3 mb-4">
-                  <AlertCircle className="w-6 h-6 text-primary shrink-0 mt-0.5" />
+                  <AlertCircle className="w-5 h-5 text-primary shrink-0 mt-0.5" />
                   <div>
-                    <h3 className="text-foreground font-bold text-base mb-1">Phương thức đăng nhập khác</h3>
+                    <h3 className="text-foreground font-bold text-sm sm:text-base mb-1">
+                      Phương thức đăng nhập khác
+                    </h3>
                     <p className="text-muted-foreground text-xs leading-relaxed">
-                      Tài khoản này được bảo mật bằng mạng xã hội. Vui lòng nhấn vào nút bên dưới để đăng nhập:
+                      Tài khoản này được liên kết với mạng xã hội. Vui lòng tiếp tục bằng phương thức bên dưới:
                     </p>
                   </div>
                 </div>
-                <div className="space-y-3">
-                  {requiredProviders.includes("google") && (
-                    <a href={`${env.API_URL}/auth/google`} className="w-full block">
-                      <Button variant="brand" size="lg" className="w-full h-12 rounded-2xl">
-                        <FcGoogle className="w-5 h-5" /> Tiếp tục với Google
-                      </Button>
-                    </a>
-                  )}
-                  {requiredProviders.includes("facebook") && (
-                    <a href={`${env.API_URL}/auth/facebook`} className="w-full block">
-                      <Button variant="outline" size="lg" className="w-full h-12 rounded-2xl">
-                        <FaFacebook className="w-5 h-5 text-info" /> Tiếp tục với Facebook
-                      </Button>
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={resetRequiredProviders}
-                    className="w-full text-center text-xs text-muted-foreground hover:text-foreground pt-2 transition-colors"
-                  >
-                    ← Thử đăng nhập bằng tài khoản khác
-                  </button>
-                </div>
+
+                <SocialAuthButtons
+                  providers={socialRequiredProviders}
+                  stacked
+                />
+
+                <button
+                  type="button"
+                  onClick={resetRequiredProviders}
+                  className="w-full text-center text-xs font-medium text-muted-foreground hover:text-foreground pt-4 transition-colors"
+                >
+                  ← Thử đăng nhập bằng tài khoản khác
+                </button>
               </div>
             ) : (
               <>
-                {/* FORM CHÍNH */}
                 <form onSubmit={onSubmit} className="space-y-4">
-                  {/* Email */}
-                  <div>
+                  <AuthInputField
+                    id="login-email"
+                    icon={Mail}
+                    type="email"
+                    autoComplete="email"
+                    placeholder="Email của bạn"
+                    error={!!errors.email}
+                    errorMessage={errors.email?.message}
+                    {...register("email")}
+                  />
+
+                  <div className="space-y-3">
                     <AuthInputField
-                      icon={Mail}
-                      type="email"
-                      placeholder="Email"
-                      className="pr-10"
-                      error={!!errors.email}
-                      {...register("email")}
+                      id="login-password"
+                      icon={Lock}
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      placeholder="Mật khẩu"
+                      error={!!errors.password}
+                      errorMessage={errors.password?.message}
+                      rightSlot={
+                        <button
+                          type="button"
+                          onClick={toggleShowPassword}
+                          aria-label={
+                            showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"
+                          }
+                          className="p-1 rounded-lg text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {showPassword ? (
+                            <EyeOff className="w-4 h-4" />
+                          ) : (
+                            <Eye className="w-4 h-4" />
+                          )}
+                        </button>
+                      }
+                      {...register("password")}
                     />
-                    {errors.email && (
-                      <p className="text-destructive text-xs mt-1 ml-2">
-                        {errors.email.message}
-                      </p>
-                    )}
-                  </div>
 
-                  {/* Password */}
-                  <div>
-                    <div className="relative">
-                      <AuthInputField
-                        icon={Lock}
-                        type={showPassword ? "text" : "password"}
-                        placeholder="Mật khẩu"
-                        className="pr-16"
-                        error={!!errors.password}
-                        {...register("password")}
-                      />
-                      <button
-                        type="button"
-                        onClick={toggleShowPassword}
-                        aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                        className={cn(
-                          "absolute top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors z-20",
-                          errors.password ? "right-10" : "right-4",
-                        )}
-                      >
-                        {showPassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
-                      </button>
-                    </div>
-                    {errors.password && (
-                      <p className="text-destructive text-xs mt-1 ml-2">
-                        {errors.password.message}
-                      </p>
-                    )}
-
-                    {/* Remember & Forgot */}
-                    <div className="flex items-center text-xs justify-between pt-1 mt-4">
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
                       <Checkbox
                         id="remember"
                         label="Ghi nhớ đăng nhập"
@@ -307,15 +254,14 @@ export default function LoginForm() {
                       />
                       <Link
                         to="/forgot-password"
-                        className="text-xs font-medium text-muted-foreground hover:text-primary hover:underline underline-offset-4 transition-colors"
+                        className="text-xs font-semibold text-primary hover:underline underline-offset-4 transition-colors shrink-0"
                       >
                         Quên mật khẩu?
                       </Link>
                     </div>
                   </div>
 
-                  {/* Submit Button */}
-                  <div className="pt-4">
+                  <div className="pt-2">
                     <Button
                       type="submit"
                       variant="brand"
@@ -329,40 +275,7 @@ export default function LoginForm() {
                   </div>
                 </form>
 
-                {/* Social Login */}
-                <div className="relative my-6">
-                  <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t border-border" />
-                  </div>
-                  <div className="relative flex justify-center text-xs uppercase tracking-widest">
-                    <span className="bg-card px-3 text-muted-foreground font-medium rounded-full">
-                      Hoặc tiếp tục với
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex gap-3">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full h-11 rounded-2xl"
-                    onClick={() => {
-                      window.location.href = `${env.API_URL}/auth/facebook`;
-                    }}
-                  >
-                    <FaFacebook size={18} className="text-info" /> Facebook
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full h-11 rounded-2xl"
-                    onClick={() => {
-                      window.location.href = `${env.API_URL}/auth/google`;
-                    }}
-                  >
-                    <FcGoogle size={18} /> Google
-                  </Button>
-                </div>
+                <SocialAuthButtons showDivider />
               </>
             )}
 
@@ -373,7 +286,7 @@ export default function LoginForm() {
                   to="/register"
                   className="text-primary font-semibold hover:underline underline-offset-4 transition-all ml-1"
                 >
-                  Đăng ký
+                  Đăng ký ngay
                 </Link>
               </p>
             </div>

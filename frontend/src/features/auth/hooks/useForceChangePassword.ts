@@ -14,6 +14,7 @@ export const useForceChangePassword = () => {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
     setError,
   } = useForm<ChangePasswordRequest>(); // Định kiểu cho form
@@ -59,6 +60,7 @@ export const useForceChangePassword = () => {
 
   return {
     register,
+    watch,
     errors,
     isPending,
     onSubmit: handleSubmit(onSubmit), // Trả về hàm đã được bọc bởi handleSubmit

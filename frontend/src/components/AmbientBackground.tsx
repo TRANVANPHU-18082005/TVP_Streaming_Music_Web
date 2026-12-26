@@ -88,34 +88,44 @@ export const AmbientBackground = memo(
     );
   },
 );
-export const AnimatedBackground = () => (
-  <div className="absolute inset-0 overflow-hidden bg-gradient-to-br from-[#07070a] via-[#0b1020] to-[#040405]">
-
-    {/* Ánh sáng trung tâm */}
-    <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(99,102,241,0.08),transparent_65%)]" />
-
-    {/* Blob trên phải */}
-    <div className="absolute -top-20 -right-20 w-[60vw] h-[60vw] md:w-[32vw] md:h-[32vw] rounded-full bg-indigo-500/12 blur-[120px] animate-blob" />
-
-    {/* Blob dưới trái */}
-    <div className="absolute -bottom-20 -left-20 w-[60vw] h-[60vw] md:w-[32vw] md:h-[32vw] rounded-full bg-purple-500/10 blur-[120px] animate-blob animation-delay-2000" />
-
-    {/* Blob nhỏ giữa */}
-    <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[35vw] h-[35vw] rounded-full bg-pink-400/6 blur-[140px] animate-pulse" />
-
-    {/* Noise */}
+export const AnimatedBackground = memo(() => (
+  <div
+    className="pointer-events-none absolute inset-0 overflow-hidden bg-background"
+    aria-hidden="true"
+  >
+    {/* Pure CSS design-token radial gradients (no GPU-heavy animated blurs) */}
     <div
-      className="absolute inset-0 opacity-[0.03] pointer-events-none"
+      className="absolute inset-0"
       style={{
-        backgroundImage:
-          "radial-gradient(rgba(255,255,255,0.15) 0.8px, transparent 0.8px)",
-        backgroundSize: "8px 8px",
+        backgroundImage: [
+          "radial-gradient(ellipse 65% 55% at 85% 5%, hsl(var(--primary) / 0.14), transparent 70%)",
+          "radial-gradient(ellipse 55% 50% at 10% 95%, hsl(var(--wave-2) / 0.10), transparent 70%)",
+          "radial-gradient(ellipse 45% 40% at 50% 45%, hsl(var(--wave-3) / 0.06), transparent 65%)",
+        ].join(","),
       }}
     />
-    {/* Vignette tạo chiều sâu */}
-    <div className="absolute inset-0 bg-[radial-gradient(circle,transparent_45%,rgba(0,0,0,0.45)_100%)]" />
+
+    {/* Subtle adaptive dot grid */}
+    <div
+      className="absolute inset-0 opacity-60"
+      style={{
+        backgroundImage:
+          "radial-gradient(hsl(var(--foreground) / 0.05) 1px, transparent 1px)",
+        backgroundSize: "20px 20px",
+      }}
+    />
+
+    {/* Soft edge vignette */}
+    <div
+      className="absolute inset-0"
+      style={{
+        backgroundImage:
+          "radial-gradient(circle at center, transparent 48%, hsl(var(--background) / 0.65) 100%)",
+      }}
+    />
   </div>
-);
+));
+AnimatedBackground.displayName = "AnimatedBackground";
 AmbientBackground.displayName = "AmbientBackground";
 
 // ─────────────────────────────────────────────────────────────────────────────

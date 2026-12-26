@@ -49,26 +49,30 @@ export const useRegister = () => {
 
   const strengthScore = requirementsStatus.filter((r) => r.met).length;
 
-  // Helper lấy màu và text cho thanh độ mạnh
+  // Helper lấy màu và text cho thanh độ mạnh (design tokens)
   const strengthInfo = useMemo(() => {
     if (strengthScore === 0)
       return {
         label: "Nhập mật khẩu",
-        color: "bg-gray-700",
-        textColor: "text-gray-500",
+        color: "bg-muted-foreground/40",
+        textColor: "text-muted-foreground",
       };
     if (strengthScore <= 2)
-      return { label: "Yếu", color: "bg-red-500", textColor: "text-red-400" };
+      return {
+        label: "Yếu",
+        color: "bg-destructive",
+        textColor: "text-destructive",
+      };
     if (strengthScore === 3)
       return {
         label: "Trung bình",
-        color: "bg-yellow-500",
-        textColor: "text-yellow-400",
+        color: "bg-warning",
+        textColor: "text-warning",
       };
     return {
       label: "Mạnh",
-      color: "bg-emerald-500",
-      textColor: "text-emerald-400",
+      color: "bg-success",
+      textColor: "text-success",
     };
   }, [strengthScore]);
 
