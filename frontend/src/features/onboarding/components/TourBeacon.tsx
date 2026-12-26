@@ -8,22 +8,45 @@ interface TourBeaconProps {
   title?: string;
 }
 
-export const TourBeacon = memo(({ className, onClick, title = "Khám phá tính năng mới" }: TourBeaconProps) => {
-  return (
-    <button
-      type="button"
-      title={title}
-      aria-label={title}
-      onClick={onClick}
-      className={cn(
-        "relative flex size-3 items-center justify-center p-0 cursor-pointer focus:outline-none",
-        className
-      )}
-    >
-      <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75 duration-1000" />
-      <span className="relative inline-flex size-2 rounded-full bg-primary shadow-[0_0_8px_hsl(var(--primary))]" />
-    </button>
-  );
-});
+export const TourBeacon = memo(
+  ({
+    className,
+    onClick,
+    title = "Khám phá tính năng mới",
+  }: TourBeaconProps) => {
+    const sharedClass = cn(
+      "relative flex size-3 items-center justify-center p-0",
+      onClick && "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full",
+      className,
+    );
+
+    const inner = (
+      <>
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75 duration-1000 motion-reduce:hidden" />
+        <span className="relative inline-flex size-2 rounded-full bg-primary ring-2 ring-background shadow-glow-xs" />
+      </>
+    );
+
+    if (!onClick) {
+      return (
+        <span className={sharedClass} aria-hidden="true" title={title}>
+          {inner}
+        </span>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        title={title}
+        aria-label={title}
+        onClick={onClick}
+        className={sharedClass}
+      >
+        {inner}
+      </button>
+    );
+  },
+);
 
 TourBeacon.displayName = "TourBeacon";

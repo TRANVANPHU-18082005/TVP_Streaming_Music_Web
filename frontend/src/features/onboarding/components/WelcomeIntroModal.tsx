@@ -1,9 +1,14 @@
 // src/features/onboarding/components/WelcomeIntroModal.tsx
-import React from "react";
+import React, { useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Sparkles, Disc3, ArrowRight, X, Music2, Compass } from "lucide-react";
+import { Sparkles, Disc3, ArrowRight, X, Compass } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { acquireScrollLock } from "@/utils/scrollLock";
 import { cn } from "@/lib/utils";
+
+const TVP_BRAND_LOGO_URL =
+  "https://res.cloudinary.com/dc5rfjnn5/image/upload/v1770807338/LOGO_o4n02n.png";
 
 interface WelcomeIntroModalProps {
   isOpen: boolean;
@@ -20,6 +25,19 @@ export const WelcomeIntroModal: React.FC<WelcomeIntroModalProps> = ({
   onStartPlayerTour,
   hasActivePlayer,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const release = acquireScrollLock("welcome-intro-modal");
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      release();
+    };
+  }, [isOpen, onClose]);
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -29,46 +47,58 @@ export const WelcomeIntroModal: React.FC<WelcomeIntroModalProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 bg-overlay/75 backdrop-blur-md"
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 bg-overlay/72 backdrop-blur-sm"
             onClick={onClose}
+            aria-hidden="true"
           />
 
-          {/* Modal Window */}
+          {/* Modal Card */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 18 }}
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 18 }}
-            transition={{ type: "spring", stiffness: 420, damping: 30 }}
+            exit={{ opacity: 0, scale: 0.96, y: 12 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             role="dialog"
             aria-modal="true"
             aria-label="Chào mừng đến với TVP Music"
             className={cn(
-              "relative z-10 w-[calc(100vw-2rem)] sm:w-full max-w-lg max-h-[90vh] overflow-hidden",
-              "rounded-2xl sm:rounded-3xl",
-              "bg-popover/95 backdrop-blur-2xl",
+              "relative z-10 w-[calc(100vw-2rem)] sm:w-full max-w-lg max-h-[90dvh] overflow-hidden",
+              "rounded-3xl bg-card/96 dark:bg-card/92 backdrop-blur-xl",
               "border border-border/80 shadow-floating",
-              "flex flex-col text-foreground",
+              "flex flex-col text-card-foreground",
             )}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Top accent hairline */}
-            <div className="h-0.5 w-full bg-gradient-to-r from-transparent via-primary/70 to-transparent shrink-0" />
+            <div
+              aria-hidden="true"
+              className="h-[2px] w-full bg-gradient-to-r from-primary via-wave-2 to-transparent shrink-0"
+            />
 
-            <div className="flex flex-col gap-5 p-5 sm:p-6 md:p-7 overflow-y-auto no-scrollbar">
+            <div className="flex flex-col gap-5 p-5 sm:p-6 overflow-y-auto custom-scrollbar">
               {/* Header */}
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex size-10 sm:size-12 shrink-0 items-center justify-center rounded-xl sm:rounded-2xl bg-primary/12 text-primary border border-primary/20">
-                    <Music2 className="size-5 sm:size-6" />
+                  <div className="size-11 sm:size-12 shrink-0 rounded-2xl bg-primary/10 border border-primary/25 p-1 flex items-center justify-center shadow-sm">
+                    <Avatar className="size-full rounded-xl">
+                      <AvatarImage
+                        src={TVP_BRAND_LOGO_URL}
+                        alt="TVP Music"
+                        className="object-cover"
+                      />
+                      <AvatarFallback className="bg-transparent font-black text-primary text-xs">
+                        TVP
+                      </AvatarFallback>
+                    </Avatar>
                   </div>
 
                   <div className="flex flex-col min-w-0">
-                    <h2 className="font-display text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-foreground truncate">
-                      Chào mừng đến với TVP Music!
+                    <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-foreground leading-tight">
+                      Chào mừng đến với TVP Music
                     </h2>
-                    <p className="text-xs sm:text-[13px] text-muted-foreground mt-0.5">
-                      Không gian âm nhạc thế hệ mới với những trải nghiệm độc bản
+                    <p className="text-xs sm:text-[13px] text-muted-foreground mt-0.5 leading-relaxed">
+                      Không gian nghe nhạc, karaoke &amp; phòng nhạc đồng bộ thời gian thực.
                     </p>
                   </div>
                 </div>
@@ -76,86 +106,83 @@ export const WelcomeIntroModal: React.FC<WelcomeIntroModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-full p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
-                  title="Đóng"
+                  className="rounded-full p-1.5 text-muted-foreground hover:text-foreground hover:bg-surface-2 transition-colors shrink-0"
+                  title="Đóng (Esc)"
                   aria-label="Đóng"
                 >
                   <X className="size-5" />
                 </button>
               </div>
 
-              {/* Guide Choice Cards */}
+              {/* Choice Cards */}
               <div className="flex flex-col gap-3">
-                {/* Option 1: Welcome Platform Tour */}
-                <div
-                  className={cn(
-                    "group relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl sm:rounded-2xl p-4 transition-all duration-200",
-                    "border border-primary/30 bg-primary/8 hover:border-primary/55 hover:bg-primary/12 shadow-card cursor-pointer",
-                  )}
+                <button
+                  type="button"
                   onClick={() => {
                     onClose();
                     onStartWelcomeTour();
                   }}
+                  className={cn(
+                    "group w-full text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl p-4 transition-all duration-150",
+                    "border border-primary/30 bg-primary/10 hover:border-primary/55 hover:bg-primary/14",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  )}
                 >
                   <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <div className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary border border-primary/25">
-                      <Sparkles className="size-4.5 sm:size-5" />
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary border border-primary/25">
+                      <Sparkles className="size-5" aria-hidden="true" />
                     </div>
                     <div className="flex flex-col gap-1 min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-semibold text-xs sm:text-sm text-foreground">
-                          Khám phá Toàn diện Nền tảng
+                        <span className="font-semibold text-sm text-foreground">
+                          Khám phá nền tảng
                         </span>
                         <span className="text-[10px] bg-primary/15 text-primary border border-primary/25 font-semibold px-2 py-0.5 rounded-full">
                           Khuyên dùng
                         </span>
                       </div>
-                      <p className="text-[11px] sm:text-xs text-muted-foreground leading-relaxed">
-                        Dạo quanh Dành cho tôi, Shorts, Mashup, Phòng nhạc, Karaoke Studio và Trợ lý AI.
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        Dạo quanh Dành cho tôi, Shorts, Mashup, Phòng nhạc, Karaoke và Tìm kiếm AI.
                       </p>
                     </div>
                   </div>
 
-                  <Button
-                    size="sm"
-                    variant="default"
-                    className="w-full sm:w-auto shrink-0 rounded-full font-semibold text-xs h-8 px-4 transition-transform group-hover:scale-[1.03]"
-                  >
-                    <span>Bắt đầu</span>
+                  <span className="inline-flex items-center justify-center shrink-0 rounded-full bg-primary text-primary-foreground font-semibold text-xs h-8 px-4 transition-transform group-hover:translate-x-0.5">
+                    Bắt đầu
                     <ArrowRight className="size-3.5 ml-1" />
-                  </Button>
-                </div>
+                  </span>
+                </button>
 
-                {/* Option 2: Player Tour */}
-                <div
-                  className={cn(
-                    "group relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl sm:rounded-2xl p-4 transition-all duration-200 border",
-                    hasActivePlayer
-                      ? "border-wave-4/30 bg-wave-4/8 hover:border-wave-4/55 hover:bg-wave-4/12 cursor-pointer shadow-card"
-                      : "border-border/50 bg-muted/30 opacity-80",
-                  )}
+                <button
+                  type="button"
+                  disabled={!hasActivePlayer}
                   onClick={() => {
-                    if (hasActivePlayer) {
-                      onClose();
-                      onStartPlayerTour();
-                    }
+                    if (!hasActivePlayer) return;
+                    onClose();
+                    onStartPlayerTour();
                   }}
+                  className={cn(
+                    "group w-full text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl p-4 transition-all duration-150 border",
+                    hasActivePlayer
+                      ? "border-border bg-surface-1 hover:border-primary/40 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      : "border-border/60 bg-surface-1/50 opacity-70 cursor-not-allowed",
+                  )}
                 >
                   <div className="flex items-start gap-3 min-w-0 flex-1">
                     <div
                       className={cn(
-                        "flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-xl border",
+                        "flex size-10 shrink-0 items-center justify-center rounded-xl border",
                         hasActivePlayer
-                          ? "bg-wave-4/15 text-wave-4 border-wave-4/25"
+                          ? "bg-primary/10 text-primary border-primary/20"
                           : "bg-muted text-muted-foreground border-border",
                       )}
                     >
-                      <Disc3 className="size-4.5 sm:size-5" />
+                      <Disc3 className="size-5" aria-hidden="true" />
                     </div>
                     <div className="flex flex-col gap-1 min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-semibold text-xs sm:text-sm text-foreground">
-                          Làm chủ Trình phát nhạc 4 Tab
+                        <span className="font-semibold text-sm text-foreground">
+                          Làm chủ trình phát 4 tab
                         </span>
                         <span
                           className={cn(
@@ -165,47 +192,46 @@ export const WelcomeIntroModal: React.FC<WelcomeIntroModalProps> = ({
                               : "bg-muted text-muted-foreground border-border",
                           )}
                         >
-                          {hasActivePlayer ? "Sẵn sàng" : "Cần phát nhạc trước"}
+                          {hasActivePlayer ? "Sẵn sàng" : "Phát 1 bài để mở"}
                         </span>
                       </div>
-                      <p className="text-[11px] sm:text-xs text-muted-foreground leading-relaxed">
-                        Khám phá video Mood, đĩa than xoay, hát karaoke đồng bộ lời và hẹn giờ ngủ.
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        Video Mood, đĩa than xoay, lời bài hát đồng bộ và hẹn giờ ngủ.
                       </p>
                     </div>
                   </div>
 
-                  <Button
-                    size="sm"
-                    variant={hasActivePlayer ? "secondary" : "outline"}
-                    disabled={!hasActivePlayer}
+                  <span
                     className={cn(
-                      "w-full sm:w-auto shrink-0 rounded-full font-semibold text-xs h-8 px-4 transition-all",
+                      "inline-flex items-center justify-center shrink-0 rounded-full font-semibold text-xs h-8 px-4 border",
                       hasActivePlayer
-                        ? "hover:bg-primary hover:text-primary-foreground"
-                        : "opacity-60",
+                        ? "bg-card text-foreground border-border group-hover:border-primary/40"
+                        : "bg-muted text-muted-foreground border-border",
                     )}
                   >
-                    <span>{hasActivePlayer ? "Khám phá" : "Chưa phát nhạc"}</span>
+                    {hasActivePlayer ? "Khám phá" : "Chưa phát"}
                     <ArrowRight className="size-3.5 ml-1" />
-                  </Button>
-                </div>
+                  </span>
+                </button>
               </div>
             </div>
 
             {/* Footer */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-5 py-3.5 sm:px-6 border-t border-border/50 bg-surface-1/50 text-[11px] sm:text-xs text-muted-foreground shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 sm:px-6 border-t border-border/60 bg-surface-1/70 text-xs text-muted-foreground shrink-0">
               <div className="flex items-center gap-1.5">
-                <Compass className="size-3.5 text-primary shrink-0" />
-                <span>Xem lại bất kỳ lúc nào qua nút La bàn</span>
+                <Compass className="size-3.5 text-primary shrink-0" aria-hidden="true" />
+                <span>Mở lại bất kỳ lúc nào qua nút Khám phá</span>
               </div>
 
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={onClose}
-                className="font-medium text-foreground/85 hover:text-foreground transition-colors hover:underline"
+                className="h-7 px-2.5 text-xs font-medium text-foreground/85 hover:text-foreground"
               >
-                Tự do trải nghiệm (Để sau)
-              </button>
+                Để sau
+              </Button>
             </div>
           </motion.div>
         </div>

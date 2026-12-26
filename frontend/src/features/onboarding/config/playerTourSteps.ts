@@ -3,31 +3,34 @@ import { TourConfig } from "../types/tour.types";
 
 export const PLAYER_TOUR_ID = "player-mastery-tour";
 
-// Helper to safely switch FullPlayer view tab with polling retry.
+// Helper to safely switch FullPlayer view tab with polling retry and settle delay.
 const ensurePlayerView = (tab: "mood" | "lyrics" | "artwork" | "info"): Promise<void> => {
   return new Promise((resolve) => {
     const selector = `[data-tour="fullplayer-tab-${tab}"]`;
+    const switchAndSettle = (btn: HTMLElement) => {
+      if (btn.getAttribute("aria-selected") !== "true") {
+        btn.click();
+        window.setTimeout(resolve, 180);
+      } else {
+        resolve();
+      }
+    };
+
     const el = document.querySelector(selector) as HTMLElement | null;
     if (el) {
-      if (el.getAttribute("aria-selected") !== "true") {
-        el.click();
-      }
-      resolve();
+      switchAndSettle(el);
       return;
     }
 
     let retries = 0;
-    const interval = setInterval(() => {
+    const interval = window.setInterval(() => {
       retries++;
       const target = document.querySelector(selector) as HTMLElement | null;
       if (target) {
-        clearInterval(interval);
-        if (target.getAttribute("aria-selected") !== "true") {
-          target.click();
-        }
-        resolve();
+        window.clearInterval(interval);
+        switchAndSettle(target);
       } else if (retries >= 20) {
-        clearInterval(interval);
+        window.clearInterval(interval);
         resolve();
       }
     }, 40);

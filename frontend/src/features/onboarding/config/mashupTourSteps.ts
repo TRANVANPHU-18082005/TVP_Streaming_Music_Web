@@ -9,7 +9,7 @@ export const mashupTourConfig: TourConfig = {
   description: "Trải nghiệm những bản mashup phối ghép đỉnh cao từ nhiều bài hát quen thuộc, điều chỉnh BPM và tạo tác phẩm của riêng bạn.",
   iconName: "Wand2",
   category: "studio",
-  requiresRoute: "/mashups",
+  requiresRoute: "/mashups/feed",
   version: 1,
   steps: [
     {

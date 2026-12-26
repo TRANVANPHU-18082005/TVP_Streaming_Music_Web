@@ -8,13 +8,15 @@ import React, {
   useEffect,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { useSelector } from "react-redux";
+import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { selectCurrentTrack } from "@/features/player/slice/playerSlice";
 import { TourConfig, TourStep, TargetRect } from "../types/tour.types";
 import { playerTourConfig, PLAYER_TOUR_ID } from "../config/playerTourSteps";
 import { welcomeTourConfig, WELCOME_TOUR_ID } from "../config/welcomeTourSteps";
-import { roomTourConfig } from "../config/roomTourSteps";
+import { roomTourConfig, ROOM_TOUR_ID } from "../config/roomTourSteps";
 import { karaokeTourConfig } from "../config/karaokeTourSteps";
 import { shortsTourConfig } from "../config/shortsTourSteps";
 import { mashupTourConfig } from "../config/mashupTourSteps";
@@ -61,14 +63,103 @@ const REGISTERED_TOURS: TourConfig[] = [
   adminAnalyticsTourConfig,
 ];
 
+const AUTH_ROUTE_PREFIXES = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/verify-otp",
+  "/reset-password",
+  "/force-change-password",
+  "/logout",
+  "/auth/",
+];
+
+const HIDDEN_CHROME_PREFIXES = [
+  "/for-me",
+  "/shorts",
+  "/mashups/feed",
+  "/admin",
+];
+
+function isAuthRoute(pathname: string): boolean {
+  return AUTH_ROUTE_PREFIXES.some((p) => pathname.startsWith(p));
+}
+
+function isHiddenChromeRoute(pathname: string): boolean {
+  if (/^\/rooms\/[^/]+$/.test(pathname)) return true;
+  if (pathname === "/shorts/create") return false;
+  return HIDDEN_CHROME_PREFIXES.some((p) => pathname.startsWith(p));
+}
+
+function isRectEqual(a: TargetRect | null, b: TargetRect | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    Math.abs(a.top - b.top) < 0.5 &&
+    Math.abs(a.left - b.left) < 0.5 &&
+    Math.abs(a.width - b.width) < 0.5 &&
+    Math.abs(a.height - b.height) < 0.5
+  );
+}
+
+function isElementVisible(el: Element): boolean {
+  if (!(el instanceof HTMLElement)) return true;
+  const style = window.getComputedStyle(el);
+  if (
+    style.display === "none" ||
+    style.visibility === "hidden" ||
+    style.opacity === "0"
+  ) {
+    return false;
+  }
+
+  // Skip elements inside exiting AnimatePresence wrappers (opacity: 0 & pointer-events: none)
+  let ancestor: HTMLElement | null = el.parentElement;
+  while (ancestor) {
+    const aStyle = window.getComputedStyle(ancestor);
+    if (aStyle.display === "none" || aStyle.visibility === "hidden") {
+      return false;
+    }
+    if (aStyle.opacity === "0" && aStyle.pointerEvents === "none") {
+      return false;
+    }
+    ancestor = ancestor.parentElement;
+  }
+
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0;
+}
+
+function findVisibleTarget(step: TourStep): Element | null {
+  const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
+
+  if (isMobile && step.mobileTargetSelector) {
+    const mobileCandidates = document.querySelectorAll(step.mobileTargetSelector);
+    for (const c of mobileCandidates) {
+      if (isElementVisible(c)) return c;
+    }
+  }
+
+  const candidates = document.querySelectorAll(step.targetSelector);
+  for (const c of candidates) {
+    if (isElementVisible(c)) return c;
+  }
+
+  return null;
+}
+
 export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
   children,
 }) => {
   const { hasSeenTour, markTourComplete, resetAllTours } = useTourState();
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  // Active track check from Redux
   const currentTrack = useSelector(selectCurrentTrack);
   const hasActivePlayer = !!currentTrack;
+  const isAdmin = useSelector(
+    (s: any) => s?.auth?.user?.role === "admin",
+  );
 
   const [activeTour, setActiveTour] = useState<TourConfig | null>(null);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
@@ -79,22 +170,30 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
   const playerExpanderRef = useRef<(() => void) | null>(null);
   const playerCollapserRef = useRef<(() => void) | null>(null);
   const pollTimerRef = useRef<number | null>(null);
+  const settleTimersRef = useRef<number[]>([]);
+  const targetObserverRef = useRef<ResizeObserver | null>(null);
+  const activeElRef = useRef<Element | null>(null);
+  const rafRef = useRef<number | null>(null);
 
-  // Auto show first-time welcome modal for new users who haven't completed the platform tour
+  // Auto show first-time welcome modal (never on auth routes)
   useEffect(() => {
+    if (isAuthRoute(location.pathname)) {
+      setIsWelcomeModalOpen(false);
+      return;
+    }
     if (!hasSeenTour(WELCOME_TOUR_ID)) {
       const isDismissed =
         typeof sessionStorage !== "undefined" &&
         sessionStorage.getItem("tvp_welcome_modal_dismissed") === "true";
 
       if (!isDismissed) {
-        const timer = setTimeout(() => {
+        const timer = window.setTimeout(() => {
           setIsWelcomeModalOpen(true);
-        }, 400);
-        return () => clearTimeout(timer);
+        }, 450);
+        return () => window.clearTimeout(timer);
       }
     }
-  }, [hasSeenTour]);
+  }, [hasSeenTour, location.pathname]);
 
   const closeWelcomeModal = useCallback(() => {
     if (typeof sessionStorage !== "undefined") {
@@ -124,128 +223,141 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
   const currentStep = activeTour ? activeTour.steps[currentStepIndex] || null : null;
   const isTourActive = !!activeTour && !!currentStep;
 
-  // Cleanup helper
-  const clearPoll = () => {
-    if (pollTimerRef.current) {
+  const clearTimers = useCallback(() => {
+    if (pollTimerRef.current !== null) {
       window.clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
     }
-  };
-
-  // Check if an element is genuinely visible in DOM
-  const isElementVisible = (el: Element): boolean => {
-    if (!(el instanceof HTMLElement)) return true;
-    const style = window.getComputedStyle(el);
-    if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") {
-      return false;
+    for (const id of settleTimersRef.current) {
+      window.clearTimeout(id);
     }
-    const rect = el.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
-  };
-
-  // Find and track target element bounding rect
-  const updateTargetRect = useCallback((step: TourStep) => {
-    clearPoll();
-
-    // If target selector requires FullPlayer and element isn't in DOM yet, trigger expander
-    if (step.targetSelector.includes("fullplayer-") && !document.querySelector(step.targetSelector)) {
-      if (playerExpanderRef.current) {
-        playerExpanderRef.current();
-      }
+    settleTimersRef.current = [];
+    if (targetObserverRef.current) {
+      targetObserverRef.current.disconnect();
+      targetObserverRef.current = null;
     }
-
-    // If target selector requires MiniPlayer, ensure FullPlayer is collapsed
-    if (step.targetSelector.includes("mini-player-")) {
-      if (playerCollapserRef.current) {
-        playerCollapserRef.current();
-      }
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
     }
-
-    let attempts = 0;
-    const maxAttempts = 16; // 1.6s max polling for animations
-
-    const checkElement = () => {
-      attempts++;
-      const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
-
-      // Select target: Check mobile selector first if on mobile screen
-      let el: Element | null = null;
-      if (isMobile && step.mobileTargetSelector) {
-        const mobileCandidates = document.querySelectorAll(step.mobileTargetSelector);
-        for (const c of mobileCandidates) {
-          if (isElementVisible(c)) {
-            el = c;
-            break;
-          }
-        }
-      }
-
-      // If mobile target not found or not applicable, query primary target
-      if (!el || !isElementVisible(el)) {
-        const candidates = document.querySelectorAll(step.targetSelector);
-        for (const c of candidates) {
-          if (isElementVisible(c)) {
-            el = c;
-            break;
-          }
-        }
-      }
-
-      if (el && isElementVisible(el)) {
-        clearPoll();
-        try {
-          el.scrollIntoView({ behavior: "auto", block: "center", inline: "nearest" });
-        } catch {
-          // ignore scroll errors
-        }
-
-        const applyBoundingRect = () => {
-          if (!el) return;
-          const rect = el.getBoundingClientRect();
-          setTargetRect({
-            top: rect.top,
-            left: rect.left,
-            width: rect.width,
-            height: rect.height,
-            bottom: rect.bottom,
-            right: rect.right,
-          });
-        };
-
-        applyBoundingRect();
-        requestAnimationFrame(applyBoundingRect);
-        window.setTimeout(applyBoundingRect, 100);
-      } else if (attempts >= maxAttempts) {
-        clearPoll();
-        // Fallback: If element is not in DOM or hidden on this screen size, center the popover gracefully
-        setTargetRect(null);
-      }
-    };
-
-    // First check immediately
-    checkElement();
-    // If not visible yet, poll at 100ms
-    pollTimerRef.current = window.setInterval(checkElement, 100);
+    activeElRef.current = null;
   }, []);
 
-  // Update rect when step changes
+  const commitRectForElement = useCallback((el: Element | null) => {
+    if (!el || !isElementVisible(el)) return;
+    const rect = el.getBoundingClientRect();
+    const next: TargetRect = {
+      top: rect.top,
+      left: rect.left,
+      width: rect.width,
+      height: rect.height,
+      bottom: rect.bottom,
+      right: rect.right,
+    };
+    setTargetRect((prev) => (isRectEqual(prev, next) ? prev : next));
+  }, []);
+
+  const updateTargetRect = useCallback(
+    (step: TourStep) => {
+      clearTimers();
+
+      if (
+        step.targetSelector.includes("fullplayer-") &&
+        !document.querySelector(step.targetSelector)
+      ) {
+        playerExpanderRef.current?.();
+      } else if (step.targetSelector.includes("mini-player-")) {
+        playerCollapserRef.current?.();
+      }
+
+      let attempts = 0;
+      const maxAttempts = 25; // 2.5s max for lazy routes & Suspense
+
+      const attachToElement = (el: Element) => {
+        activeElRef.current = el;
+
+        // Scroll only when outside comfortable viewport inset
+        const initialRect = el.getBoundingClientRect();
+        const vh = window.innerHeight;
+        if (initialRect.top < 64 || initialRect.bottom > vh - 64) {
+          const reduced =
+            typeof window.matchMedia === "function" &&
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          try {
+            el.scrollIntoView({
+              behavior: reduced ? "auto" : "smooth",
+              block: "center",
+              inline: "nearest",
+            });
+          } catch {
+            // ignore in non-browser environments
+          }
+        }
+
+        commitRectForElement(el);
+
+        if (typeof ResizeObserver !== "undefined") {
+          const ro = new ResizeObserver(() => {
+            if (activeElRef.current) {
+              commitRectForElement(activeElRef.current);
+            }
+          });
+          ro.observe(el);
+          targetObserverRef.current = ro;
+        }
+
+        // Re-measure after common Framer Motion / route transitions settle
+        for (const delay of [0, 140, 300, 480]) {
+          const id = window.setTimeout(() => {
+            const refreshed = findVisibleTarget(step) ?? el;
+            commitRectForElement(refreshed);
+          }, delay);
+          settleTimersRef.current.push(id);
+        }
+      };
+
+      const checkElement = () => {
+        attempts++;
+        const el = findVisibleTarget(step);
+        if (el) {
+          if (pollTimerRef.current !== null) {
+            window.clearInterval(pollTimerRef.current);
+            pollTimerRef.current = null;
+          }
+          attachToElement(el);
+        } else if (attempts >= maxAttempts) {
+          if (pollTimerRef.current !== null) {
+            window.clearInterval(pollTimerRef.current);
+            pollTimerRef.current = null;
+          }
+          setTargetRect(null);
+        }
+      };
+
+      checkElement();
+      if (!activeElRef.current) {
+        pollTimerRef.current = window.setInterval(checkElement, 100);
+      }
+    },
+    [clearTimers, commitRectForElement],
+  );
+
+  // Track active step target
   useEffect(() => {
     let isCancelled = false;
 
     if (!currentStep) {
       setTargetRect(null);
-      clearPoll();
+      clearTimers();
       return;
     }
 
-    // Automatically expand or collapse FullPlayer based on current step requirement
     if (currentStep.targetSelector.includes("fullplayer-")) {
       playerExpanderRef.current?.();
     } else if (currentStep.targetSelector.includes("mini-player-")) {
       playerCollapserRef.current?.();
     }
 
-    // Run custom action before step if defined
     if (currentStep.actionBefore) {
       Promise.resolve(currentStep.actionBefore()).then(() => {
         if (!isCancelled) {
@@ -256,66 +368,38 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
       updateTargetRect(currentStep);
     }
 
-    // Track on resize / scroll
     const handleReposition = () => {
-      if (currentStep) {
-        const isMobile = window.innerWidth < 768;
-        let el: Element | null = null;
-
-        if (isMobile && currentStep.mobileTargetSelector) {
-          const mobileCandidates = document.querySelectorAll(currentStep.mobileTargetSelector);
-          for (const c of mobileCandidates) {
-            if (isElementVisible(c)) {
-              el = c;
-              break;
-            }
-          }
+      if (rafRef.current !== null) return;
+      rafRef.current = window.requestAnimationFrame(() => {
+        rafRef.current = null;
+        const el = findVisibleTarget(currentStep);
+        if (el) {
+          activeElRef.current = el;
+          commitRectForElement(el);
         }
-
-        if (!el) {
-          const candidates = document.querySelectorAll(currentStep.targetSelector);
-          for (const c of candidates) {
-            if (isElementVisible(c)) {
-              el = c;
-              break;
-            }
-          }
-        }
-
-        if (el && isElementVisible(el)) {
-          const rect = el.getBoundingClientRect();
-          setTargetRect({
-            top: rect.top,
-            left: rect.left,
-            width: rect.width,
-            height: rect.height,
-            bottom: rect.bottom,
-            right: rect.right,
-          });
-        }
-      }
+      });
     };
 
-    window.addEventListener("resize", handleReposition);
+    window.addEventListener("resize", handleReposition, { passive: true });
     window.addEventListener("scroll", handleReposition, true);
 
     return () => {
       isCancelled = true;
-      clearPoll();
+      clearTimers();
       window.removeEventListener("resize", handleReposition);
       window.removeEventListener("scroll", handleReposition, true);
     };
-  }, [currentStep, updateTargetRect]);
+  }, [currentStep, updateTargetRect, clearTimers, commitRectForElement]);
 
   const startTour = useCallback(
     (tourId: string, force = false) => {
       const tour = REGISTERED_TOURS.find((t) => t.id === tourId);
       if (!tour) return;
 
-      // REQUIREMENT: Player tour can only start if audio player is active
       if (tour.requiresActivePlayer && !hasActivePlayer) {
         toast.info("Vui lòng phát một bài hát trước khi khám phá Trình phát nhạc!", {
-          description: "Hãy chọn một bài hát bất kỳ từ Trang chủ hoặc Bảng xếp hạng để bắt đầu.",
+          description:
+            "Chọn một bài hát bất kỳ từ Trang chủ hoặc Bảng xếp hạng để bắt đầu.",
         });
         return;
       }
@@ -324,10 +408,30 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
         return;
       }
 
+      // Smart route handling
+      if (tour.id === ROOM_TOUR_ID) {
+        if (!/^\/rooms\/[^/]+$/.test(location.pathname)) {
+          navigate("/rooms");
+          toast.info(
+            "Hãy chọn hoặc tạo một Phòng nhạc để xem hướng dẫn trực tiếp bên trong phòng!",
+          );
+          return;
+        }
+      } else if (tour.requiresRoute) {
+        if (!location.pathname.startsWith(tour.requiresRoute)) {
+          navigate(tour.requiresRoute);
+        }
+      } else if (
+        (tour.id === WELCOME_TOUR_ID || tour.id === PLAYER_TOUR_ID) &&
+        isHiddenChromeRoute(location.pathname)
+      ) {
+        navigate("/");
+      }
+
       setActiveTour(tour);
       setCurrentStepIndex(0);
     },
-    [hasActivePlayer, hasSeenTour]
+    [hasActivePlayer, hasSeenTour, location.pathname, navigate],
   );
 
   const finishTour = useCallback(() => {
@@ -360,7 +464,7 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
           typeof sessionStorage !== "undefined" &&
           sessionStorage.getItem(`tvp_tour_dismissed_${PLAYER_TOUR_ID}`) === "true";
 
-        if (!isDismissed && !activeTour) {
+        if (!isDismissed && !activeTour && !isAuthRoute(location.pathname)) {
           const timer = window.setTimeout(() => {
             startTour(PLAYER_TOUR_ID, true);
           }, 750);
@@ -369,15 +473,14 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
       }
     }
     prevHasPlayerRef.current = hasActivePlayer;
-  }, [hasActivePlayer, hasSeenTour, startTour, activeTour]);
-
+  }, [hasActivePlayer, hasSeenTour, startTour, activeTour, location.pathname]);
 
   const nextStep = useCallback(() => {
     if (!activeTour) return;
 
     if (currentStep?.actionAfter) {
       try {
-        currentStep.actionAfter();
+        void currentStep.actionAfter();
       } catch {
         // continue
       }
@@ -397,8 +500,89 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
     }
   }, [activeTour, currentStepIndex]);
 
+  // Keyboard navigation while a tour is active
+  useEffect(() => {
+    if (!isTourActive) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+      if (isTyping) return;
+
+      if (e.key === "Escape") {
+        e.preventDefault();
+        skipTour();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        nextStep();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        prevStep();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isTourActive, skipTour, nextStep, prevStep]);
+
   const openTourCenter = useCallback(() => setIsTourCenterOpen(true), []);
   const closeTourCenter = useCallback(() => setIsTourCenterOpen(false), []);
+
+  const overlayUI = (
+    <>
+      {isTourActive && (
+        <>
+          <TourSpotlightOverlay
+            targetRect={targetRect}
+            padding={currentStep?.padding ?? 8}
+            onOverlayClick={nextStep}
+          />
+
+          {currentStep && (
+            <TourPopoverCard
+              step={currentStep}
+              stepIndex={currentStepIndex}
+              totalSteps={activeTour?.steps.length ?? 0}
+              targetRect={targetRect}
+              onNext={nextStep}
+              onPrev={prevStep}
+              onSkip={skipTour}
+            />
+          )}
+        </>
+      )}
+
+      <WelcomeIntroModal
+        isOpen={isWelcomeModalOpen}
+        onClose={closeWelcomeModal}
+        onStartWelcomeTour={() => {
+          closeWelcomeModal();
+          startTour(WELCOME_TOUR_ID, true);
+        }}
+        onStartPlayerTour={() => {
+          closeWelcomeModal();
+          startTour(PLAYER_TOUR_ID, true);
+        }}
+        hasActivePlayer={hasActivePlayer}
+      />
+
+      <TourLauncherModal
+        isOpen={isTourCenterOpen}
+        onClose={closeTourCenter}
+        tours={REGISTERED_TOURS}
+        hasSeenTour={hasSeenTour}
+        onStartTour={(id) => startTour(id, true)}
+        onResetTours={resetAllTours}
+        hasActivePlayer={hasActivePlayer}
+        currentPath={location.pathname}
+        isAdmin={isAdmin}
+      />
+    </>
+  );
 
   return (
     <OnboardingContext.Provider
@@ -425,55 +609,9 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
       }}
     >
       {children}
-
-      {/* 1. Global Spotlight Cutout & Popover Card */}
-      {isTourActive && (
-        <>
-          <TourSpotlightOverlay
-            targetRect={targetRect}
-            padding={currentStep?.padding ?? 8}
-            onOverlayClick={nextStep}
-          />
-
-          {currentStep && (
-            <TourPopoverCard
-              step={currentStep}
-              stepIndex={currentStepIndex}
-              totalSteps={activeTour?.steps.length ?? 0}
-              targetRect={targetRect}
-              onNext={nextStep}
-              onPrev={prevStep}
-              onSkip={skipTour}
-            />
-          )}
-        </>
-      )}
-
-      {/* 2. First-time Welcome Intro Modal */}
-      <WelcomeIntroModal
-        isOpen={isWelcomeModalOpen}
-        onClose={closeWelcomeModal}
-        onStartWelcomeTour={() => {
-          closeWelcomeModal();
-          startTour(WELCOME_TOUR_ID, true);
-        }}
-        onStartPlayerTour={() => {
-          closeWelcomeModal();
-          startTour(PLAYER_TOUR_ID, true);
-        }}
-        hasActivePlayer={hasActivePlayer}
-      />
-
-      {/* 3. On-Demand Tour Center Discovery Modal */}
-      <TourLauncherModal
-        isOpen={isTourCenterOpen}
-        onClose={closeTourCenter}
-        tours={REGISTERED_TOURS}
-        hasSeenTour={hasSeenTour}
-        onStartTour={(id) => startTour(id, true)}
-        onResetTours={resetAllTours}
-        hasActivePlayer={hasActivePlayer}
-      />
+      {typeof document !== "undefined"
+        ? createPortal(overlayUI, document.body)
+        : overlayUI}
     </OnboardingContext.Provider>
   );
 };

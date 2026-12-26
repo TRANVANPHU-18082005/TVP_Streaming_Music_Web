@@ -1,6 +1,5 @@
 // src/features/onboarding/components/TourSpotlightOverlay.tsx
-import React, { memo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { memo } from "react";
 import { TargetRect } from "../types/tour.types";
 
 interface TourSpotlightOverlayProps {
@@ -11,16 +10,12 @@ interface TourSpotlightOverlayProps {
 
 export const TourSpotlightOverlay = memo(
   ({ targetRect, padding = 8, onOverlayClick }: TourSpotlightOverlayProps) => {
-    // If no target is available (centered modal mode), show uniform backdrop
     if (!targetRect) {
       return (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.3 }}
-          className="fixed inset-0 z-[9990] bg-overlay/75 backdrop-blur-[2px]"
+        <div
+          className="fixed inset-0 z-[9990] bg-overlay/72 backdrop-blur-[2px] transition-opacity duration-200"
           onClick={onOverlayClick}
+          aria-hidden="true"
         />
       );
     }
@@ -32,11 +27,10 @@ export const TourSpotlightOverlay = memo(
     const y = Math.max(2, Math.min(targetRect.top - padding, screenHeight - 24));
     const width = Math.max(16, Math.min(targetRect.width + padding * 2, screenWidth - x - 2));
     const height = Math.max(16, Math.min(targetRect.height + padding * 2, screenHeight - y - 2));
-    const radius = Math.min(16, width / 2, height / 2);
+    const radius = Math.min(18, width / 2, height / 2);
 
     return (
       <div className="fixed inset-0 z-[9990] overflow-hidden pointer-events-auto">
-        {/* SVG Cutout Mask */}
         <svg
           className="absolute inset-0 size-full pointer-events-auto"
           onClick={onOverlayClick}
@@ -44,9 +38,7 @@ export const TourSpotlightOverlay = memo(
         >
           <defs>
             <mask id="tvp-tour-cutout-mask">
-              {/* White background: overlay opaque everywhere */}
               <rect width="100%" height="100%" fill="white" />
-              {/* Black rounded rect: reveals the target element underneath */}
               <rect
                 x={x}
                 y={y}
@@ -55,37 +47,31 @@ export const TourSpotlightOverlay = memo(
                 rx={radius}
                 ry={radius}
                 fill="black"
+                className="transition-[x,y,width,height,rx,ry] duration-200 ease-out motion-reduce:transition-none"
               />
             </mask>
           </defs>
 
-          {/* Masked Dark Backdrop */}
           <rect
             width="100%"
             height="100%"
-            fill="hsl(var(--overlay) / 0.76)"
+            fill="hsl(var(--overlay) / 0.72)"
             mask="url(#tvp-tour-cutout-mask)"
-            className="transition-all duration-300"
           />
         </svg>
 
-        {/* Animated Glowing Ring Border around highlighted target */}
-        <AnimatePresence>
-          <motion.div
-            key={`${x}-${y}-${width}-${height}`}
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ type: "spring", stiffness: 400, damping: 30 }}
-            className="fixed pointer-events-none z-[9991] rounded-2xl ring-2 ring-primary/85 shadow-[0_0_0_4px_hsl(var(--primary)/0.16),0_0_28px_hsl(var(--primary)/0.35)]"
-            style={{
-              left: x,
-              top: y,
-              width,
-              height,
-            }}
-          />
-        </AnimatePresence>
+        {/* Persistent highlight ring — smoothly glides between targets without remounting */}
+        <div
+          aria-hidden="true"
+          className="fixed pointer-events-none z-[9991] ring-2 ring-primary shadow-[0_0_0_4px_hsl(var(--primary)/0.16),0_0_24px_hsl(var(--primary)/0.28)] transition-[left,top,width,height,border-radius] duration-200 ease-out motion-reduce:transition-none"
+          style={{
+            left: x,
+            top: y,
+            width,
+            height,
+            borderRadius: radius,
+          }}
+        />
       </div>
     );
   },

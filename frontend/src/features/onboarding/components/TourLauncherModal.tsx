@@ -1,5 +1,5 @@
 // src/features/onboarding/components/TourLauncherModal.tsx
-import React from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
@@ -14,9 +14,11 @@ import {
   TvMinimalPlay,
   Wand2,
   BarChart3,
+  Navigation,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { acquireScrollLock } from "@/utils/scrollLock";
 import { TourConfig } from "../types/tour.types";
 import { cn } from "@/lib/utils";
 
@@ -41,37 +43,39 @@ const getTourIcon = (iconName?: string): LucideIcon => {
   }
 };
 
+type CategoryFilter = "all" | "core" | "discovery" | "studio" | "social" | "admin";
+
 const getCategoryMeta = (category?: string) => {
   switch (category) {
     case "core":
       return {
-        label: "Hệ sinh thái",
+        label: "Cốt lõi",
         badge: "bg-primary/12 text-primary border-primary/25",
         iconBg: "bg-primary/12 text-primary border-primary/20",
       };
     case "player":
       return {
         label: "Trình phát",
-        badge: "bg-wave-4/12 text-wave-4 border-wave-4/25",
-        iconBg: "bg-wave-4/12 text-wave-4 border-wave-4/20",
+        badge: "bg-primary/12 text-primary border-primary/25",
+        iconBg: "bg-primary/12 text-primary border-primary/20",
       };
     case "social":
       return {
         label: "Phòng nhạc",
-        badge: "bg-wave-1/12 text-wave-1 border-wave-1/25",
-        iconBg: "bg-wave-1/12 text-wave-1 border-wave-1/20",
+        badge: "bg-info/12 text-info border-info/25",
+        iconBg: "bg-info/12 text-info border-info/20",
       };
     case "studio":
       return {
-        label: "Studio",
-        badge: "bg-wave-2/12 text-wave-2 border-wave-2/25",
-        iconBg: "bg-wave-2/12 text-wave-2 border-wave-2/20",
+        label: "Sáng tạo",
+        badge: "bg-warning/12 text-warning border-warning/25",
+        iconBg: "bg-warning/12 text-warning border-warning/20",
       };
     case "discovery":
       return {
         label: "Khám phá",
-        badge: "bg-wave-3/12 text-wave-3 border-wave-3/25",
-        iconBg: "bg-wave-3/12 text-wave-3 border-wave-3/20",
+        badge: "bg-primary/12 text-primary border-primary/25",
+        iconBg: "bg-primary/12 text-primary border-primary/20",
       };
     case "admin":
       return {
@@ -96,6 +100,8 @@ interface TourLauncherModalProps {
   onStartTour: (tourId: string) => void;
   onResetTours: () => void;
   hasActivePlayer: boolean;
+  currentPath?: string;
+  isAdmin?: boolean;
 }
 
 export const TourLauncherModal: React.FC<TourLauncherModalProps> = ({
@@ -106,10 +112,61 @@ export const TourLauncherModal: React.FC<TourLauncherModalProps> = ({
   onStartTour,
   onResetTours,
   hasActivePlayer,
+  currentPath = "/",
+  isAdmin = false,
 }) => {
-  const completedCount = tours.filter((t) => hasSeenTour(t.id)).length;
+  const [filter, setFilter] = useState<CategoryFilter>("all");
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const release = acquireScrollLock("tour-launcher-modal");
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      release();
+    };
+  }, [isOpen, onClose]);
+
+  const visibleTours = useMemo(
+    () => tours.filter((t) => t.category !== "admin" || isAdmin),
+    [tours, isAdmin],
+  );
+
+  const isOnTourRoute = (tour: TourConfig): boolean => {
+    if (!tour.requiresRoute) return currentPath === "/";
+    return currentPath.startsWith(tour.requiresRoute);
+  };
+
+  const filteredTours = useMemo(() => {
+    const matched = visibleTours.filter((t) => {
+      if (filter === "all") return true;
+      if (filter === "core") return t.category === "core" || t.category === "player";
+      return t.category === filter;
+    });
+    return [...matched].sort((a, b) => {
+      const aMatch = isOnTourRoute(a) ? 0 : 1;
+      const bMatch = isOnTourRoute(b) ? 0 : 1;
+      return aMatch - bMatch;
+    });
+  }, [visibleTours, filter, currentPath]);
+
+  const completedCount = visibleTours.filter((t) => hasSeenTour(t.id)).length;
   const progressPercent =
-    tours.length > 0 ? Math.round((completedCount / tours.length) * 100) : 0;
+    visibleTours.length > 0
+      ? Math.round((completedCount / visibleTours.length) * 100)
+      : 0;
+
+  const filterTabs: { id: CategoryFilter; label: string }[] = [
+    { id: "all", label: "Tất cả" },
+    { id: "core", label: "Cốt lõi" },
+    { id: "discovery", label: "Khám phá" },
+    { id: "studio", label: "Sáng tạo" },
+    { id: "social", label: "Phòng nhạc" },
+    ...(isAdmin ? [{ id: "admin" as const, label: "Quản trị" }] : []),
+  ];
 
   return (
     <AnimatePresence>
@@ -120,45 +177,48 @@ export const TourLauncherModal: React.FC<TourLauncherModalProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 bg-overlay/70 backdrop-blur-md"
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 bg-overlay/72 backdrop-blur-sm"
             onClick={onClose}
+            aria-hidden="true"
           />
 
-          {/* Modal Window */}
+          {/* Modal */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 14 }}
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 14 }}
-            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            exit={{ opacity: 0, scale: 0.96, y: 12 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             role="dialog"
             aria-modal="true"
             aria-label="Khám phá TVP Music"
             className={cn(
-              "relative z-10 w-[calc(100vw-2rem)] sm:w-full max-w-xl max-h-[88vh] overflow-hidden",
-              "rounded-2xl sm:rounded-3xl",
-              "bg-popover/95 backdrop-blur-2xl",
+              "relative z-10 w-[calc(100vw-2rem)] sm:w-full max-w-xl max-h-[88dvh] overflow-hidden",
+              "rounded-3xl bg-card/96 dark:bg-card/92 backdrop-blur-xl",
               "border border-border/80 shadow-floating",
-              "flex flex-col text-foreground",
+              "flex flex-col text-card-foreground",
             )}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Subtle top accent hairline */}
-            <div className="h-0.5 w-full bg-gradient-to-r from-transparent via-primary/60 to-transparent shrink-0" />
+            {/* Top accent hairline */}
+            <div
+              aria-hidden="true"
+              className="h-[2px] w-full bg-gradient-to-r from-primary via-wave-2 to-transparent shrink-0"
+            />
 
             {/* Header */}
-            <div className="px-5 pt-5 pb-4 sm:px-6 sm:pt-6 border-b border-border/50 shrink-0 space-y-4">
+            <div className="px-5 pt-5 pb-4 sm:px-6 sm:pt-6 border-b border-border/60 shrink-0 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="flex size-10 sm:size-11 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary border border-primary/20">
-                    <Compass className="size-5 sm:size-5.5" />
+                    <Compass className="size-5" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
                     <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-foreground truncate">
                       Khám phá TVP Music
                     </h2>
                     <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
-                      Chọn hành trình hướng dẫn để làm chủ mọi tính năng đỉnh cao
+                      Chọn hướng dẫn tương tác — tự động mở đúng trang và làm nổi bật từng nút
                     </p>
                   </div>
                 </div>
@@ -166,134 +226,181 @@ export const TourLauncherModal: React.FC<TourLauncherModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-full p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
-                  title="Đóng"
+                  className="rounded-full p-1.5 text-muted-foreground hover:text-foreground hover:bg-surface-2 transition-colors shrink-0"
+                  title="Đóng (Esc)"
                   aria-label="Đóng"
                 >
                   <X className="size-5" />
                 </button>
               </div>
 
-              {/* Compact progress bar */}
+              {/* Progress bar */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                  <span>Tiến độ khám phá</span>
-                  <span className="font-mono tabular-nums font-medium text-foreground/85">
-                    {completedCount}/{tours.length}
+                  <span>Tiến độ hoàn thành</span>
+                  <span className="font-mono tabular-nums font-semibold text-foreground/85">
+                    {completedCount}/{visibleTours.length} ({progressPercent}%)
                   </span>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-surface-2 overflow-hidden">
-                  <motion.div
-                    initial={false}
-                    animate={{ width: `${progressPercent}%` }}
-                    transition={{ duration: 0.35, ease: "easeOut" }}
-                    className="h-full rounded-full bg-primary"
+                  <div
+                    className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
+                    style={{ width: `${progressPercent}%` }}
                   />
                 </div>
               </div>
-            </div>
 
-            {/* Tour Cards List */}
-            <div className="px-5 py-4 sm:px-6 flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-2.5">
-              {tours.map((tour) => {
-                const isCompleted = hasSeenTour(tour.id);
-                const isRestricted = tour.requiresActivePlayer && !hasActivePlayer;
-                const TourIcon = getTourIcon(tour.iconName);
-                const catMeta = getCategoryMeta(tour.category);
-
-                return (
-                  <div
-                    key={tour.id}
-                    className={cn(
-                      "group relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 transition-all duration-200 border",
-                      isRestricted
-                        ? "border-border/40 bg-muted/30 opacity-70"
-                        : isCompleted
-                          ? "border-border/60 bg-surface-1/60 hover:bg-surface-1 hover:border-border-strong"
-                          : "border-border/80 bg-surface-1 hover:border-primary/45 hover:bg-surface-2/70 shadow-card",
-                    )}
-                  >
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <div
-                        className={cn(
-                          "mt-0.5 flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-xl border",
-                          isRestricted
-                            ? "bg-muted text-muted-foreground border-border"
-                            : catMeta.iconBg,
-                        )}
-                      >
-                        <TourIcon className="size-4.5 sm:size-5" />
-                      </div>
-
-                      <div className="flex flex-col gap-1 min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={cn(
-                              "inline-flex items-center rounded-full border text-[10px] font-semibold px-2 py-0.5",
-                              catMeta.badge,
-                            )}
-                          >
-                            {catMeta.label}
-                          </span>
-                          {isRestricted ? (
-                            <span className="inline-flex items-center gap-1 rounded-full border bg-warning/12 text-warning border-warning/25 text-[10px] font-semibold px-2 py-0.5">
-                              Cần phát nhạc trước
-                            </span>
-                          ) : isCompleted ? (
-                            <span className="inline-flex items-center gap-1 rounded-full border bg-success/12 text-success border-success/25 text-[10px] font-semibold px-2 py-0.5">
-                              <CheckCircle2 className="size-3" />
-                              Đã xem
-                            </span>
-                          ) : null}
-                        </div>
-                        <span className="font-semibold text-sm text-foreground leading-snug">
-                          {tour.name}
-                        </span>
-                        <p className="text-xs text-muted-foreground leading-relaxed">
-                          {tour.description}
-                        </p>
-                      </div>
-                    </div>
-
-                    <Button
-                      size="sm"
-                      variant={isCompleted || isRestricted ? "outline" : "default"}
-                      disabled={isRestricted}
+              {/* Category filter pills */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 -mx-1 px-1">
+                {filterTabs.map((tab) => {
+                  const active = filter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setFilter(tab.id)}
                       className={cn(
-                        "w-full sm:w-auto shrink-0 rounded-full text-xs font-semibold h-8 px-4 transition-all",
-                        isRestricted && "opacity-60 cursor-not-allowed",
+                        "shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition-colors",
+                        active
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-surface-1 text-muted-foreground border-border/70 hover:text-foreground hover:bg-surface-2",
                       )}
-                      onClick={() => {
-                        if (!isRestricted) {
-                          onClose();
-                          onStartTour(tour.id);
-                        }
-                      }}
                     >
-                      <span>
-                        {isRestricted
-                          ? "Chưa phát nhạc"
-                          : isCompleted
-                            ? "Xem lại"
-                            : "Bắt đầu"}
-                      </span>
-                      <ArrowRight className="size-3.5 ml-1" />
-                    </Button>
-                  </div>
-                );
-              })}
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Footer Reset Action */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-5 py-3.5 sm:px-6 border-t border-border/50 bg-surface-1/50 text-[11px] sm:text-xs text-muted-foreground shrink-0">
-              <span>{tours.length} bài hướng dẫn tương tác</span>
+            {/* Tour List */}
+            <div className="px-5 py-4 sm:px-6 flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-2.5">
+              {filteredTours.length === 0 ? (
+                <p className="py-10 text-center text-xs text-muted-foreground">
+                  Chưa có hướng dẫn trong mục này.
+                </p>
+              ) : (
+                filteredTours.map((tour) => {
+                  const isCompleted = hasSeenTour(tour.id);
+                  const isRestricted = tour.requiresActivePlayer && !hasActivePlayer;
+                  const onRoute = isOnTourRoute(tour);
+                  const TourIcon = getTourIcon(tour.iconName);
+                  const catMeta = getCategoryMeta(tour.category);
+
+                  return (
+                    <div
+                      key={tour.id}
+                      className={cn(
+                        "group relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl p-3.5 sm:p-4 transition-colors duration-150 border",
+                        isRestricted
+                          ? "border-border/50 bg-surface-1/40 opacity-75"
+                          : onRoute
+                            ? "border-primary/35 bg-primary/[0.06] hover:border-primary/55 hover:bg-primary/[0.1]"
+                            : isCompleted
+                              ? "border-border/60 bg-surface-1/60 hover:bg-surface-1 hover:border-border-strong"
+                              : "border-border/80 bg-surface-1 hover:border-primary/40 hover:bg-surface-2/80",
+                      )}
+                    >
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                        <div
+                          className={cn(
+                            "mt-0.5 flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-xl border",
+                            isRestricted
+                              ? "bg-muted text-muted-foreground border-border"
+                              : catMeta.iconBg,
+                          )}
+                        >
+                          <TourIcon className="size-4.5 sm:size-5" aria-hidden="true" />
+                        </div>
+
+                        <div className="flex flex-col gap-1 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={cn(
+                                "inline-flex items-center rounded-full border text-[10px] font-semibold px-2 py-0.5",
+                                catMeta.badge,
+                              )}
+                            >
+                              {catMeta.label}
+                            </span>
+                            <span className="inline-flex items-center rounded-full border border-border/70 bg-surface-2 text-[10px] font-mono tabular-nums text-muted-foreground px-2 py-0.5">
+                              {tour.steps.length} bước
+                            </span>
+                            {onRoute && (
+                              <span className="inline-flex items-center rounded-full border bg-primary/12 text-primary border-primary/25 text-[10px] font-semibold px-2 py-0.5">
+                                Trang hiện tại
+                              </span>
+                            )}
+                            {isRestricted ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border bg-warning/12 text-warning border-warning/25 text-[10px] font-semibold px-2 py-0.5">
+                                Cần phát nhạc
+                              </span>
+                            ) : isCompleted ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border bg-success/12 text-success border-success/25 text-[10px] font-semibold px-2 py-0.5">
+                                <CheckCircle2 className="size-3" />
+                                Đã xem
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <span className="font-semibold text-sm text-foreground leading-snug">
+                            {tour.name}
+                          </span>
+                          <p className="text-xs text-muted-foreground leading-relaxed">
+                            {tour.description}
+                          </p>
+                          {!onRoute && tour.requiresRoute && !isRestricted && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary/90 mt-0.5">
+                              <Navigation className="size-3 shrink-0" aria-hidden="true" />
+                              Tự động mở trang tương ứng
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <Button
+                        size="sm"
+                        variant={
+                          isRestricted
+                            ? "outline"
+                            : isCompleted
+                              ? "secondary"
+                              : "brand"
+                        }
+                        disabled={isRestricted}
+                        className="w-full sm:w-auto shrink-0 rounded-full text-xs font-semibold h-8 px-4"
+                        onClick={() => {
+                          if (!isRestricted) {
+                            onClose();
+                            onStartTour(tour.id);
+                          }
+                        }}
+                      >
+                        <span>
+                          {isRestricted
+                            ? "Chưa phát"
+                            : isCompleted
+                              ? "Xem lại"
+                              : "Bắt đầu"}
+                        </span>
+                        <ArrowRight className="size-3.5 ml-1" />
+                      </Button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 sm:px-6 border-t border-border/60 bg-surface-1/70 text-xs text-muted-foreground shrink-0">
+              <span>{visibleTours.length} hành trình khả dụng</span>
               <button
                 type="button"
                 onClick={onResetTours}
-                className="flex items-center gap-1.5 hover:text-foreground transition-colors"
+                className="inline-flex items-center gap-1.5 font-medium hover:text-foreground transition-colors"
               >
                 <RotateCcw className="size-3.5" />
-                <span>Đặt lại trạng thái hướng dẫn</span>
+                <span>Đặt lại tiến độ</span>
               </button>
             </div>
           </motion.div>
