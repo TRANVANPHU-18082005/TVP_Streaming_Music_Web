@@ -22,7 +22,8 @@ const ClientLayout = () => {
     location.pathname === "/mashups" ||
     location.pathname === "/mashup";
   const isRoomSession = /^\/rooms\/[^/]+$/.test(location.pathname);
-  const isHiddenHeaderPage = isForMePage || isShortsPage || isMashupsPage || isRoomSession;
+  const isImmersiveFeed = isForMePage || isShortsPage || isMashupsPage;
+  const isHiddenHeaderPage = isImmersiveFeed || isRoomSession;
 
   // Responsive bottom padding: chừa chỗ an toàn cho MobileBottomNav (64px) và MiniPlayer (floating capsule)
   const responsivePadding = isHiddenHeaderPage
@@ -34,7 +35,8 @@ const ClientLayout = () => {
   return (
     <div
       className={cn(
-        "relative flex min-h-screen flex-col bg-background font-sans antialiased text-foreground",
+        "relative flex flex-col bg-background font-sans antialiased text-foreground",
+        isImmersiveFeed ? "h-dvh overflow-hidden overscroll-none" : "min-h-screen",
         "transition-colors duration-300",
         "transition-[padding-bottom] duration-300 ease-in-out",
         responsivePadding,

@@ -9,6 +9,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { setIsPlaying, selectPlayer } from "@/features/player/slice/playerSlice";
 import { CLIENT_PATHS } from "@/config/paths";
 import { useAutoTour, MASHUP_TOUR_ID } from "@/features/onboarding";
+import { acquireScrollLock } from "@/utils/scrollLock";
 import { motion } from "framer-motion";
 
 const BATCH_SIZE = 10;
@@ -33,6 +34,9 @@ export const MashupFeedPage = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const player = useSelector(selectPlayer);
+
+  // Lock document scroll while Mashup full-screen stage is mounted
+  useEffect(() => acquireScrollLock("mashup-feed-page"), []);
 
   // Auto trigger Mashup Tour on first visit
   useAutoTour({
@@ -148,7 +152,7 @@ export const MashupFeedPage = () => {
   // ── Loading State (clean phone shimmer) ─────────────────────────────────
   if (isLoading) {
     return (
-      <div className="w-full h-dvh media-stage overflow-hidden flex items-center justify-center relative">
+      <div className="fixed inset-0 w-full h-dvh media-stage overflow-hidden overscroll-none flex items-center justify-center">
         <ForMeHeader />
         <div className="relative z-10 w-full h-dvh md:w-[390px] md:h-[min(844px,100svh)] md:rounded-2xl md:overflow-hidden md:shadow-[0_0_80px_hsl(var(--media-bg)/0.85)]">
           <MashupShimmer />
@@ -164,7 +168,7 @@ export const MashupFeedPage = () => {
   // ── Error State ─────────────────────────────────────────────────────────
   if (isError) {
     return (
-      <div className="w-full h-dvh media-stage flex flex-col items-center justify-center gap-4 px-4">
+      <div className="fixed inset-0 w-full h-dvh media-stage overflow-hidden overscroll-none flex flex-col items-center justify-center gap-4 px-4">
         <ForMeHeader />
         <QueryErrorResult error={error} onRetry={() => void refetch()} />
       </div>
@@ -174,7 +178,7 @@ export const MashupFeedPage = () => {
   // ── Empty State ─────────────────────────────────────────────────────────
   if (allMashups.length === 0) {
     return (
-      <div className="w-full h-dvh media-stage flex flex-col items-center justify-center gap-5 px-4 text-center">
+      <div className="fixed inset-0 w-full h-dvh media-stage overflow-hidden overscroll-none flex flex-col items-center justify-center gap-5 px-4 text-center">
         <ForMeHeader />
         <div className="size-20 rounded-2xl bg-media-border/5 flex items-center justify-center border border-media-border/10">
           <Layers className="size-10 text-media-fg-muted/45" />
@@ -208,7 +212,7 @@ export const MashupFeedPage = () => {
 
   // ── Main Render ─────────────────────────────────────────────────────────
   return (
-    <div className="relative w-full h-dvh media-stage overflow-hidden flex items-center justify-center">
+    <div className="fixed inset-0 w-full h-dvh media-stage overflow-hidden overscroll-none flex items-center justify-center">
       {/* Mount ForMeHeader directly (never inside pointer-events-none) so MobileDrawer stays interactive */}
       <ForMeHeader />
 
@@ -253,7 +257,7 @@ export const MashupFeedPage = () => {
         <div
           ref={containerRef}
           data-tour="mashup-track-card"
-          className="w-full h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar"
+          className="w-full h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar overscroll-none bg-media-bg"
         >
           {allMashups.map((mashup, index) => {
             // Virtualize slides to avoid exhausting browser AudioContext limit

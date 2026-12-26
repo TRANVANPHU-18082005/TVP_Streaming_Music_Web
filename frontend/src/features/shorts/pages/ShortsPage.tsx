@@ -12,6 +12,7 @@ import { setIsPlaying, selectPlayer } from "@/features/player/slice/playerSlice"
 import { motion, AnimatePresence } from "framer-motion";
 import { CLIENT_PATHS } from "@/config/paths";
 import { useAutoTour, SHORTS_TOUR_ID } from "@/features/onboarding";
+import { acquireScrollLock } from "@/utils/scrollLock";
 
 const BATCH_SIZE = 10;
 
@@ -34,6 +35,9 @@ export const ShortsPage = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const player = useSelector(selectPlayer);
+
+  // Lock document scroll while Shorts full-screen stage is mounted
+  useEffect(() => acquireScrollLock("shorts-page"), []);
 
   // Auto trigger Shorts Tour on first visit
   useAutoTour({
@@ -182,7 +186,7 @@ export const ShortsPage = () => {
   // ── Loading State (shimmer) ───────────────────────────────────────────────
   if (isLoading || (Boolean(pinnedId) && pinnedQuery.isLoading && !data)) {
     return (
-      <div className="w-full h-dvh media-stage overflow-hidden flex items-center justify-center relative">
+      <div className="fixed inset-0 w-full h-dvh media-stage overflow-hidden overscroll-none flex items-center justify-center">
         <ForMeHeader />
         <div className="relative z-10 w-full h-dvh md:w-[390px] md:h-[min(844px,100svh)] md:rounded-2xl md:overflow-hidden md:shadow-[0_0_80px_hsl(var(--media-bg)/0.85)]">
           <ShortShimmer />
@@ -199,7 +203,7 @@ export const ShortsPage = () => {
   // ── Error / Empty State ───────────────────────────────────────────────────
   if (isError) {
     return (
-      <div className="w-full h-dvh media-stage flex flex-col items-center justify-center gap-6 px-4">
+      <div className="fixed inset-0 w-full h-dvh media-stage overflow-hidden overscroll-none flex flex-col items-center justify-center gap-6 px-4">
         <ForMeHeader />
         <QueryErrorResult error={error} onRetry={() => void refetch()} />
       </div>
@@ -208,7 +212,7 @@ export const ShortsPage = () => {
 
   if (allShorts.length === 0) {
     return (
-      <div className="w-full h-dvh media-stage flex flex-col items-center justify-center gap-6 px-4">
+      <div className="fixed inset-0 w-full h-dvh media-stage overflow-hidden overscroll-none flex flex-col items-center justify-center gap-6 px-4">
         <ForMeHeader />
         <motion.div
           initial={{ opacity: 0, scale: 0.8 }}
@@ -249,7 +253,7 @@ export const ShortsPage = () => {
     : 100;
 
   return (
-    <div className="relative w-full h-dvh media-stage overflow-hidden flex items-center justify-center">
+    <div className="fixed inset-0 w-full h-dvh media-stage overflow-hidden overscroll-none flex items-center justify-center">
       <ForMeHeader />
 
       {/* ── Desktop ambient backdrop ─────────────────────────────────────── */}
@@ -304,7 +308,7 @@ export const ShortsPage = () => {
         <div
           ref={containerRef}
           data-tour="shorts-viewport"
-          className="w-full h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar"
+          className="w-full h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar overscroll-none bg-media-bg"
         >
 
           {allShorts.map((short, index) => {

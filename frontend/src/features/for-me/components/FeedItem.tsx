@@ -87,7 +87,7 @@ export const FeedItem = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 z-40 bg-media-bg/75 backdrop-blur-2xl pointer-events-auto"
+            className="absolute inset-0 z-40 bg-media-bg/75 backdrop-blur-2xl pointer-events-auto overscroll-none"
             onClick={onToggleControls}
           >
             <ForMeLyrics track={track} isActive isPlaying={isPlaying} accentColor={accentColor} />

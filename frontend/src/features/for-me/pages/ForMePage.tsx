@@ -29,6 +29,8 @@ import { useAppSelector } from "@/store/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ITrack } from "@/features/track/types";
 import { AnimatePresence, motion } from "framer-motion";
+import { cn } from "@/lib/utils";
+import { acquireScrollLock } from "@/utils/scrollLock";
 import { useAutoTour, FOR_ME_TOUR_ID } from "@/features/onboarding";
 
 const SESSION_LIMIT = 10;
@@ -54,6 +56,9 @@ export const ForMePage = () => {
   const [tasteSkipped, setTasteSkipped] = useState(
     () => typeof window !== "undefined" && sessionStorage.getItem(TASTE_SKIP_KEY) === "1",
   );
+
+  // Lock document scroll while For Me full-screen stage is mounted
+  useEffect(() => acquireScrollLock("for-me-page"), []);
 
   // Auto trigger For Me Tour on first visit
   useAutoTour({
@@ -267,6 +272,7 @@ export const ForMePage = () => {
 
   const onTouchStart = (event: TouchEvent) => {
     const target = event.target as HTMLElement;
+    if (lyricsOpenRef.current && target.closest("[data-lyrics]")) return;
     if (target.closest("[role='dialog']")) return;
     touchStartY.current = event.touches[0]?.clientY ?? null;
   };
@@ -288,7 +294,7 @@ export const ForMePage = () => {
 
   if (isLoading || (!data && !isError)) {
     return (
-      <div className="relative flex h-dvh w-full flex-col items-center justify-center gap-4 media-stage overflow-hidden">
+      <div className="fixed inset-0 flex h-dvh w-full flex-col items-center justify-center gap-4 media-stage overflow-hidden overscroll-none">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute size-72 rounded-full bg-primary/12 blur-3xl"
@@ -304,7 +310,7 @@ export const ForMePage = () => {
 
   if (isError) {
     return (
-      <div className="flex h-dvh w-full flex-col items-center justify-center gap-4 media-stage px-6 text-center">
+      <div className="fixed inset-0 flex h-dvh w-full flex-col items-center justify-center gap-4 media-stage overflow-hidden overscroll-none px-6 text-center">
         <ForMeHeader />
         <QueryErrorResult error={error} onRetry={() => { void refetch(); }} />
       </div>
@@ -313,7 +319,7 @@ export const ForMePage = () => {
 
   if (showPicker) {
     return (
-      <div className="relative h-dvh w-full overflow-hidden media-stage">
+      <div className="fixed inset-0 h-dvh w-full overflow-hidden overscroll-none media-stage">
         <ForMeHeader />
         <ForMeGenrePicker
           onSkip={skipTaste}
@@ -325,7 +331,7 @@ export const ForMePage = () => {
 
   if (!current) {
     return (
-      <div className="flex h-dvh w-full flex-col items-center justify-center gap-4 media-stage px-6 text-center">
+      <div className="fixed inset-0 flex h-dvh w-full flex-col items-center justify-center gap-4 media-stage overflow-hidden overscroll-none px-6 text-center">
         <ForMeHeader />
         <div className="flex size-14 items-center justify-center rounded-2xl bg-media-surface/80 border border-media-border/15 shadow-raised">
           <Sparkles className="h-6 w-6 text-primary" aria-hidden="true" />
@@ -352,7 +358,7 @@ export const ForMePage = () => {
   const hideUI = relaxMode || (lyricsOpen && !controlsVisible);
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden media-stage">
+    <div className="fixed inset-0 h-dvh w-full overflow-hidden overscroll-none media-stage">
       <div className="absolute inset-x-0 top-0 z-[60] pointer-events-auto">
         <ForMeHeader />
       </div>
@@ -391,7 +397,10 @@ export const ForMePage = () => {
       <div className="flex h-full pt-0">
         <div
           data-tour="for-me-radar"
-          className="relative min-w-0 flex-1"
+          className={cn(
+            "relative min-w-0 flex-1 overscroll-none",
+            !lyricsOpen && "touch-none",
+          )}
           onWheel={onWheel}
           onTouchStart={onTouchStart}
           onTouchEnd={onTouchEnd}
