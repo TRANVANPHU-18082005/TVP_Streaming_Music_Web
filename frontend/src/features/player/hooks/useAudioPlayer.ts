@@ -27,7 +27,7 @@ import {
   seekTo,
   nextTrack,
   prevTrack,
-  jumpToIndex,
+  syncCurrentTrackFromNative,
   appendQueueIds,
   upsertMetadataCache,
   hasPlayableUrl,
@@ -121,8 +121,15 @@ export const useAudioPlayer = () => {
   const nativeTimeRef = useRef(0);
   const nativeDurationRef = useRef(0);
   const nativeQueueIdsRef = useRef<string[]>([]);
+  const nativeQueueKeyRef = useRef("");
   const nativeCurrentTrackIdRef = useRef<string | null>(null);
   const nativeTrackSyncRef = useRef(false);
+  const nativeStateSyncRef = useRef(false);
+  const nativeCommandLockUntilRef = useRef(0);
+  const lastIntegerSecRef = useRef(-1);
+  const lastSeekTimeRef = useRef(lastSeekTime);
+  const lastSeekTimeValueRef = useRef(lastSeekTime);
+  lastSeekTimeValueRef.current = lastSeekTime;
   const activeQueueIdsRef = useRef<string[]>(activeQueueIds);
   activeQueueIdsRef.current = activeQueueIds;
   const currentTrackIdRef = useRef<string | null>(currentTrackId);
@@ -167,7 +174,6 @@ export const useAudioPlayer = () => {
     reduxDurationRef.current = reduxDuration;
   }, [reduxDuration]);
 
-  const lastSeekTimeRef = useRef(lastSeekTime);
   const retryCountRef = useRef(0);
   const hasCountedView = useRef<string | null>(null);
 
@@ -212,8 +218,13 @@ export const useAudioPlayer = () => {
   useEffect(() => {
     if (nativeMode) {
       if (lastSeekTime === lastSeekTimeRef.current) return;
+      if (!currentTrackIdRef.current) {
+        lastSeekTimeRef.current = lastSeekTime;
+        return;
+      }
       if (Number.isFinite(seekPosition)) {
         nativeTimeRef.current = seekPosition;
+        lastIntegerSecRef.current = Math.floor(seekPosition);
         setCurrentTime(seekPosition);
         publishAudioClock(seekPosition);
         void TVPNativeAudio.seekTo({ position: seekPosition }).catch(
@@ -491,8 +502,12 @@ export const useAudioPlayer = () => {
   useEffect(() => {
     const suspend = () => {
       if (nativeMode) {
+        nativeCommandLockUntilRef.current = Date.now() + 600;
         void TVPNativeAudio.pause().catch(() => undefined);
-        if (isPlayingRef.current) dispatch(setIsPlaying(false));
+        if (isPlayingRef.current) {
+          nativeStateSyncRef.current = true;
+          dispatch(setIsPlaying(false));
+        }
         return;
       }
       loadStoppedRef.current = true;
@@ -504,8 +519,54 @@ export const useAudioPlayer = () => {
     return bindPlaybackOwner("catalog", suspend);
   }, [dispatch, nativeMode]);
 
+  // Clear native & web playback + OS media notification immediately when player closes
+  useEffect(() => {
+    if (currentTrackId) return;
+
+    nativeQueueIdsRef.current = [];
+    nativeQueueKeyRef.current = "";
+    nativeCurrentTrackIdRef.current = null;
+    nativeTrackSyncRef.current = false;
+    nativeStateSyncRef.current = false;
+    nativeCommandLockUntilRef.current = Date.now() + 600;
+    nativeTimeRef.current = 0;
+    nativeDurationRef.current = 0;
+    lastIntegerSecRef.current = -1;
+    setCurrentTime(0);
+    publishAudioClock(0);
+    releasePlayback("catalog", suspendSelfRef.current);
+
+    if (nativeMode) {
+      void TVPNativeAudio.stop().catch(() => undefined);
+      return;
+    }
+
+    if (hlsRef.current) {
+      hlsRef.current.detachMedia();
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    }
+    pauseWakeLock();
+    if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
+      navigator.mediaSession.metadata = null;
+      navigator.mediaSession.playbackState = "none";
+    }
+  }, [currentTrackId, nativeMode]);
+
   useEffect(() => {
     if (nativeMode) {
+      if (!currentTrackIdRef.current) return;
+      if (nativeStateSyncRef.current) {
+        nativeStateSyncRef.current = false;
+        return;
+      }
+      nativeCommandLockUntilRef.current = Date.now() + 600;
       if (isPlaying) {
         acquirePlayback("catalog", suspendSelfRef.current);
         void TVPNativeAudio.play().catch(() => dispatch(setIsPlaying(false)));
@@ -832,12 +893,14 @@ export const useAudioPlayer = () => {
     const syncFromNativeState = async () => {
       try {
         const state = await TVPNativeAudio.getState();
-        if (disposed || !state) return;
+        if (disposed || !state || !currentTrackIdRef.current) return;
 
-        nativeTimeRef.current = state.position || 0;
+        const pos = state.position || 0;
+        nativeTimeRef.current = pos;
         nativeDurationRef.current = state.duration || 0;
-        setCurrentTime(nativeTimeRef.current);
-        publishAudioClock(nativeTimeRef.current);
+        lastIntegerSecRef.current = Math.floor(pos);
+        setCurrentTime(pos);
+        publishAudioClock(pos);
 
         if (
           state.duration > 0 &&
@@ -852,11 +915,20 @@ export const useAudioPlayer = () => {
           if (matchedIdx !== -1) {
             nativeTrackSyncRef.current = true;
             nativeCurrentTrackIdRef.current = state.trackId;
-            dispatch(jumpToIndex(matchedIdx));
+            dispatch(
+              syncCurrentTrackFromNative({
+                index: matchedIdx,
+                trackId: state.trackId,
+              }),
+            );
           }
         }
 
-        if (state.isPlaying !== isPlayingRef.current) {
+        if (
+          Date.now() >= nativeCommandLockUntilRef.current &&
+          state.isPlaying !== isPlayingRef.current
+        ) {
+          nativeStateSyncRef.current = true;
           dispatch(setIsPlaying(state.isPlaying));
         }
         dispatch(
@@ -885,10 +957,16 @@ export const useAudioPlayer = () => {
 
       await register(
         TVPNativeAudio.addListener("timeUpdate", ({ position, duration, trackId }) => {
+          if (!currentTrackIdRef.current) return;
           nativeTimeRef.current = position;
           nativeDurationRef.current = duration;
-          setCurrentTime(position);
           publishAudioClock(position);
+
+          const intSec = Math.floor(position);
+          if (intSec !== lastIntegerSecRef.current) {
+            lastIntegerSecRef.current = intSec;
+            setCurrentTime(position);
+          }
 
           if (
             duration > 0 &&
@@ -920,13 +998,23 @@ export const useAudioPlayer = () => {
 
       await register(
         TVPNativeAudio.addListener("trackChanged", ({ trackId }) => {
-          if (!trackId) return;
+          if (!trackId || !currentTrackIdRef.current) return;
+          if (trackId === nativeCurrentTrackIdRef.current) return;
           nativeCurrentTrackIdRef.current = trackId;
           if (trackId !== currentTrackIdRef.current) {
             const matchedIdx = activeQueueIdsRef.current.indexOf(trackId);
             if (matchedIdx !== -1) {
               nativeTrackSyncRef.current = true;
-              dispatch(jumpToIndex(matchedIdx));
+              lastIntegerSecRef.current = -1;
+              nativeTimeRef.current = 0;
+              setCurrentTime(0);
+              publishAudioClock(0);
+              dispatch(
+                syncCurrentTrackFromNative({
+                  index: matchedIdx,
+                  trackId,
+                }),
+              );
             }
           }
         }),
@@ -934,10 +1022,15 @@ export const useAudioPlayer = () => {
 
       await register(
         TVPNativeAudio.addListener("stateChanged", ({ isPlaying: playing, isBuffering }) => {
+          if (!currentTrackIdRef.current) return;
           dispatch(
             setLoadingState(isBuffering ? "buffering" : playing ? "ready" : "idle"),
           );
-          if (playing !== isPlayingRef.current) {
+          if (
+            Date.now() >= nativeCommandLockUntilRef.current &&
+            playing !== isPlayingRef.current
+          ) {
+            nativeStateSyncRef.current = true;
             dispatch(setIsPlaying(playing));
           }
         }),
@@ -1013,40 +1106,61 @@ export const useAudioPlayer = () => {
     }
 
     const nextIds = playableItems.map((i) => i.id);
-    const prevIds = nativeQueueIdsRef.current;
+    const queueKey = nextIds.join("|");
     const targetPlayableIdx = nextIds.indexOf(currentTrack._id);
 
     if (targetPlayableIdx === -1) return;
 
-    // Prefix matches: append only new items or skip without reloading audio
-    const prefixMatches =
-      prevIds.length > 0 &&
-      nextIds.length >= prevIds.length &&
-      prevIds.every((id, i) => nextIds[i] === id);
+    // Case 1: Nothing changed (ignore unrelated metadata cache updates)
+    if (
+      queueKey === nativeQueueKeyRef.current &&
+      nativeCurrentTrackIdRef.current === currentTrack._id
+    ) {
+      return;
+    }
 
-    if (prefixMatches) {
-      if (nextIds.length > prevIds.length) {
-        const added = playableItems.slice(prevIds.length);
-        nativeQueueIdsRef.current = nextIds;
-        void TVPNativeAudio.appendQueue({ items: added }).catch(() => undefined);
-      }
-      if (nativeCurrentTrackIdRef.current !== currentTrack._id) {
-        nativeCurrentTrackIdRef.current = currentTrack._id;
-        dispatch(setLoadingState("buffering"));
-        void TVPNativeAudio.skipToIndex({
-          index: targetPlayableIdx,
-          autoPlay: isPlayingRef.current,
-        }).catch(() => undefined);
-      }
+    // Case 2: Same active track, queue changed (shuffle, reorder, remove, play-next, hydration)
+    // → Reconcile native timeline seamlessly without reloading or interrupting playback
+    if (
+      nativeCurrentTrackIdRef.current === currentTrack._id &&
+      queueKey !== nativeQueueKeyRef.current
+    ) {
+      nativeQueueIdsRef.current = nextIds;
+      nativeQueueKeyRef.current = queueKey;
+      void TVPNativeAudio.syncQueue({
+        items: playableItems,
+        currentIndex: targetPlayableIdx,
+      }).catch(() => undefined);
+      return;
+    }
+
+    // Case 3: Active track changed
+    nativeCurrentTrackIdRef.current = currentTrack._id;
+    nativeCommandLockUntilRef.current = Date.now() + 800;
+    lastSeekTimeRef.current = lastSeekTimeValueRef.current;
+    lastIntegerSecRef.current = -1;
+    nativeTimeRef.current = 0;
+    setCurrentTime(0);
+    publishAudioClock(0);
+    dispatch(setLoadingState("buffering"));
+
+    if (queueKey === nativeQueueKeyRef.current) {
+      void TVPNativeAudio.skipToIndex({
+        index: targetPlayableIdx,
+        autoPlay: isPlayingRef.current,
+      }).catch(() => {
+        dispatch(setLoadingState("idle"));
+        dispatch(setIsPlaying(false));
+      });
       return;
     }
 
     nativeQueueIdsRef.current = nextIds;
-    nativeCurrentTrackIdRef.current = currentTrack._id;
-    dispatch(setLoadingState("buffering"));
+    nativeQueueKeyRef.current = queueKey;
     void TVPNativeAudio.setQueue({
       items: playableItems,
       startIndex: targetPlayableIdx,
+      startPosition: 0,
       autoPlay: isPlayingRef.current,
     }).catch(() => {
       dispatch(setLoadingState("idle"));
@@ -1142,6 +1256,7 @@ export const useAudioPlayer = () => {
       const validTime = Number.isFinite(time) ? time : 0;
       if (nativeMode) {
         nativeTimeRef.current = validTime;
+        lastIntegerSecRef.current = Math.floor(validTime);
         setCurrentTime(validTime);
         publishAudioClock(validTime);
         lastSeekTimeRef.current = Date.now();

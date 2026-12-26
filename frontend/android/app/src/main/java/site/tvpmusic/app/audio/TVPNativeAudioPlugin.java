@@ -44,12 +44,18 @@ public class TVPNativeAudioPlugin extends Plugin {
     private @Nullable MediaController controller;
     private boolean isTicking = false;
 
+    // Deduplication & echo-prevention state
+    private @Nullable String lastEmittedTrackId = null;
+    private @Nullable Boolean lastEmittedPlaying = null;
+    private @Nullable Boolean lastEmittedBuffering = null;
+    private int lastEmittedPlaybackState = -1;
+
     private final Runnable timeTickRunnable = new Runnable() {
         @Override
         public void run() {
             if (!isTicking || controller == null) return;
             emitTimeUpdate(controller);
-            if (controller.isPlaying()) {
+            if (controller.isPlaying() || shouldKeepTicking()) {
                 mainHandler.postDelayed(this, TICK_INTERVAL_MS);
             } else {
                 isTicking = false;
@@ -57,21 +63,48 @@ public class TVPNativeAudioPlugin extends Plugin {
         }
     };
 
+    private boolean shouldKeepTicking() {
+        if (controller == null) return false;
+        int state = controller.getPlaybackState();
+        return (
+            controller.getMediaItemCount() > 0 &&
+            controller.getPlayWhenReady() &&
+            state != Player.STATE_IDLE &&
+            state != Player.STATE_ENDED
+        );
+    }
+
     private final Player.Listener playerListener = new Player.Listener() {
         @Override
         public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
             if (controller == null) return;
+            String newTrackId = mediaItem != null ? mediaItem.mediaId : null;
+            if (newTrackId == null || newTrackId.equals(lastEmittedTrackId)) {
+                return;
+            }
+            lastEmittedTrackId = newTrackId;
             JSObject payload = new JSObject();
             payload.put("index", controller.getCurrentMediaItemIndex());
-            payload.put("trackId", mediaItem != null ? mediaItem.mediaId : JSONObject.NULL);
+            payload.put("trackId", newTrackId);
             notifyListeners("trackChanged", payload);
             emitTimeUpdate(controller);
         }
 
         @Override
+        public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+            emitStateChanged();
+            if (shouldKeepTicking()) {
+                startTicker();
+            } else {
+                stopTicker();
+                if (controller != null) emitTimeUpdate(controller);
+            }
+        }
+
+        @Override
         public void onIsPlayingChanged(boolean isPlaying) {
             emitStateChanged();
-            if (isPlaying) {
+            if (isPlaying || shouldKeepTicking()) {
                 startTicker();
             } else {
                 stopTicker();
@@ -167,9 +200,34 @@ public class TVPNativeAudioPlugin extends Plugin {
     private void emitStateChanged() {
         if (controller == null) return;
         int state = controller.getPlaybackState();
+        boolean hasMedia = controller.getMediaItemCount() > 0;
+        boolean playWhenReady = controller.getPlayWhenReady();
+        // Keep logical playing intent true while buffering so UI never flickers play/pause
+        boolean effectivePlaying =
+            hasMedia &&
+            playWhenReady &&
+            state != Player.STATE_IDLE &&
+            state != Player.STATE_ENDED;
+        boolean isBuffering = hasMedia && state == Player.STATE_BUFFERING;
+
+        if (
+            lastEmittedPlaying != null &&
+            lastEmittedPlaying == effectivePlaying &&
+            lastEmittedBuffering != null &&
+            lastEmittedBuffering == isBuffering &&
+            lastEmittedPlaybackState == state
+        ) {
+            return;
+        }
+
+        lastEmittedPlaying = effectivePlaying;
+        lastEmittedBuffering = isBuffering;
+        lastEmittedPlaybackState = state;
+
         JSObject payload = new JSObject();
-        payload.put("isPlaying", controller.isPlaying());
-        payload.put("isBuffering", state == Player.STATE_BUFFERING);
+        payload.put("isPlaying", effectivePlaying);
+        payload.put("playWhenReady", playWhenReady);
+        payload.put("isBuffering", isBuffering);
         payload.put("playbackState", state);
         notifyListeners("stateChanged", payload);
     }
@@ -242,6 +300,8 @@ public class TVPNativeAudioPlugin extends Plugin {
         long startPosMs = (long) Math.max(0.0, startPosSec * 1000.0);
 
         withController(() -> {
+            lastEmittedTrackId = items.get(safeIndex).mediaId;
+            lastEmittedPlaying = null;
             controller.setMediaItems(items, safeIndex, startPosMs);
             controller.prepare();
             controller.setPlayWhenReady(autoPlay);
@@ -256,6 +316,57 @@ public class TVPNativeAudioPlugin extends Plugin {
         withController(() -> {
             if (!items.isEmpty()) {
                 controller.addMediaItems(items);
+            }
+            call.resolve();
+        });
+    }
+
+    /**
+     * Reconciles the native ExoPlayer timeline with the JS queue WITHOUT reloading
+     * or interrupting the currently playing item (used for shuffle, reorder, remove,
+     * play-next, and background metadata hydration).
+     */
+    @PluginMethod
+    public void syncQueue(PluginCall call) {
+        List<MediaItem> items = parseMediaItems(call.getArray("items"));
+        int targetIndex = call.getInt("currentIndex", 0);
+
+        withController(() -> {
+            if (items.isEmpty()) {
+                call.resolve();
+                return;
+            }
+            int safeIndex = Math.max(0, Math.min(targetIndex, items.size() - 1));
+            String targetId = items.get(safeIndex).mediaId;
+            MediaItem current = controller.getCurrentMediaItem();
+            int oldIndex = controller.getCurrentMediaItemIndex();
+            int count = controller.getMediaItemCount();
+
+            if (
+                current != null &&
+                oldIndex >= 0 &&
+                oldIndex < count &&
+                current.mediaId.equals(targetId)
+            ) {
+                lastEmittedTrackId = current.mediaId;
+                if (oldIndex + 1 < count) {
+                    controller.removeMediaItems(oldIndex + 1, count);
+                }
+                if (oldIndex > 0) {
+                    controller.removeMediaItems(0, oldIndex);
+                }
+                if (safeIndex > 0) {
+                    controller.addMediaItems(0, items.subList(0, safeIndex));
+                }
+                if (safeIndex + 1 < items.size()) {
+                    controller.addMediaItems(items.subList(safeIndex + 1, items.size()));
+                }
+            } else {
+                long keepPos = Math.max(0L, controller.getCurrentPosition());
+                lastEmittedTrackId = targetId;
+                lastEmittedPlaying = null;
+                controller.setMediaItems(items, safeIndex, keepPos);
+                controller.prepare();
             }
             call.resolve();
         });
@@ -296,6 +407,8 @@ public class TVPNativeAudioPlugin extends Plugin {
         boolean autoPlay = Boolean.TRUE.equals(call.getBoolean("autoPlay", true));
         withController(() -> {
             if (index >= 0 && index < controller.getMediaItemCount()) {
+                lastEmittedTrackId = controller.getMediaItemAt(index).mediaId;
+                lastEmittedPlaying = null;
                 controller.seekToDefaultPosition(index);
                 controller.setPlayWhenReady(autoPlay);
                 if (autoPlay) startTicker();
@@ -357,6 +470,11 @@ public class TVPNativeAudioPlugin extends Plugin {
     public void stop(PluginCall call) {
         withController(() -> {
             stopTicker();
+            lastEmittedTrackId = null;
+            lastEmittedPlaying = null;
+            lastEmittedBuffering = null;
+            lastEmittedPlaybackState = -1;
+            controller.setPlayWhenReady(false);
             controller.stop();
             controller.clearMediaItems();
             call.resolve();
@@ -370,12 +488,21 @@ public class TVPNativeAudioPlugin extends Plugin {
             long durMs = controller.getDuration();
             double durSec = durMs == C.TIME_UNSET || durMs < 0L ? 0.0 : durMs / 1000.0;
             MediaItem item = controller.getCurrentMediaItem();
+            int playbackState = controller.getPlaybackState();
+            boolean hasMedia = controller.getMediaItemCount() > 0;
+            boolean playWhenReady = controller.getPlayWhenReady();
+            boolean effectivePlaying =
+                hasMedia &&
+                playWhenReady &&
+                playbackState != Player.STATE_IDLE &&
+                playbackState != Player.STATE_ENDED;
+            boolean isBuffering = hasMedia && playbackState == Player.STATE_BUFFERING;
 
             JSObject state = new JSObject();
             state.put("trackId", item != null ? item.mediaId : JSONObject.NULL);
             state.put("index", controller.getCurrentMediaItemIndex());
-            state.put("isPlaying", controller.isPlaying());
-            state.put("isBuffering", controller.getPlaybackState() == Player.STATE_BUFFERING);
+            state.put("isPlaying", effectivePlaying);
+            state.put("isBuffering", isBuffering);
             state.put("position", posMs / 1000.0);
             state.put("duration", durSec);
             call.resolve(state);

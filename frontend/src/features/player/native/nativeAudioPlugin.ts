@@ -31,6 +31,10 @@ export interface TVPNativeAudioPlugin {
     autoPlay: boolean;
   }): Promise<void>;
   appendQueue(options: { items: NativeTrackItem[] }): Promise<void>;
+  syncQueue(options: {
+    items: NativeTrackItem[];
+    currentIndex: number;
+  }): Promise<void>;
   play(): Promise<void>;
   pause(): Promise<void>;
   seekTo(options: { position: number }): Promise<void>;
@@ -57,6 +61,7 @@ export interface TVPNativeAudioPlugin {
     eventName: "stateChanged",
     listenerFunc: (data: {
       isPlaying: boolean;
+      playWhenReady?: boolean;
       isBuffering: boolean;
       playbackState: number;
     }) => void,

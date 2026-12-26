@@ -7,6 +7,7 @@ import androidx.annotation.Nullable;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.Player;
+import androidx.media3.common.Timeline;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.session.MediaSession;
@@ -23,6 +24,26 @@ public class TVPMediaPlaybackService extends MediaSessionService {
     private ExoPlayer player;
     private MediaSession mediaSession;
 
+    private final Player.Listener serviceLifecycleListener = new Player.Listener() {
+        @Override
+        public void onTimelineChanged(@NonNull Timeline timeline, int reason) {
+            stopIfEmptyAndStopped();
+        }
+
+        @Override
+        public void onPlaybackStateChanged(int playbackState) {
+            stopIfEmptyAndStopped();
+        }
+    };
+
+    private void stopIfEmptyAndStopped() {
+        if (player == null) return;
+        if (player.getMediaItemCount() == 0 && !player.getPlayWhenReady()) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf();
+        }
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -38,6 +59,7 @@ public class TVPMediaPlaybackService extends MediaSessionService {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build();
+        player.addListener(serviceLifecycleListener);
 
         Intent openAppIntent = new Intent(this, MainActivity.class);
         openAppIntent.setFlags(
@@ -64,6 +86,7 @@ public class TVPMediaPlaybackService extends MediaSessionService {
     @Override
     public void onTaskRemoved(@Nullable Intent rootIntent) {
         if (player == null) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
             return;
         }
@@ -72,6 +95,7 @@ public class TVPMediaPlaybackService extends MediaSessionService {
             player.getMediaItemCount() == 0 ||
             player.getPlaybackState() == Player.STATE_ENDED
         ) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
         }
     }
@@ -83,6 +107,7 @@ public class TVPMediaPlaybackService extends MediaSessionService {
             mediaSession = null;
         }
         if (player != null) {
+            player.removeListener(serviceLifecycleListener);
             player.release();
             player = null;
         }

@@ -603,6 +603,31 @@ const playerSlice = createSlice({
       if (idx < 0 || idx >= state.activeQueueIds.length) return;
       applyTrackChange(state, idx);
     },
+
+    /**
+     * Synchronizes the active track index/id from the native player without
+     * overriding play/pause intent or bumping lastSeekTime.
+     */
+    syncCurrentTrackFromNative: (
+      state,
+      action: PayloadAction<{ index: number; trackId: string }>,
+    ) => {
+      const { index, trackId } = action.payload;
+      if (
+        index < 0 ||
+        index >= state.activeQueueIds.length ||
+        state.activeQueueIds[index] !== trackId
+      ) {
+        return;
+      }
+      state.currentIndex = index;
+      state.currentTrackId = trackId;
+      state.nextTrackIdPreloaded = resolveNextPreload(
+        state.activeQueueIds,
+        index,
+        state.repeatMode,
+      );
+    },
   },
 });
 
@@ -631,6 +656,7 @@ export const {
   nextTrack,
   prevTrack,
   jumpToIndex,
+  syncCurrentTrackFromNative,
 } = playerSlice.actions;
 
 // --- Selectors ---
