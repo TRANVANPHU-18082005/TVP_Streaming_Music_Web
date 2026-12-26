@@ -17,6 +17,8 @@ jobs:
   build-apk:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -83,3 +85,25 @@ jobs:
           name: TVP-Music-debug-apk
           path: frontend/android/app/build/outputs/apk/debug/TVP-Music-debug.apk
           retention-days: 30
+
+      - name: Publish direct APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK_PATH="frontend/android/app/build/outputs/apk/debug/TVP-Music-debug.apk"
+          TAG="android-latest"
+          TITLE="TVP Music Android (Latest Debug APK)"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          NOTES="Bản build Android mới nhất từ commit ${SHORT_SHA}. Tải trực tiếp file TVP-Music-debug.apk bên dưới để cài trên Android."
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$APK_PATH" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --prerelease \
+              --target "$GITHUB_SHA" \
+              --repo "$GITHUB_REPOSITORY"
+          fi
