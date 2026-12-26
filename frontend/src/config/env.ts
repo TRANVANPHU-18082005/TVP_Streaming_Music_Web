@@ -3,10 +3,10 @@
 const NODE_ENV = (import.meta.env.MODE || import.meta.env.NODE_ENV || "production") as string;
 
 export const env = {
-  API_URL: (import.meta.env.VITE_API_URL as string) || "https://tvp-backend.fly.dev/api",
+  API_URL: (import.meta.env.VITE_API_URL as string) || "https://api.tvpmusic.site/api",
   APP_NAME: (import.meta.env.VITE_APP_NAME as string) || "Music App",
   NODE_ENV,
-  SOCKET_URL: (import.meta.env.VITE_SOCKET_URL as string) || "https://tvp-backend.fly.dev",
+  SOCKET_URL: (import.meta.env.VITE_SOCKET_URL as string) || "https://api.tvpmusic.site",
   CDN_DOMAIN: (import.meta.env.VITE_CDN_URL as string) || "https://cdn.tvpmusic.site",
   // Cấu hình upload (nếu cần check size ở frontend)
   MAX_FILE_SIZE: 50 * 1024 * 1024, // 50MB

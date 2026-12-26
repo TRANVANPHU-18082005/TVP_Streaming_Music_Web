@@ -49,8 +49,8 @@ jobs:
       - name: Build web app and sync Capacitor Android
         working-directory: frontend
         env:
-          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://tvp-backend.fly.dev/api' }}
-          VITE_SOCKET_URL: ${{ vars.VITE_SOCKET_URL || 'https://tvp-backend.fly.dev' }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://api.tvpmusic.site/api' }}
+          VITE_SOCKET_URL: ${{ vars.VITE_SOCKET_URL || 'https://api.tvpmusic.site' }}
           VITE_CDN_URL: ${{ vars.VITE_CDN_URL || 'https://cdn.tvpmusic.site' }}
         run: |
           npm run build
