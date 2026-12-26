@@ -14,6 +14,8 @@ import {
   RotateCcw,
   Music2,
   ListChevronsUpDown,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { shallowEqual } from "react-redux";
 import { cn } from "@/lib/utils";
@@ -39,7 +41,52 @@ const ROW_H = 60;
 const HEADER_H = 40;
 const SKELETON_BATCH = 3;
 const DEFAULT_OVERSCAN = 10;
+const DEFAULT_MOBILE_PREVIEW_COUNT = 5;
+const MOBILE_MEDIA_QUERY = "(max-width: 767px)";
 const SCROLL_RESTORE_KEY_PREFIX = "tracklist-scroll:";
+
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia(MOBILE_MEDIA_QUERY).matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
+    const update = () => setIsMobile(mq.matches);
+    update();
+
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", update);
+      return () => mq.removeEventListener("change", update);
+    }
+    mq.addListener(update);
+    return () => mq.removeListener(update);
+  }, []);
+
+  return isMobile;
+}
+
+function hasScrollableAncestor(el: HTMLElement | null): boolean {
+  if (typeof window === "undefined" || !el) return false;
+  let parent = el.parentElement;
+  while (
+    parent &&
+    parent !== document.body &&
+    parent !== document.documentElement
+  ) {
+    const overflowY = window.getComputedStyle(parent).overflowY;
+    if (overflowY === "auto" || overflowY === "scroll") {
+      return true;
+    }
+    parent = parent.parentElement;
+  }
+  return false;
+}
 
 // ─────────────────────────────────────────────────────────────
 // TYPES
@@ -61,6 +108,8 @@ export interface TrackListProps {
   showHeader?: boolean;
   skeletonCount?: number;
   maxHeight?: number | "auto";
+  /** Số bài hiển thị thu gọn mặc định trên mobile khi truyền maxHeight. Mặc định 5. */
+  mobilePreviewCount?: number;
   overscan?: number;
   staggerAnimation?: boolean;
   moodColor?: string;
@@ -290,12 +339,14 @@ const ColumnHeaders = memo(
     selectedCount,
     isFixedHeight,
     scrollContainerRef,
+    headerAction,
   }: {
     totalItems?: number;
     loadedCount?: number;
     selectedCount?: number;
     isFixedHeight: boolean;
     scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+    headerAction?: React.ReactNode;
   }) => {
     const showBadge = !!totalItems && totalItems > 0;
     const isPartial = loadedCount != null && loadedCount < (totalItems ?? 0);
@@ -343,6 +394,7 @@ const ColumnHeaders = memo(
                 </span>
               )
             )}
+            {headerAction && <div className="ml-auto shrink-0">{headerAction}</div>}
           </div>
 
           <div role="columnheader" className="hidden md:flex items-center">
@@ -529,6 +581,7 @@ export const TrackList = memo(
     showHeader = true,
     skeletonCount = 10,
     maxHeight = "auto",
+    mobilePreviewCount = DEFAULT_MOBILE_PREVIEW_COUNT,
     overscan = DEFAULT_OVERSCAN,
     staggerAnimation = true,
     listId = "default",
@@ -552,6 +605,9 @@ export const TrackList = memo(
     // ── Local UI state ─────────────────────────────────────────
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
     const [windowScrollMargin, setWindowScrollMargin] = useState(0);
+    const [isExpanded, setIsExpanded] = useState(false);
+    const [inScrollableAncestor, setInScrollableAncestor] = useState(false);
+    const isMobileViewport = useIsMobileViewport();
 
     const activeId = currentTrackId;
     const outerRef = useRef<HTMLDivElement>(null);
@@ -560,12 +616,40 @@ export const TrackList = memo(
     const sentinelRef = useRef<HTMLDivElement>(null);
     const lastSelectedIndexRef = useRef<number>(-1);
 
-    const isFixedHeight = maxHeight !== "auto";
+    useLayoutEffect(() => {
+      setInScrollableAncestor(hasScrollableAncestor(outerRef.current));
+    }, []);
+
+    const hasFixedHeightProp = maxHeight !== "auto";
+    const isMobileCollapsed =
+      hasFixedHeightProp && isMobileViewport && !isExpanded;
+    const useFixedScrollBox =
+      hasFixedHeightProp &&
+      ((!isMobileViewport && !isExpanded) ||
+        (isMobileViewport && isExpanded && inScrollableAncestor));
+    const useWindowMode = !isMobileCollapsed && !useFixedScrollBox;
+
     const isEmpty = !isLoading && !error && tracks.length === 0;
     const showVirtualList = !isLoading && !error && tracks.length > 0;
     const skeletonRows = isFetchingNextPage ? SKELETON_BATCH : 0;
     const virtualCount = tracks.length + skeletonRows;
     const fixedScrollMargin = showHeader ? HEADER_H : 0;
+
+    const previewTracks = useMemo(
+      () =>
+        isMobileCollapsed ? tracks.slice(0, mobilePreviewCount) : tracks,
+      [isMobileCollapsed, mobilePreviewCount, tracks],
+    );
+    const showMobileExpandBtn =
+      isMobileCollapsed &&
+      (tracks.length > mobilePreviewCount || hasNextPage);
+    const showDesktopExpandToggle =
+      hasFixedHeightProp &&
+      !isMobileViewport &&
+      !inScrollableAncestor &&
+      tracks.length * ROW_H > (maxHeight as number);
+    const showCollapseHeaderBtn =
+      hasFixedHeightProp && isExpanded && (isMobileViewport || !inScrollableAncestor);
 
     // ── Stable data refs ────────────────────────────────────────
     const trackIdsRef = useRef<string[]>([]);
@@ -597,7 +681,7 @@ export const TrackList = memo(
 
     // ── Measure exact document-space scrollMargin (window mode) ─
     const measureWindowScrollMargin = useCallback(() => {
-      if (isFixedHeight) return;
+      if (!useWindowMode) return;
       const el = listViewportRef.current ?? scrollContainerRef.current;
       if (!el) return;
       const next = Math.max(
@@ -605,14 +689,21 @@ export const TrackList = memo(
         Math.round(el.getBoundingClientRect().top + window.scrollY),
       );
       setWindowScrollMargin((prev) => (Math.abs(prev - next) >= 1 ? next : prev));
-    }, [isFixedHeight]);
+    }, [useWindowMode]);
 
     useLayoutEffect(() => {
       measureWindowScrollMargin();
-    }, [measureWindowScrollMargin, showVirtualList, showHeader, isLoading]);
+    }, [
+      measureWindowScrollMargin,
+      showVirtualList,
+      showHeader,
+      isLoading,
+      isExpanded,
+      isMobileViewport,
+    ]);
 
     useEffect(() => {
-      if (isFixedHeight) return;
+      if (!useWindowMode) return;
 
       let rafId = 0;
       const scheduleMeasure = () => {
@@ -634,22 +725,22 @@ export const TrackList = memo(
         window.removeEventListener("resize", scheduleMeasure);
         ro?.disconnect();
       };
-    }, [isFixedHeight, measureWindowScrollMargin]);
+    }, [useWindowMode, measureWindowScrollMargin]);
 
     // ── Scroll restoration (fixed-height mode) ──────────────────
     const scrollKey = `${SCROLL_RESTORE_KEY_PREFIX}${listId}`;
 
     useLayoutEffect(() => {
-      if (!isFixedHeight || isLoading) return;
+      if (!useFixedScrollBox || isLoading) return;
       const saved = sessionStorage.getItem(scrollKey);
       if (saved && scrollContainerRef.current) {
         scrollContainerRef.current.scrollTop = parseInt(saved, 10);
       }
-    }, [isFixedHeight, isLoading, scrollKey]);
+    }, [useFixedScrollBox, isLoading, scrollKey]);
 
     useEffect(() => {
       const container = scrollContainerRef.current;
-      if (!container || !isFixedHeight) return;
+      if (!container || !useFixedScrollBox) return;
 
       const save = () => {
         sessionStorage.setItem(scrollKey, String(container.scrollTop));
@@ -662,7 +753,7 @@ export const TrackList = memo(
         window.removeEventListener("beforeunload", save);
         document.removeEventListener("visibilitychange", save);
       };
-    }, [isFixedHeight, scrollKey]);
+    }, [useFixedScrollBox, scrollKey]);
 
     // ── Stable item keys ────────────────────────────────────────
     const getItemKey = useCallback(
@@ -672,27 +763,27 @@ export const TrackList = memo(
 
     // ── Virtualizers ────────────────────────────────────────────
     const fixedVirtualizer = useVirtualizer({
-      count: isFixedHeight ? virtualCount : 0,
+      count: useFixedScrollBox ? virtualCount : 0,
       getScrollElement: () =>
-        isFixedHeight ? scrollContainerRef.current : null,
+        useFixedScrollBox ? scrollContainerRef.current : null,
       estimateSize: () => ROW_H,
       getItemKey,
       overscan,
       scrollMargin: fixedScrollMargin,
-      enabled: isFixedHeight,
+      enabled: useFixedScrollBox,
     });
 
     const windowVirtualizer = useWindowVirtualizer({
-      count: !isFixedHeight ? virtualCount : 0,
+      count: useWindowMode ? virtualCount : 0,
       estimateSize: () => ROW_H,
       getItemKey,
       overscan,
       scrollMargin: windowScrollMargin,
-      enabled: !isFixedHeight,
+      enabled: useWindowMode,
     });
 
-    const virtualizer = isFixedHeight ? fixedVirtualizer : windowVirtualizer;
-    const activeScrollMargin = isFixedHeight
+    const virtualizer = useFixedScrollBox ? fixedVirtualizer : windowVirtualizer;
+    const activeScrollMargin = useFixedScrollBox
       ? fixedVirtualizer.options.scrollMargin
       : windowVirtualizer.options.scrollMargin;
     const virtualItems = virtualizer.getVirtualItems();
@@ -703,9 +794,11 @@ export const TrackList = memo(
 
     useEffect(() => {
       const sentinel = sentinelRef.current;
-      if (!sentinel || !hasNextPage || isFetchingNextPage) return;
+      if (!sentinel || !hasNextPage || isFetchingNextPage || isMobileCollapsed) {
+        return;
+      }
 
-      const root = isFixedHeight ? scrollContainerRef.current : null;
+      const root = useFixedScrollBox ? scrollContainerRef.current : null;
       const observer = new IntersectionObserver(
         ([entry]) => {
           if (entry?.isIntersecting) onFetchNextPageStable?.();
@@ -715,7 +808,13 @@ export const TrackList = memo(
 
       observer.observe(sentinel);
       return () => observer.disconnect();
-    }, [hasNextPage, isFetchingNextPage, isFixedHeight, onFetchNextPageStable]);
+    }, [
+      hasNextPage,
+      isFetchingNextPage,
+      isMobileCollapsed,
+      useFixedScrollBox,
+      onFetchNextPageStable,
+    ]);
 
     const { openTrackSheet } = useContextSheet();
     const onContextMenu = useCallback(
@@ -808,11 +907,14 @@ export const TrackList = memo(
     // ── Keyboard navigation between virtualized rows ────────────
     const handleNavigate = useCallback(
       (currentIndex: number, direction: "up" | "down") => {
+        const limit = isMobileCollapsed ? previewTracks.length : tracks.length;
         const targetIndex =
           direction === "up" ? currentIndex - 1 : currentIndex + 1;
-        if (targetIndex < 0 || targetIndex >= tracks.length) return;
+        if (targetIndex < 0 || targetIndex >= limit) return;
 
-        virtualizer.scrollToIndex(targetIndex, { align: "auto" });
+        if (!isMobileCollapsed) {
+          virtualizer.scrollToIndex(targetIndex, { align: "auto" });
+        }
 
         const tryFocus = (retriesLeft: number) => {
           const scope = listViewportRef.current ?? scrollContainerRef.current;
@@ -828,7 +930,7 @@ export const TrackList = memo(
 
         requestAnimationFrame(() => tryFocus(2));
       },
-      [tracks.length, virtualizer],
+      [isMobileCollapsed, previewTracks.length, tracks.length, virtualizer],
     );
 
     // ── Escape clears selection ─────────────────────────────────
@@ -847,18 +949,57 @@ export const TrackList = memo(
       [skeletonCount],
     );
 
-    const scrollStyle = useMemo<React.CSSProperties | undefined>(
-      () =>
-        isFixedHeight
-          ? {
-              maxHeight: `${maxHeight}px`,
-              overflowY: "auto",
-              overflowX: "hidden",
-              overscrollBehavior: "contain",
-            }
-          : undefined,
-      [isFixedHeight, maxHeight],
-    );
+    const scrollStyle = useMemo<React.CSSProperties | undefined>(() => {
+      if (!useFixedScrollBox) return undefined;
+      return {
+        maxHeight:
+          isMobileViewport && isExpanded && inScrollableAncestor
+            ? `min(${maxHeight}px, 55dvh)`
+            : `${maxHeight}px`,
+        overflowY: "auto",
+        overflowX: "hidden",
+        overscrollBehavior: "auto",
+      };
+    }, [
+      useFixedScrollBox,
+      isMobileViewport,
+      isExpanded,
+      inScrollableAncestor,
+      maxHeight,
+    ]);
+
+    const handleExpand = useCallback(() => {
+      setIsExpanded(true);
+      if (tracks.length <= mobilePreviewCount && hasNextPage) {
+        onFetchNextPage?.();
+      }
+    }, [tracks.length, mobilePreviewCount, hasNextPage, onFetchNextPage]);
+
+    const headerAction = showCollapseHeaderBtn ? (
+      <button
+        type="button"
+        onClick={() => setIsExpanded(false)}
+        className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-foreground hover:bg-surface-3 transition-colors"
+      >
+        Thu gọn
+        <ChevronUp className="size-3" aria-hidden="true" />
+      </button>
+    ) : showDesktopExpandToggle ? (
+      <button
+        type="button"
+        onClick={() => setIsExpanded(true)}
+        className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground hover:text-foreground hover:bg-surface-3 transition-colors"
+      >
+        Mở rộng
+        <ChevronDown className="size-3" aria-hidden="true" />
+      </button>
+    ) : null;
+
+    const totalDisplayCount = totalItems || tracks.length;
+    const expandButtonLabel =
+      totalDisplayCount > mobilePreviewCount
+        ? `Xem tất cả (${totalDisplayCount} bài)`
+        : "Xem thêm bài hát";
 
     // ─────────────────────────────────────────────────────────
     // RENDER
@@ -872,7 +1013,7 @@ export const TrackList = memo(
           "bg-card/80 backdrop-blur-md",
           "border border-border/60",
           "shadow-brand-dynamic",
-          isFixedHeight ? "overflow-hidden" : "overflow-x-clip",
+          useFixedScrollBox ? "overflow-hidden" : "overflow-x-clip",
           !prefersReducedMotion && "animate-fade-up animation-fill-both",
         )}
         style={
@@ -883,21 +1024,23 @@ export const TrackList = memo(
         }
         role="grid"
         aria-label="Danh sách bài hát"
-        aria-rowcount={totalItems || tracks.length}
+        aria-rowcount={totalDisplayCount}
       >
         <div
           ref={scrollContainerRef}
+          data-tracklist-scroll=""
           className={cn("relative flex-1 min-w-0", className)}
           style={scrollStyle}
         >
           {/* Sticky column header inside scroll container so columns stay 100% aligned */}
           {showHeader && (
             <ColumnHeaders
-              totalItems={totalItems || tracks.length}
+              totalItems={totalDisplayCount}
               loadedCount={tracks.length}
               selectedCount={selectedIds.size}
-              isFixedHeight={isFixedHeight}
+              isFixedHeight={useFixedScrollBox}
               scrollContainerRef={scrollContainerRef}
+              headerAction={headerAction}
             />
           )}
 
@@ -916,63 +1059,121 @@ export const TrackList = memo(
           {/* CASE 3 — Empty */}
           {isEmpty && <EmptyState />}
 
-          {/* CASE 4 — GPU-accelerated virtualized rows */}
+          {/* CASE 4 — Mobile preview (no nested scroll box) or virtualized rows */}
           {showVirtualList && (
             <>
-              <div
-                ref={listViewportRef}
-                role="rowgroup"
-                className="relative w-full"
-                style={{
-                  height: totalVirtualH,
-                  contain: "layout style",
-                }}
-              >
-                <VirtualTrackRows
-                  virtualItems={virtualItems}
-                  scrollMargin={activeScrollMargin}
-                  tracks={tracks}
-                  activeId={activeId}
-                  isPlaying={isPlaying}
-                  selectedIds={selectedIds}
-                  staggerAnimation={staggerAnimation}
-                  onPlay={handlePlayTrack}
-                  onSelect={enableSelection ? handleSelect : undefined}
-                  onContextMenu={onContextMenu}
-                  onNavigate={handleNavigate}
-                />
-              </div>
+              {isMobileCollapsed ? (
+                <div
+                  ref={listViewportRef}
+                  role="rowgroup"
+                  className="relative w-full"
+                >
+                  {previewTracks.map((track, idx) => (
+                    <TrackRow
+                      key={track._id}
+                      track={track}
+                      index={idx}
+                      isActive={activeId === track._id}
+                      isPlaying={isPlaying}
+                      isSelected={selectedIds.has(track._id)}
+                      onPlay={() => handlePlayTrack(track, idx)}
+                      onSelect={enableSelection ? handleSelect : undefined}
+                      onContextMenu={onContextMenu}
+                      onNavigate={(dir) => handleNavigate(idx, dir)}
+                      animationDelay={
+                        staggerAnimation && !prefersReducedMotion
+                          ? Math.min(idx * 20, 120)
+                          : 0
+                      }
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div
+                  ref={listViewportRef}
+                  role="rowgroup"
+                  className="relative w-full"
+                  style={{
+                    height: totalVirtualH,
+                    contain: "layout style",
+                  }}
+                >
+                  <VirtualTrackRows
+                    virtualItems={virtualItems}
+                    scrollMargin={activeScrollMargin}
+                    tracks={tracks}
+                    activeId={activeId}
+                    isPlaying={isPlaying}
+                    selectedIds={selectedIds}
+                    staggerAnimation={staggerAnimation}
+                    onPlay={handlePlayTrack}
+                    onSelect={enableSelection ? handleSelect : undefined}
+                    onContextMenu={onContextMenu}
+                    onNavigate={handleNavigate}
+                  />
+                </div>
+              )}
 
               {/* Infinite scroll trigger */}
-              <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
+              {!isMobileCollapsed && (
+                <div
+                  ref={sentinelRef}
+                  aria-hidden="true"
+                  className="h-px w-full"
+                />
+              )}
 
               {/* Bottom status bar */}
-              <div className="flex items-center justify-center min-h-[44px] px-3 border-t border-border/30 bg-surface-1/40 rounded-b-2xl">
-                {isFetchingNextPage && <FetchingIndicator />}
-
-                {isFetchNextPageError && !isFetchingNextPage && (
+              <div className="flex items-center justify-center gap-3 min-h-[44px] px-3 py-2 border-t border-border/30 bg-surface-1/40 rounded-b-2xl">
+                {showMobileExpandBtn ? (
                   <button
                     type="button"
-                    onClick={() => onFetchNextPage?.()}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-border/60 bg-surface-2 px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-surface-3 transition-colors"
+                    onClick={handleExpand}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-border/60 bg-surface-2 px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface-3 active:scale-[0.98] transition-all"
                   >
-                    <RotateCcw className="size-3.5" aria-hidden="true" />
-                    Tải thêm thất bại, thử lại
+                    {expandButtonLabel}
+                    <ChevronDown className="size-3.5" aria-hidden="true" />
                   </button>
-                )}
+                ) : (
+                  <>
+                    {isFetchingNextPage && <FetchingIndicator />}
 
-                {!hasNextPage &&
-                  !isFetchingNextPage &&
-                  !isFetchNextPageError &&
-                  tracks.length > 0 && (
-                    <p className="font-mono text-[11px] text-muted-foreground tabular-nums font-medium">
-                      {tracks.length}
-                      {totalItems > 0 && tracks.length < totalItems
-                        ? ` / ${totalItems}`
-                        : ""}{" "}
-                      bài hát
-                    </p>
-                  )}
+                    {isFetchNextPageError && !isFetchingNextPage && (
+                      <button
+                        type="button"
+                        onClick={() => onFetchNextPage?.()}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-border/60 bg-surface-2 px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-surface-3 transition-colors"
+                      >
+                        <RotateCcw className="size-3.5" aria-hidden="true" />
+                        Tải thêm thất bại, thử lại
+                      </button>
+                    )}
+
+                    {!hasNextPage &&
+                      !isFetchingNextPage &&
+                      !isFetchNextPageError &&
+                      tracks.length > 0 && (
+                        <p className="font-mono text-[11px] text-muted-foreground tabular-nums font-medium">
+                          {tracks.length}
+                          {totalItems > 0 && tracks.length < totalItems
+                            ? ` / ${totalItems}`
+                            : ""}{" "}
+                          bài hát
+                        </p>
+                      )}
+
+                    {hasFixedHeightProp && isExpanded && !isFetchingNextPage && (
+                      <button
+                        type="button"
+                        onClick={() => setIsExpanded(false)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-border/60 bg-surface-2 px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-surface-3 transition-colors"
+                      >
+                        Thu gọn
+                        <ChevronUp className="size-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             </>
           )}
