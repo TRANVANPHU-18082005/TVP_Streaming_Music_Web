@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -30,6 +30,7 @@ import { BulkEditModal } from "@/features/track/components/BulkEditModal";
 import {
   BulkActionConfirmModal,
   BulkActionConfig,
+  BulkActionConfirmPayload,
 } from "@/features/track/components/BulkActionConfirmModal";
 
 import { useTrackParams } from "@/features/track/hooks/useTrackParams";
@@ -43,10 +44,15 @@ import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useContextSheet } from "@/app/provider/SheetProvider";
 import { cn } from "@/lib/utils";
 
+const AiTrackAnalysisModal = lazy(
+  () => import("@/features/ai/components/AiTrackAnalysisModal"),
+);
+
 const TrackManagementPage = () => {
   const onBack = useSmartBack();
   const isOffline = !useOnlineStatus();
   const { openAddToPlaylistSheet } = useContextSheet();
+  const [aiAnalysisTrack, setAiAnalysisTrack] = useState<ITrack | null>(null);
 
   const {
     filterParams,
@@ -90,12 +96,6 @@ const TrackManagementPage = () => {
   >(null);
   const [bulkActionConfig, setBulkActionConfig] =
     useState<BulkActionConfig | null>(null);
-  const [isCustomRetryModalOpen, setIsCustomRetryModalOpen] = useState(false);
-  const [customTasks, setCustomTasks] = useState<string[]>([
-    "lyrics",
-    "ai",
-    "mood",
-  ]);
 
   const tracks = useMemo(() => data?.tracks ?? [], [data?.tracks]);
   const meta = data?.meta || {
@@ -210,7 +210,7 @@ const TrackManagementPage = () => {
     setBulkActionConfig(config);
   };
 
-  const handleBulkConfirmAction = (extraData?: any) => {
+  const handleBulkConfirmAction = (extraData?: BulkActionConfirmPayload) => {
     if (!bulkActionConfig || selectedIds.length === 0) return;
 
     const onSuccess = () => {
@@ -237,15 +237,23 @@ const TrackManagementPage = () => {
       case "retry_ai":
         bulkRetryAi(selectedIds, { onSuccess });
         break;
+      case "custom_retry":
+        if (extraData?.tasks && extraData.tasks.length > 0) {
+          bulkRetryCustom(selectedIds, extraData.tasks, { onSuccess });
+        }
+        break;
       case "public":
         bulkUpdateTrack(
-          { ids: selectedIds, data: { isPublic: true } },
+          { ids: selectedIds, data: { isPublic: extraData?.isPublic ?? true } },
           { onSuccess },
         );
         break;
       case "explicit":
         bulkUpdateTrack(
-          { ids: selectedIds, data: { isExplicit: true } },
+          {
+            ids: selectedIds,
+            data: { isExplicit: extraData?.isExplicit ?? true },
+          },
           { onSuccess },
         );
         break;
@@ -267,16 +275,6 @@ const TrackManagementPage = () => {
         bulkDeleteTracks(selectedIds, { onSuccess });
         break;
     }
-  };
-
-  const handleConfirmCustomRetry = () => {
-    if (customTasks.length === 0) return;
-    bulkRetryCustom(selectedIds, customTasks, {
-      onSuccess: () => {
-        setIsCustomRetryModalOpen(false);
-        setSelectedIds([]);
-      },
-    });
   };
 
   const handleAddToPlaylist = () => {
@@ -421,6 +419,8 @@ const TrackManagementPage = () => {
             retryLyrics={retryLyrics}
             retryKaraoke={retryKaraoke}
             retryMood={retryMood}
+            retryAi={(id) => bulkRetryAi([id])}
+            onAnalyzeAi={setAiAnalysisTrack}
             startIndex={
               (meta.page - 1) * (meta.pageSize ?? APP_CONFIG.PAGINATION_LIMIT)
             }
@@ -495,16 +495,24 @@ const TrackManagementPage = () => {
             title: "Phân tích AI Metadata",
           })
         }
-        onRetryCustom={() => {
-          if (selectedIds.length === 0) return;
-          setCustomTasks(["lyrics", "ai", "mood"]);
-          setIsCustomRetryModalOpen(true);
-        }}
+        onRetryCustom={() =>
+          openBulkConfirm({
+            type: "custom_retry",
+            title: "Tùy chỉnh xử lý lại",
+            confirmLabel: "Chạy tác vụ",
+          })
+        }
         onTogglePublic={() =>
-          openBulkConfirm({ type: "public", title: "Đặt công khai" })
+          openBulkConfirm({
+            type: "public",
+            title: "Chế độ hiển thị (Công khai / Riêng tư)",
+          })
         }
         onToggleExplicit={() =>
-          openBulkConfirm({ type: "explicit", title: "Đặt nhãn 18+ (Explicit)" })
+          openBulkConfirm({
+            type: "explicit",
+            title: "Nhãn nội dung 18+ (Explicit)",
+          })
         }
         onChangeStatus={() =>
           openBulkConfirm({ type: "status", title: "Đổi trạng thái xử lý" })
@@ -578,52 +586,15 @@ const TrackManagementPage = () => {
         isDestructive
       />
 
-      {/* CUSTOM RETRY MODAL */}
-      <ConfirmationModal
-        isOpen={isCustomRetryModalOpen}
-        onCancel={() => setIsCustomRetryModalOpen(false)}
-        onConfirm={handleConfirmCustomRetry}
-        title="Tùy chỉnh xử lý lại"
-        isLoading={isMutating}
-        confirmLabel="Chạy tác vụ"
-        description={
-          <div className="space-y-4 py-2">
-            <p className="text-sm text-foreground/80">
-              Chọn các bước cần xử lý lại cho{" "}
-              <strong className="font-mono">{selectedIds.length}</strong> bài
-              hát (tối ưu chỉ tải audio một lần):
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {[
-                { id: "ai", label: "Phân tích AI" },
-                { id: "lyrics", label: "Lấy lời (Lyrics)" },
-                { id: "mood", label: "Video nền (Mood)" },
-                { id: "karaoke", label: "Căn nhịp (Karaoke)" },
-                { id: "transcode", label: "Xử lý âm thanh (HLS)" },
-              ].map((task) => (
-                <label
-                  key={task.id}
-                  className="flex items-center gap-2.5 p-3 border border-border/60 rounded-xl hover:bg-surface-1 cursor-pointer transition-colors"
-                >
-                  <input
-                    type="checkbox"
-                    checked={customTasks.includes(task.id)}
-                    onChange={(e) => {
-                      setCustomTasks((prev) =>
-                        e.target.checked
-                          ? [...prev, task.id]
-                          : prev.filter((t) => t !== task.id),
-                      );
-                    }}
-                    className="rounded border-border text-primary focus:ring-primary size-4"
-                  />
-                  <span className="text-sm font-medium">{task.label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-        }
-      />
+      {aiAnalysisTrack && (
+        <Suspense fallback={null}>
+          <AiTrackAnalysisModal
+            isOpen={!!aiAnalysisTrack}
+            onClose={() => setAiAnalysisTrack(null)}
+            track={aiAnalysisTrack}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

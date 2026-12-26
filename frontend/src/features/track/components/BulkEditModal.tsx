@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { toast } from "sonner";
 import {
@@ -26,6 +26,7 @@ import {
   Info,
   ShieldAlert,
   RotateCcw,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -97,10 +98,10 @@ function TriStatePills({
             type="button"
             onClick={() => onChange(opt.value)}
             className={cn(
-              "h-9 px-3 rounded-lg text-xs font-bold transition-all",
+              "h-9 px-2.5 sm:px-3 rounded-lg text-xs font-bold transition-all",
               active
                 ? opt.activeClass
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/60",
+                : "text-muted-foreground hover:text-foreground hover:bg-surface-2",
             )}
           >
             {opt.label}
@@ -121,6 +122,12 @@ const DEFAULT_VALUES: BulkTrackUpdateFormValues = {
   copyright: undefined,
   isrc: undefined,
 };
+
+interface PendingChangeChip {
+  field: keyof BulkTrackUpdateFormValues;
+  label: string;
+  tab: BulkTab;
+}
 
 export const BulkEditModal: React.FC<BulkEditModalProps> = ({
   isOpen,
@@ -144,10 +151,86 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
     }
   }, [isOpen, initialTab, reset]);
 
+  const genreIds = watch("genreIds");
+  const tags = watch("tags");
   const isPublic = watch("isPublic");
   const isExplicit = watch("isExplicit");
   const moodVideoId = watch("moodVideoId");
   const albumId = watch("albumId");
+  const copyright = watch("copyright");
+  const isrc = watch("isrc");
+
+  const pendingChanges = useMemo<PendingChangeChip[]>(() => {
+    const chips: PendingChangeChip[] = [];
+    if (Array.isArray(genreIds) && genreIds.length > 0) {
+      chips.push({
+        field: "genreIds",
+        label: `Thể loại (${genreIds.length})`,
+        tab: "metadata",
+      });
+    }
+    if (Array.isArray(tags) && tags.length > 0) {
+      chips.push({
+        field: "tags",
+        label: `Tags (${tags.length})`,
+        tab: "metadata",
+      });
+    }
+    if (isPublic !== undefined) {
+      chips.push({
+        field: "isPublic",
+        label: isPublic ? "Công khai" : "Riêng tư",
+        tab: "metadata",
+      });
+    }
+    if (isExplicit !== undefined) {
+      chips.push({
+        field: "isExplicit",
+        label: isExplicit ? "Gắn 18+" : "Phổ thông",
+        tab: "metadata",
+      });
+    }
+    if (moodVideoId !== undefined) {
+      chips.push({
+        field: "moodVideoId",
+        label: moodVideoId === null ? "Gỡ video nền" : "Video nền mới",
+        tab: "mood",
+      });
+    }
+    if (albumId !== undefined) {
+      chips.push({
+        field: "albumId",
+        label: albumId === null ? "Gỡ khỏi album" : "Album mới",
+        tab: "album",
+      });
+    }
+    if (typeof copyright === "string" && copyright.trim() !== "") {
+      chips.push({
+        field: "copyright",
+        label: "Bản quyền",
+        tab: "legal",
+      });
+    }
+    if (typeof isrc === "string" && isrc.trim() !== "") {
+      chips.push({
+        field: "isrc",
+        label: `ISRC: ${isrc.trim()}`,
+        tab: "legal",
+      });
+    }
+    return chips;
+  }, [genreIds, tags, isPublic, isExplicit, moodVideoId, albumId, copyright, isrc]);
+
+  const tabCounts = useMemo(() => {
+    const counts: Record<BulkTab, number> = {
+      metadata: 0,
+      mood: 0,
+      album: 0,
+      legal: 0,
+    };
+    for (const c of pendingChanges) counts[c.tab] += 1;
+    return counts;
+  }, [pendingChanges]);
 
   const handleCleanSubmit = handleSubmit((rawValues) => {
     const cleaned: Record<string, unknown> = {};
@@ -155,7 +238,12 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
     Object.entries(rawValues).forEach(([key, val]) => {
       if (val === undefined) return;
       if (Array.isArray(val) && val.length === 0) return;
-      if (typeof val === "string" && val.trim() === "") return;
+      if (typeof val === "string") {
+        const trimmed = key === "isrc" ? val.trim().toUpperCase() : val.trim();
+        if (trimmed === "") return;
+        cleaned[key] = trimmed;
+        return;
+      }
       cleaned[key] = val;
     });
 
@@ -183,7 +271,7 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
       open={isOpen}
       onOpenChange={(open) => !isPending && !open && onClose()}
     >
-      <DialogContent className="w-[95vw] sm:max-w-[780px] max-h-[88vh] flex flex-col gap-0 p-0 overflow-hidden bg-background border-border/70 shadow-floating rounded-2xl z-[100]">
+      <DialogContent className="w-[95vw] sm:max-w-[780px] max-h-[90dvh] flex flex-col gap-0 p-0 overflow-hidden bg-background border-border/70 shadow-floating rounded-2xl z-[100]">
         {/* HEADER */}
         <DialogHeader className="px-6 py-4 border-b border-border/60 bg-card shrink-0">
           <div className="flex items-center gap-3">
@@ -216,34 +304,38 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
             {/* TABS LIST */}
             <div className="px-5 pt-4 pb-2 shrink-0">
               <TabsList className="grid w-full grid-cols-4 bg-surface-1 border border-border/60 h-11 p-1 rounded-xl">
-                <TabsTrigger
-                  value="metadata"
-                  className="gap-1.5 text-xs font-bold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm rounded-lg transition-all"
-                >
-                  <Tags className="size-3.5 shrink-0" />
-                  <span className="truncate">Metadata</span>
-                </TabsTrigger>
-                <TabsTrigger
-                  value="mood"
-                  className="gap-1.5 text-xs font-bold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm rounded-lg transition-all"
-                >
-                  <Video className="size-3.5 shrink-0" />
-                  <span className="truncate">Video nền</span>
-                </TabsTrigger>
-                <TabsTrigger
-                  value="album"
-                  className="gap-1.5 text-xs font-bold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm rounded-lg transition-all"
-                >
-                  <Disc className="size-3.5 shrink-0" />
-                  <span className="truncate">Album</span>
-                </TabsTrigger>
-                <TabsTrigger
-                  value="legal"
-                  className="gap-1.5 text-xs font-bold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm rounded-lg transition-all"
-                >
-                  <FileText className="size-3.5 shrink-0" />
-                  <span className="truncate">Bản quyền</span>
-                </TabsTrigger>
+                {(
+                  [
+                    { id: "metadata", label: "Metadata", Icon: Tags },
+                    { id: "mood", label: "Video nền", Icon: Video },
+                    { id: "album", label: "Album", Icon: Disc },
+                    { id: "legal", label: "Bản quyền", Icon: FileText },
+                  ] as const
+                ).map(({ id, label, Icon }) => {
+                  const count = tabCounts[id];
+                  return (
+                    <TabsTrigger
+                      key={id}
+                      value={id}
+                      className="gap-1.5 text-xs font-bold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm rounded-lg transition-all"
+                    >
+                      <Icon className="size-3.5 shrink-0" />
+                      <span className="truncate">{label}</span>
+                      {count > 0 && (
+                        <span
+                          className={cn(
+                            "inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-mono font-bold leading-none shrink-0",
+                            activeTab === id
+                              ? "bg-primary-foreground/20 text-primary-foreground"
+                              : "bg-primary/15 text-primary",
+                          )}
+                        >
+                          {count}
+                        </span>
+                      )}
+                    </TabsTrigger>
+                  );
+                })}
               </TabsList>
             </div>
 
@@ -296,8 +388,10 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
                     render={({ field }) => (
                       <TagInput
                         value={field.value || []}
-                        onChange={(tags) =>
-                          field.onChange(tags.length > 0 ? tags : undefined)
+                        onChange={(nextTags) =>
+                          field.onChange(
+                            nextTags.length > 0 ? nextTags : undefined,
+                          )
                         }
                         suggestions={BULK_TAG_SUGGESTIONS}
                         lowercase
@@ -411,7 +505,9 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
                     <Button
                       type="button"
                       size="sm"
-                      variant={moodVideoId === undefined ? "secondary" : "outline"}
+                      variant={
+                        moodVideoId === undefined ? "secondary" : "outline"
+                      }
                       onClick={() =>
                         setValue("moodVideoId", undefined, {
                           shouldDirty: true,
@@ -569,7 +665,9 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
                         {...field}
                         value={field.value || ""}
                         onChange={(e) =>
-                          field.onChange(e.target.value || undefined)
+                          field.onChange(
+                            e.target.value.toUpperCase().trim() || undefined,
+                          )
                         }
                         placeholder="USRC17607839"
                         className="h-11 bg-surface-1/60 border-border/70 rounded-xl font-mono uppercase"
@@ -577,14 +675,63 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
                     )}
                   />
                   <div className="flex items-start gap-1.5 text-muted-foreground px-0.5">
-                    <Info className="size-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+                    <Info
+                      className="size-3.5 mt-0.5 shrink-0"
+                      aria-hidden="true"
+                    />
                     <p className="text-[11px] leading-relaxed">
-                      Mã định danh bản ghi quốc tế (không bắt buộc).
+                      Mã định danh bản ghi quốc tế (tự động chuyển chữ hoa, ví
+                      dụ: USRC17607839).
                     </p>
                   </div>
                 </div>
               </TabsContent>
             </div>
+
+            {/* PENDING CHANGES SUMMARY STRIP */}
+            {pendingChanges.length > 0 && (
+              <div className="px-5 py-2.5 border-t border-border/50 bg-surface-1/60 shrink-0">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Sắp cập nhật ({pendingChanges.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => reset(DEFAULT_VALUES)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-destructive transition-colors"
+                  >
+                    <RotateCcw className="size-3" />
+                    Đặt lại
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {pendingChanges.map((chip) => (
+                    <span
+                      key={chip.field}
+                      className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary border border-primary/25 px-2.5 py-0.5 text-[11px] font-semibold"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab(chip.tab)}
+                        className="hover:underline"
+                      >
+                        {chip.label}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Bỏ thay đổi ${chip.label}`}
+                        onClick={() =>
+                          setValue(chip.field, undefined, { shouldDirty: true })
+                        }
+                        className="rounded-full hover:bg-primary/20 p-0.5 transition-colors"
+                      >
+                        <X className="size-2.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* FOOTER */}
             <DialogFooter className="px-6 py-4 border-t border-border/60 bg-card gap-2.5 shrink-0 flex-col-reverse sm:flex-row">
@@ -599,7 +746,7 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
               </Button>
               <Button
                 type="submit"
-                disabled={isPending}
+                disabled={isPending || pendingChanges.length === 0}
                 className="font-bold rounded-xl shadow-brand px-6 w-full sm:w-auto h-10 bg-primary text-primary-foreground hover:bg-primary/90"
               >
                 {isPending ? (
@@ -607,7 +754,9 @@ export const BulkEditModal: React.FC<BulkEditModalProps> = ({
                 ) : (
                   <CheckCircle2 className="mr-2 size-4" />
                 )}
-                Lưu thay đổi
+                {pendingChanges.length > 0
+                  ? `Lưu ${pendingChanges.length} thay đổi`
+                  : "Lưu thay đổi"}
               </Button>
             </DialogFooter>
           </Tabs>
