@@ -20,6 +20,12 @@ export interface TourStep {
   actionBefore?: () => Promise<void> | void;
   /** Action executed after moving away from this step */
   actionAfter?: () => Promise<void> | void;
+  /** Optional dedicated tour ID to jump directly into from an overview step */
+  actionTourId?: string;
+  /** Optional route to navigate to when a step has no dedicated tour */
+  actionRoute?: string;
+  /** Optional Vietnamese button label for the jump action */
+  actionLabel?: string;
 }
 
 export interface TourConfig {
@@ -30,6 +36,8 @@ export interface TourConfig {
   category?: "core" | "player" | "social" | "studio" | "discovery" | "admin" | "feature";
   /** If true, this tour can only run when an audio track is currently loaded/playing */
   requiresActivePlayer?: boolean;
+  /** If true, destination route requires an authenticated user */
+  requiresAuth?: boolean;
   /** Route path prefix where this tour is valid */
   requiresRoute?: string;
   /** Tour version for versioning and re-prompting on major updates */

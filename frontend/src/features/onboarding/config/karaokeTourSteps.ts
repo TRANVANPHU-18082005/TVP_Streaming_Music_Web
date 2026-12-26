@@ -21,6 +21,7 @@ export const karaokeTourConfig: TourConfig = {
   description: "Trải nghiệm hát karaoke trực tiếp, tìm kiếm beat nhạc bất kỳ, căn chỉnh micro chuyên nghiệp và lưu bản thu âm.",
   iconName: "Mic2",
   category: "studio",
+  requiresAuth: true,
   requiresRoute: "/karaoke",
   version: 1,
   steps: [

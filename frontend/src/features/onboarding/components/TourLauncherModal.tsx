@@ -102,6 +102,7 @@ interface TourLauncherModalProps {
   hasActivePlayer: boolean;
   currentPath?: string;
   isAdmin?: boolean;
+  isAuthenticated?: boolean;
 }
 
 export const TourLauncherModal: React.FC<TourLauncherModalProps> = ({
@@ -114,6 +115,7 @@ export const TourLauncherModal: React.FC<TourLauncherModalProps> = ({
   hasActivePlayer,
   currentPath = "/",
   isAdmin = false,
+  isAuthenticated = true,
 }) => {
   const [filter, setFilter] = useState<CategoryFilter>("all");
 
@@ -283,22 +285,43 @@ export const TourLauncherModal: React.FC<TourLauncherModalProps> = ({
                 filteredTours.map((tour) => {
                   const isCompleted = hasSeenTour(tour.id);
                   const isRestricted = tour.requiresActivePlayer && !hasActivePlayer;
+                  const needsAuth = Boolean(tour.requiresAuth && !isAuthenticated);
                   const onRoute = isOnTourRoute(tour);
                   const TourIcon = getTourIcon(tour.iconName);
                   const catMeta = getCategoryMeta(tour.category);
 
+                  const handleActivate = () => {
+                    if (isRestricted) {
+                      onStartTour(tour.id);
+                      return;
+                    }
+                    onClose();
+                    onStartTour(tour.id);
+                  };
+
                   return (
                     <div
                       key={tour.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-disabled={isRestricted || undefined}
+                      onClick={handleActivate}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleActivate();
+                        }
+                      }}
                       className={cn(
                         "group relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl p-3.5 sm:p-4 transition-colors duration-150 border",
+                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         isRestricted
-                          ? "border-border/50 bg-surface-1/40 opacity-75"
+                          ? "border-border/50 bg-surface-1/40 opacity-75 cursor-not-allowed"
                           : onRoute
-                            ? "border-primary/35 bg-primary/[0.06] hover:border-primary/55 hover:bg-primary/[0.1]"
+                            ? "border-primary/35 bg-primary/[0.06] hover:border-primary/55 hover:bg-primary/[0.1] cursor-pointer"
                             : isCompleted
-                              ? "border-border/60 bg-surface-1/60 hover:bg-surface-1 hover:border-border-strong"
-                              : "border-border/80 bg-surface-1 hover:border-primary/40 hover:bg-surface-2/80",
+                              ? "border-border/60 bg-surface-1/60 hover:bg-surface-1 hover:border-border-strong cursor-pointer"
+                              : "border-border/80 bg-surface-1 hover:border-primary/40 hover:bg-surface-2/80 cursor-pointer",
                       )}
                     >
                       <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -335,6 +358,10 @@ export const TourLauncherModal: React.FC<TourLauncherModalProps> = ({
                               <span className="inline-flex items-center gap-1 rounded-full border bg-warning/12 text-warning border-warning/25 text-[10px] font-semibold px-2 py-0.5">
                                 Cần phát nhạc
                               </span>
+                            ) : needsAuth ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border bg-warning/12 text-warning border-warning/25 text-[10px] font-semibold px-2 py-0.5">
+                                Cần đăng nhập
+                              </span>
                             ) : isCompleted ? (
                               <span className="inline-flex items-center gap-1 rounded-full border bg-success/12 text-success border-success/25 text-[10px] font-semibold px-2 py-0.5">
                                 <CheckCircle2 className="size-3" />
@@ -349,7 +376,7 @@ export const TourLauncherModal: React.FC<TourLauncherModalProps> = ({
                           <p className="text-xs text-muted-foreground leading-relaxed">
                             {tour.description}
                           </p>
-                          {!onRoute && tour.requiresRoute && !isRestricted && (
+                          {!onRoute && tour.requiresRoute && !isRestricted && !needsAuth && (
                             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary/90 mt-0.5">
                               <Navigation className="size-3 shrink-0" aria-hidden="true" />
                               Tự động mở trang tương ứng
@@ -363,25 +390,27 @@ export const TourLauncherModal: React.FC<TourLauncherModalProps> = ({
                         variant={
                           isRestricted
                             ? "outline"
-                            : isCompleted
+                            : needsAuth
                               ? "secondary"
-                              : "brand"
+                              : isCompleted
+                                ? "secondary"
+                                : "brand"
                         }
                         disabled={isRestricted}
                         className="w-full sm:w-auto shrink-0 rounded-full text-xs font-semibold h-8 px-4"
-                        onClick={() => {
-                          if (!isRestricted) {
-                            onClose();
-                            onStartTour(tour.id);
-                          }
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleActivate();
                         }}
                       >
                         <span>
                           {isRestricted
                             ? "Chưa phát"
-                            : isCompleted
-                              ? "Xem lại"
-                              : "Bắt đầu"}
+                            : needsAuth
+                              ? "Đăng nhập"
+                              : isCompleted
+                                ? "Xem lại"
+                                : "Bắt đầu"}
                         </span>
                         <ArrowRight className="size-3.5 ml-1" />
                       </Button>

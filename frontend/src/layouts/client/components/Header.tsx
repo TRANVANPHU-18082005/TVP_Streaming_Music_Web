@@ -771,6 +771,7 @@ DesktopSearchBar.displayName = "DesktopSearchBar";
 const SearchIconButton = memo<{ onClick: () => void }>(({ onClick }) => (
   <button
     type="button"
+    data-tour="nav-search"
     onClick={onClick}
     aria-label="Search"
     className={cn(

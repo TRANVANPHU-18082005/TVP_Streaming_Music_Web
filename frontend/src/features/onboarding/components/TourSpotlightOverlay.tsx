@@ -6,10 +6,18 @@ interface TourSpotlightOverlayProps {
   targetRect: TargetRect | null;
   padding?: number;
   onOverlayClick?: () => void;
+  onTargetClick?: () => void;
+  targetClickTitle?: string;
 }
 
 export const TourSpotlightOverlay = memo(
-  ({ targetRect, padding = 8, onOverlayClick }: TourSpotlightOverlayProps) => {
+  ({
+    targetRect,
+    padding = 8,
+    onOverlayClick,
+    onTargetClick,
+    targetClickTitle,
+  }: TourSpotlightOverlayProps) => {
     if (!targetRect) {
       return (
         <div
@@ -72,6 +80,27 @@ export const TourSpotlightOverlay = memo(
             borderRadius: radius,
           }}
         />
+
+        {/* Optional direct-jump hitbox on top of the spotlighted element */}
+        {onTargetClick && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onTargetClick();
+            }}
+            aria-label={targetClickTitle || "Mở mục đang hướng dẫn"}
+            title={targetClickTitle || "Nhấn để đi tới mục này"}
+            className="fixed z-[9992] bg-transparent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 transition-[left,top,width,height,border-radius] duration-200 ease-out motion-reduce:transition-none"
+            style={{
+              left: x,
+              top: y,
+              width,
+              height,
+              borderRadius: radius,
+            }}
+          />
+        )}
       </div>
     );
   },

@@ -91,6 +91,37 @@ function isHiddenChromeRoute(pathname: string): boolean {
   return HIDDEN_CHROME_PREFIXES.some((p) => pathname.startsWith(p));
 }
 
+function isTourRouteReady(tour: TourConfig, pathname: string): boolean {
+  if (tour.id === ROOM_TOUR_ID) {
+    return /^\/rooms\/[^/]+$/.test(pathname);
+  }
+  if (tour.requiresRoute) {
+    return pathname.startsWith(tour.requiresRoute);
+  }
+  if (tour.id === WELCOME_TOUR_ID || tour.id === PLAYER_TOUR_ID) {
+    return !isHiddenChromeRoute(pathname);
+  }
+  return true;
+}
+
+function isClippedByHorizontalScrollAncestor(el: Element, rect: DOMRect): boolean {
+  let parent: HTMLElement | null = el.parentElement;
+  while (parent && parent !== document.body) {
+    const style = window.getComputedStyle(parent);
+    if (
+      (style.overflowX === "auto" || style.overflowX === "scroll") &&
+      parent.scrollWidth > parent.clientWidth + 1
+    ) {
+      const pRect = parent.getBoundingClientRect();
+      if (rect.left < pRect.left + 8 || rect.right > pRect.right - 8) {
+        return true;
+      }
+    }
+    parent = parent.parentElement;
+  }
+  return false;
+}
+
 function isRectEqual(a: TargetRect | null, b: TargetRect | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
@@ -157,13 +188,15 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
 
   const currentTrack = useSelector(selectCurrentTrack);
   const hasActivePlayer = !!currentTrack;
-  const isAdmin = useSelector(
-    (s: any) => s?.auth?.user?.role === "admin",
-  );
+  const authState = useSelector((s: any) => s?.auth);
+  const isAuthenticated =
+    authState === undefined ? true : Boolean(authState?.user);
+  const isAdmin = Boolean(authState?.user?.role === "admin");
 
   const [activeTour, setActiveTour] = useState<TourConfig | null>(null);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<TargetRect | null>(null);
+  const [isLocatingTarget, setIsLocatingTarget] = useState(false);
   const [isTourCenterOpen, setIsTourCenterOpen] = useState(false);
   const [isWelcomeModalOpen, setIsWelcomeModalOpen] = useState(false);
 
@@ -172,6 +205,9 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
   const pollTimerRef = useRef<number | null>(null);
   const settleTimersRef = useRef<number[]>([]);
   const targetObserverRef = useRef<ResizeObserver | null>(null);
+  const mutationObserverRef = useRef<MutationObserver | null>(null);
+  const observerRafRef = useRef<number | null>(null);
+  const pendingRoomTourRef = useRef<boolean>(false);
   const activeElRef = useRef<Element | null>(null);
   const rafRef = useRef<number | null>(null);
 
@@ -236,6 +272,14 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
       targetObserverRef.current.disconnect();
       targetObserverRef.current = null;
     }
+    if (mutationObserverRef.current) {
+      mutationObserverRef.current.disconnect();
+      mutationObserverRef.current = null;
+    }
+    if (observerRafRef.current !== null) {
+      window.cancelAnimationFrame(observerRafRef.current);
+      observerRafRef.current = null;
+    }
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -260,6 +304,8 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
   const updateTargetRect = useCallback(
     (step: TourStep) => {
       clearTimers();
+      setTargetRect(null);
+      setIsLocatingTarget(true);
 
       if (
         step.targetSelector.includes("fullplayer-") &&
@@ -271,15 +317,41 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
       }
 
       let attempts = 0;
-      const maxAttempts = 25; // 2.5s max for lazy routes & Suspense
+      const maxSpinnerAttempts = 25; // ~5s spinner timeout
+      const maxPollAttempts = 100; // ~20s fallback poll; MutationObserver stays active beyond
+
+      const stopDiscovery = () => {
+        if (pollTimerRef.current !== null) {
+          window.clearInterval(pollTimerRef.current);
+          pollTimerRef.current = null;
+        }
+        if (mutationObserverRef.current) {
+          mutationObserverRef.current.disconnect();
+          mutationObserverRef.current = null;
+        }
+        if (observerRafRef.current !== null) {
+          window.cancelAnimationFrame(observerRafRef.current);
+          observerRafRef.current = null;
+        }
+      };
 
       const attachToElement = (el: Element) => {
+        stopDiscovery();
+        setIsLocatingTarget(false);
         activeElRef.current = el;
 
-        // Scroll only when outside comfortable viewport inset
+        // Scroll when clipped vertically, horizontally, or inside a scrollable nav container
         const initialRect = el.getBoundingClientRect();
+        const vw = window.innerWidth;
         const vh = window.innerHeight;
-        if (initialRect.top < 64 || initialRect.bottom > vh - 64) {
+        const clippedVertically =
+          initialRect.top < 64 || initialRect.bottom > vh - 64;
+        const clippedHorizontally =
+          initialRect.left < 16 ||
+          initialRect.right > vw - 16 ||
+          isClippedByHorizontalScrollAncestor(el, initialRect);
+
+        if (clippedVertically || clippedHorizontally) {
           const reduced =
             typeof window.matchMedia === "function" &&
             window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -287,7 +359,7 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
             el.scrollIntoView({
               behavior: reduced ? "auto" : "smooth",
               block: "center",
-              inline: "nearest",
+              inline: "center",
             });
           } catch {
             // ignore in non-browser environments
@@ -306,7 +378,7 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
           targetObserverRef.current = ro;
         }
 
-        // Re-measure after common Framer Motion / route transitions settle
+        // Re-measure after common Framer Motion / route / horizontal scroll transitions settle
         for (const delay of [0, 140, 300, 480]) {
           const id = window.setTimeout(() => {
             const refreshed = findVisibleTarget(step) ?? el;
@@ -316,39 +388,69 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
         }
       };
 
-      const checkElement = () => {
-        attempts++;
+      const tryAttach = (): boolean => {
         const el = findVisibleTarget(step);
         if (el) {
-          if (pollTimerRef.current !== null) {
-            window.clearInterval(pollTimerRef.current);
-            pollTimerRef.current = null;
-          }
           attachToElement(el);
-        } else if (attempts >= maxAttempts) {
-          if (pollTimerRef.current !== null) {
-            window.clearInterval(pollTimerRef.current);
-            pollTimerRef.current = null;
-          }
-          setTargetRect(null);
+          return true;
+        }
+        return false;
+      };
+
+      const checkElement = () => {
+        attempts++;
+        if (tryAttach()) return;
+
+        if (attempts >= maxSpinnerAttempts) {
+          setIsLocatingTarget(false);
+        }
+        if (attempts >= maxPollAttempts && pollTimerRef.current !== null) {
+          window.clearInterval(pollTimerRef.current);
+          pollTimerRef.current = null;
         }
       };
 
-      checkElement();
-      if (!activeElRef.current) {
-        pollTimerRef.current = window.setInterval(checkElement, 100);
+      if (!tryAttach()) {
+        if (typeof MutationObserver !== "undefined" && document.body) {
+          const mo = new MutationObserver(() => {
+            if (activeElRef.current || observerRafRef.current !== null) return;
+            observerRafRef.current = window.requestAnimationFrame(() => {
+              observerRafRef.current = null;
+              if (!activeElRef.current) {
+                tryAttach();
+              }
+            });
+          });
+          mo.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ["class", "style", "data-tour", "hidden", "aria-hidden"],
+          });
+          mutationObserverRef.current = mo;
+        }
+
+        pollTimerRef.current = window.setInterval(checkElement, 200);
       }
     },
     [clearTimers, commitRectForElement],
   );
 
-  // Track active step target
+  // Track active step target (route-aware)
   useEffect(() => {
     let isCancelled = false;
 
-    if (!currentStep) {
+    if (!activeTour || !currentStep) {
       setTargetRect(null);
+      setIsLocatingTarget(false);
       clearTimers();
+      return;
+    }
+
+    if (!isTourRouteReady(activeTour, location.pathname)) {
+      clearTimers();
+      setTargetRect(null);
+      setIsLocatingTarget(true);
       return;
     }
 
@@ -389,7 +491,14 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
       window.removeEventListener("resize", handleReposition);
       window.removeEventListener("scroll", handleReposition, true);
     };
-  }, [currentStep, updateTargetRect, clearTimers, commitRectForElement]);
+  }, [
+    activeTour,
+    currentStep,
+    location.pathname,
+    updateTargetRect,
+    clearTimers,
+    commitRectForElement,
+  ]);
 
   const startTour = useCallback(
     (tourId: string, force = false) => {
@@ -404,6 +513,16 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
         return;
       }
 
+      if (tour.requiresAuth && !isAuthenticated) {
+        setIsTourCenterOpen(false);
+        navigate("/login");
+        toast.info("Vui lòng đăng nhập để mở mục này và xem hướng dẫn!", {
+          description:
+            "Sau khi đăng nhập, bạn có thể trải nghiệm đầy đủ tính năng và hướng dẫn chi tiết.",
+        });
+        return;
+      }
+
       if (!force && hasSeenTour(tourId)) {
         return;
       }
@@ -411,9 +530,10 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
       // Smart route handling
       if (tour.id === ROOM_TOUR_ID) {
         if (!/^\/rooms\/[^/]+$/.test(location.pathname)) {
+          pendingRoomTourRef.current = true;
           navigate("/rooms");
           toast.info(
-            "Hãy chọn hoặc tạo một Phòng nhạc để xem hướng dẫn trực tiếp bên trong phòng!",
+            "Hãy chọn hoặc tạo một Phòng nhạc — hướng dẫn sẽ tự động bắt đầu ngay khi bạn vào phòng!",
           );
           return;
         }
@@ -431,8 +551,20 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
       setActiveTour(tour);
       setCurrentStepIndex(0);
     },
-    [hasActivePlayer, hasSeenTour, location.pathname, navigate],
+    [hasActivePlayer, isAuthenticated, hasSeenTour, location.pathname, navigate],
   );
+
+  // Auto-resume room tour as soon as the user enters a room after picking Room Tour from launcher
+  useEffect(() => {
+    if (!pendingRoomTourRef.current) return;
+    if (!/^\/rooms\/[^/]+$/.test(location.pathname)) return;
+
+    pendingRoomTourRef.current = false;
+    const timer = window.setTimeout(() => {
+      startTour(ROOM_TOUR_ID, true);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [location.pathname, startTour]);
 
   const finishTour = useCallback(() => {
     if (activeTour) {
@@ -532,6 +664,31 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
   const openTourCenter = useCallback(() => setIsTourCenterOpen(true), []);
   const closeTourCenter = useCallback(() => setIsTourCenterOpen(false), []);
 
+  const hasJumpAction = Boolean(
+    currentStep?.actionTourId || currentStep?.actionRoute,
+  );
+
+  const handleJumpToStepTarget = useCallback(() => {
+    if (!currentStep) return;
+    if (activeTour) {
+      markTourComplete(activeTour.id);
+    }
+
+    if (currentStep.actionTourId) {
+      const nextTourId = currentStep.actionTourId;
+      setActiveTour(null);
+      setCurrentStepIndex(0);
+      setTargetRect(null);
+      startTour(nextTourId, true);
+    } else if (currentStep.actionRoute) {
+      const nextRoute = currentStep.actionRoute;
+      setActiveTour(null);
+      setCurrentStepIndex(0);
+      setTargetRect(null);
+      navigate(nextRoute);
+    }
+  }, [activeTour, currentStep, markTourComplete, navigate, startTour]);
+
   const overlayUI = (
     <>
       {isTourActive && (
@@ -540,6 +697,12 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
             targetRect={targetRect}
             padding={currentStep?.padding ?? 8}
             onOverlayClick={nextStep}
+            onTargetClick={hasJumpAction ? handleJumpToStepTarget : undefined}
+            targetClickTitle={
+              hasJumpAction
+                ? `${currentStep?.actionLabel || "Đi tới mục này"} — ${currentStep?.title}`
+                : undefined
+            }
           />
 
           {currentStep && (
@@ -548,6 +711,8 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
               stepIndex={currentStepIndex}
               totalSteps={activeTour?.steps.length ?? 0}
               targetRect={targetRect}
+              isLocatingTarget={isLocatingTarget}
+              onJumpToTarget={hasJumpAction ? handleJumpToStepTarget : undefined}
               onNext={nextStep}
               onPrev={prevStep}
               onSkip={skipTour}
@@ -580,6 +745,7 @@ export const OnboardingProvider: React.FC<{ children: ReactNode }> = ({
         hasActivePlayer={hasActivePlayer}
         currentPath={location.pathname}
         isAdmin={isAdmin}
+        isAuthenticated={isAuthenticated}
       />
     </>
   );

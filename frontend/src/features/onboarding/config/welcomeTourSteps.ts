@@ -1,5 +1,10 @@
 // src/features/onboarding/config/welcomeTourSteps.ts
 import { TourConfig } from "../types/tour.types";
+import { FOR_ME_TOUR_ID } from "./forMeTourSteps";
+import { SHORTS_TOUR_ID } from "./shortsTourSteps";
+import { MASHUP_TOUR_ID } from "./mashupTourSteps";
+import { ROOM_TOUR_ID } from "./roomTourSteps";
+import { KARAOKE_TOUR_ID } from "./karaokeTourSteps";
 
 export const WELCOME_TOUR_ID = "welcome-platform-tour";
 
@@ -20,6 +25,8 @@ export const welcomeTourConfig: TourConfig = {
       badge: "Bước 1/6",
       placement: "bottom",
       padding: 6,
+      actionRoute: "/search",
+      actionLabel: "Mở Tìm kiếm",
     },
     {
       id: "nav-for-me",
@@ -31,6 +38,8 @@ export const welcomeTourConfig: TourConfig = {
       badge: "Bước 2/6",
       placement: "bottom",
       padding: 6,
+      actionTourId: FOR_ME_TOUR_ID,
+      actionLabel: "Đi tới & hướng dẫn",
     },
     {
       id: "nav-shorts",
@@ -42,6 +51,8 @@ export const welcomeTourConfig: TourConfig = {
       badge: "Bước 3/6",
       placement: "bottom",
       padding: 6,
+      actionTourId: SHORTS_TOUR_ID,
+      actionLabel: "Đi tới & hướng dẫn",
     },
     {
       id: "nav-mashup",
@@ -53,6 +64,8 @@ export const welcomeTourConfig: TourConfig = {
       badge: "Bước 4/6",
       placement: "bottom",
       padding: 6,
+      actionTourId: MASHUP_TOUR_ID,
+      actionLabel: "Đi tới & hướng dẫn",
     },
     {
       id: "nav-rooms",
@@ -64,6 +77,8 @@ export const welcomeTourConfig: TourConfig = {
       badge: "Bước 5/6",
       placement: "bottom",
       padding: 6,
+      actionTourId: ROOM_TOUR_ID,
+      actionLabel: "Đi tới Phòng nhạc",
     },
     {
       id: "nav-karaoke",
@@ -75,6 +90,8 @@ export const welcomeTourConfig: TourConfig = {
       badge: "Bước 6/6",
       placement: "bottom",
       padding: 6,
+      actionTourId: KARAOKE_TOUR_ID,
+      actionLabel: "Đi tới & hướng dẫn",
     },
   ],
 };

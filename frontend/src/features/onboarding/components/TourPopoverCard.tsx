@@ -1,7 +1,15 @@
 // src/features/onboarding/components/TourPopoverCard.tsx
 import React, { useMemo, useRef, useState, useLayoutEffect } from "react";
 import { motion } from "framer-motion";
-import { ChevronRight, ChevronLeft, X, Sparkles, Check } from "lucide-react";
+import {
+  ChevronRight,
+  ChevronLeft,
+  X,
+  Sparkles,
+  Check,
+  Loader2,
+  Navigation,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TargetRect, TourStep } from "../types/tour.types";
 import { cn } from "@/lib/utils";
@@ -11,6 +19,8 @@ interface TourPopoverCardProps {
   stepIndex: number;
   totalSteps: number;
   targetRect: TargetRect | null;
+  isLocatingTarget?: boolean;
+  onJumpToTarget?: () => void;
   onNext: () => void;
   onPrev: () => void;
   onSkip: () => void;
@@ -23,6 +33,8 @@ export const TourPopoverCard: React.FC<TourPopoverCardProps> = ({
   stepIndex,
   totalSteps,
   targetRect,
+  isLocatingTarget = false,
+  onJumpToTarget,
   onNext,
   onPrev,
   onSkip,
@@ -281,6 +293,28 @@ export const TourPopoverCard: React.FC<TourPopoverCardProps> = ({
         <p className="text-xs sm:text-[13.5px] text-muted-foreground leading-relaxed">
           {displayDescription}
         </p>
+
+        {isLocatingTarget && !targetRect && (
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-primary/90 pt-0.5">
+            <Loader2 className="size-3.5 animate-spin shrink-0" aria-hidden="true" />
+            <span>Đang mở trang và định vị khu vực hướng dẫn...</span>
+          </div>
+        )}
+
+        {onJumpToTarget && (step.actionTourId || step.actionRoute) && (
+          <div className="pt-1.5">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={onJumpToTarget}
+              className="h-8 rounded-full px-3.5 text-xs font-semibold border border-primary/25 bg-primary/10 text-primary hover:bg-primary/15"
+            >
+              <Navigation className="size-3.5 mr-1.5 shrink-0" aria-hidden="true" />
+              <span>{step.actionLabel || "Đi tới mục này"}</span>
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Sleek Progress Bar (never overflows even for 15+ steps) */}
