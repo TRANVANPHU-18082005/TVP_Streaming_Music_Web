@@ -16,6 +16,18 @@ const TRENDING_KEY = "trending:searches";
 const TRENDING_TOP_N = 10;
 
 // ─────────────────────────────────────────────
+// Helper: escape HTML (chống XSS trước khi bọc <mark>)
+// ─────────────────────────────────────────────
+function escapeHtml(text: string): string {
+  return String(text || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// ─────────────────────────────────────────────
 // Helper: xử lý highlight trả về từ Atlas
 // Chuyển [{path, texts:[{value,type}]}] → chuỗi HTML an toàn
 // ─────────────────────────────────────────────
@@ -24,14 +36,21 @@ function processHighlights(highlights: any[]): string {
   const hit = highlights[0]; // lấy path đầu tiên
   return (hit.texts as any[])
     .map((t: { value: string; type: string }) => {
-      // escape trước khi bọc thẻ → an toàn XSS
-      const safe = t.value
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
+      const safe = escapeHtml(t.value);
       return t.type === "hit" ? `<mark>${safe}</mark>` : safe;
     })
     .join("");
+}
+
+// ─────────────────────────────────────────────
+// Helper: highlight an toàn cho fallback regex (escape HTML trước khi bọc <mark>)
+// ─────────────────────────────────────────────
+function buildSafeHighlightHtml(text: string, keyword: string): string {
+  const safeText = escapeHtml(text);
+  const safeKeyword = escapeHtml(keyword.trim());
+  if (!safeKeyword) return safeText;
+  const highlightRegex = new RegExp(`(${escapeRegex(safeKeyword)})`, "gi");
+  return safeText.replace(highlightRegex, "<mark>$1</mark>");
 }
 
 // ─────────────────────────────────────────────
@@ -62,12 +81,15 @@ class SearchService {
     } catch (_) {}
 
     // Atlas $search với prefix — nhanh hơn fuzzy cho autocomplete
-    const atlasPipeline = (nameField: string) => [
+    const atlasPipeline = (
+      nameField: string,
+      imageField: string,
+      matchFilter: Record<string, any>,
+      itemLimit: number,
+    ) => [
       {
         $search: {
           index: "default",
-          // autocomplete index cần được tạo riêng trong Atlas
-          // với field analyzer: lucene.icu hoặc lucene.vietnamese
           autocomplete: {
             query: safe,
             path: nameField,
@@ -76,30 +98,66 @@ class SearchService {
           },
         },
       },
-      { $limit: limit },
-      { $project: { _id: 1, [nameField]: 1, slug: 1 } },
+      { $match: matchFilter },
+      { $limit: itemLimit },
+      { $project: { _id: 1, [nameField]: 1, slug: 1, [imageField]: 1 } },
     ];
 
-    try {
-      const [tracks, artists] = await Promise.all([
-        Track.aggregate(atlasPipeline("title")),
-        Artist.aggregate(atlasPipeline("name")),
-      ]);
-
-      const result = [
+    const mapSuggestions = (tracks: any[], artists: any[], albums: any[]) =>
+      [
         ...tracks.map((t: any) => ({
           id: t._id,
           label: t.title,
           slug: t.slug,
           type: "track",
+          image: t.coverImage || undefined,
         })),
         ...artists.map((a: any) => ({
           id: a._id,
           label: a.name,
           slug: a.slug,
           type: "artist",
+          image: a.avatar || undefined,
+        })),
+        ...albums.map((al: any) => ({
+          id: al._id,
+          label: al.title,
+          slug: al.slug,
+          type: "album",
+          image: al.coverImage || undefined,
         })),
       ].slice(0, limit);
+
+    try {
+      const albumLimit = Math.min(2, Math.max(1, Math.floor(limit / 3)));
+      const [tracks, artists, albums] = await Promise.all([
+        Track.aggregate(
+          atlasPipeline(
+            "title",
+            "coverImage",
+            { isPublic: true, status: "ready", isDeleted: false },
+            limit,
+          ),
+        ),
+        Artist.aggregate(
+          atlasPipeline(
+            "name",
+            "avatar",
+            { isActive: true, isDeleted: false },
+            limit,
+          ),
+        ),
+        Album.aggregate(
+          atlasPipeline(
+            "title",
+            "coverImage",
+            { isPublic: true, isDeleted: false },
+            albumLimit,
+          ),
+        ),
+      ]);
+
+      const result = mapSuggestions(tracks, artists, albums);
 
       cacheRedis
         .setex(cacheKey, SUGGEST_CACHE_TTL, JSON.stringify(result))
@@ -109,32 +167,34 @@ class SearchService {
     } catch (err) {
       // fallback regex nhẹ
       const regex = new RegExp(`${escapeRegex(safe)}`, "i");
-      const [tracks, artists] = await Promise.all([
+      const albumLimit = Math.min(2, Math.max(1, Math.floor(limit / 3)));
+      const [tracks, artists, albums] = await Promise.all([
         Track.find({
           title: regex,
           isPublic: true,
           status: "ready",
           isDeleted: false,
         })
-          .select("title slug")
+          .select("title slug coverImage")
+          .sort({ playCount: -1 })
           .limit(limit)
           .lean(),
-        Artist.find({ name: regex }).select("name slug").limit(limit).lean(),
+        Artist.find({ name: regex, isActive: true, isDeleted: false })
+          .select("name slug avatar")
+          .sort({ totalFollowers: -1 })
+          .limit(limit)
+          .lean(),
+        Album.find({ title: regex, isPublic: true, isDeleted: false })
+          .select("title slug coverImage")
+          .sort({ playCount: -1 })
+          .limit(albumLimit)
+          .lean(),
       ]);
-      return [
-        ...(tracks as any[]).map((t) => ({
-          id: t._id,
-          label: t.title,
-          slug: t.slug,
-          type: "track",
-        })),
-        ...(artists as any[]).map((a) => ({
-          id: a._id,
-          label: a.name,
-          slug: a.slug,
-          type: "artist",
-        })),
-      ].slice(0, limit);
+      const result = mapSuggestions(tracks as any[], artists as any[], albums as any[]);
+      cacheRedis
+        .setex(cacheKey, SUGGEST_CACHE_TTL, JSON.stringify(result))
+        .catch(() => {});
+      return result;
     }
   };
 
@@ -332,7 +392,7 @@ class SearchService {
         pipeline.push({ $match: { isActive: true, isDeleted: false } });
       } else if (type === "playlist") {
         pipeline.push({
-          $match: { visibility: "public", isDeleted: false, isSystem: true },
+          $match: { visibility: "public", isDeleted: false },
         });
       } else if (type === "genre") {
         pipeline.push({
@@ -368,6 +428,7 @@ class SearchService {
           ...(type === "genre" && {
             name: 1,
             image: 1,
+            color: 1,
             trackCount: 1,
           }),
           ...(type === "playlist" && {
@@ -384,7 +445,7 @@ class SearchService {
         return this.fallbackRegex(Model, keyword, limit, type);
       }
 
-      // Populate artist ở ngoài aggregate (nhẹ hơn $lookup trong aggregate)
+      // Populate artist/album ở ngoài aggregate (nhẹ hơn $lookup trong aggregate)
       let populated: any[] = docs;
       if (type === "track" || type === "album") {
         populated = await Model.populate(docs, {
@@ -393,10 +454,10 @@ class SearchService {
         });
       }
       if (type === "track") {
-        populated = await Model.populate(populated, {
-          path: "featuringArtists",
-          select: "name slug",
-        });
+        populated = await Model.populate(populated, [
+          { path: "featuringArtists", select: "name slug" },
+          { path: "album", select: "title slug" },
+        ]);
       }
       // Xử lý highlight ở backend → FE chỉ việc render innerHTML
       return populated.map((doc: any) => ({
@@ -459,32 +520,45 @@ class SearchService {
 
     if (type === "track") {
       result = await base
+        .select(TRACK_SELECT)
         .populate("artist", "name slug")
         .populate("featuringArtists", "name slug")
+        .populate("album", "title slug")
         .sort({ playCount: -1 })
         .limit(limit)
         .lean();
     } else if (type === "artist") {
-      result = await base.sort({ totalFollowers: -1 }).limit(limit).lean();
+      result = await base
+        .select("name slug avatar totalFollowers")
+        .sort({ totalFollowers: -1 })
+        .limit(limit)
+        .lean();
     } else if (type === "album") {
       result = await base
+        .select("title slug coverImage releaseYear artist totalTracks")
         .populate("artist", "name slug")
         .sort({ playCount: -1 })
         .limit(limit)
         .lean();
     } else if (type === "playlist") {
-      result = await base.sort({ playCount: -1 }).limit(limit).lean();
+      result = await base
+        .select("title slug coverImage totalTracks")
+        .sort({ playCount: -1 })
+        .limit(limit)
+        .lean();
     } else if (type === "genre") {
-      result = await base.sort({ trackCount: -1 }).limit(limit).lean();
+      result = await base
+        .select("name slug image color trackCount")
+        .sort({ trackCount: -1 })
+        .limit(limit)
+        .lean();
     } else {
       result = await base.limit(limit).lean();
     }
 
     return result.map((doc: any) => {
       const fieldVal = doc[nameField] || "";
-      const escapedQuery = escapeRegex(keyword);
-      const highlightRegex = new RegExp(`(${escapedQuery})`, "gi");
-      const highlightHtml = fieldVal.replace(highlightRegex, "<mark>$1</mark>");
+      const highlightHtml = buildSafeHighlightHtml(fieldVal, keyword);
       return { ...doc, highlightHtml };
     });
   }

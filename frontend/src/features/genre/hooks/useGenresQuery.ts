@@ -57,7 +57,7 @@ export const useGenresByAdminQuery = (params: GenreAdminFilterParams) => {
   });
 };
 // 3. Hook lấy danh sách thể loại đang trending (Dùng cho homepage)
-export const useTrendingGenres = (limit = APP_CONFIG.HOME_PAGE_LIMIT) => {
+export const useTrendingGenres = (limit: number = APP_CONFIG.HOME_PAGE_LIMIT) => {
   const params: GenreFilterParams = {
     page: 1,
     limit: limit,

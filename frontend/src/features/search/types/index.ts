@@ -30,6 +30,7 @@ export interface SuggestItem {
   label: string; // Title hoặc Name
   slug: string;
   type: "track" | "artist" | "album" | "genre";
+  image?: string;
 }
 
 // --- Top Result Union Type ---
@@ -101,13 +102,13 @@ export const SPRING_MEDIUM = {
 } as const;
 
 export const fadeUp = {
-  hidden: { opacity: 0, y: 12 },
+  hidden: { opacity: 0, y: 10 },
   visible: (i = 0) => ({
     opacity: 1,
     y: 0,
-    transition: { ...SPRING_MEDIUM, delay: i * 0.045 },
+    transition: { ...SPRING_MEDIUM, delay: Math.min(i * 0.03, 0.24) },
   }),
-  exit: { opacity: 0, y: -8, transition: { duration: 0.15 } },
+  exit: { opacity: 0, y: -6, transition: { duration: 0.14 } },
 };
 
 export const staggerContainer = {

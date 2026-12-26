@@ -32,6 +32,10 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Flame,
+  TrendingUp,
+  History,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -56,7 +60,12 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAppSelector } from "@/store/hooks";
 import { UserProfile } from "@/features/user";
 import AiHubButton from "@/features/ai/components/AiHubButton";
-import { useSearchSuggestions } from "@/features/search/hooks/useSearch";
+import {
+  useSearchSuggestions,
+  useTrendingSearches,
+} from "@/features/search/hooks/useSearch";
+import { useSearchHistory } from "@/features/search/hooks/useSearchHistory";
+import { TRENDING_FALLBACK, type SuggestItem } from "@/features/search/types";
 import SuggestionDropdown from "@/features/search/components/SuggestionDropdown";
 import {
   useTour,
@@ -506,7 +515,7 @@ const DesktopNav = memo<{
           type="button"
           onClick={handleScrollLeft}
           aria-label="Cuộn sang trái"
-          className="absolute left-1 z-30 flex size-6 items-center justify-center rounded-full bg-background/95 dark:bg-zinc-900/95 text-foreground shadow-md border border-border/60 hover:scale-110 active:scale-95 transition-transform"
+          className="absolute left-1 z-30 flex size-6 items-center justify-center rounded-full bg-card/95 text-foreground shadow-md border border-border/60 hover:scale-110 active:scale-95 transition-transform"
         >
           <ChevronLeft className="size-3.5" aria-hidden="true" />
         </button>
@@ -577,7 +586,7 @@ const DesktopNav = memo<{
           type="button"
           onClick={handleScrollRight}
           aria-label="Cuộn sang phải"
-          className="absolute right-1 z-30 flex size-6 items-center justify-center rounded-full bg-background/95 dark:bg-zinc-900/95 text-foreground shadow-md border border-border/60 hover:scale-110 active:scale-95 transition-transform"
+          className="absolute right-1 z-30 flex size-6 items-center justify-center rounded-full bg-card/95 text-foreground shadow-md border border-border/60 hover:scale-110 active:scale-95 transition-transform"
         >
           <ChevronRight className="size-3.5" aria-hidden="true" />
         </button>
@@ -603,7 +612,10 @@ const DesktopSearchBar = memo<{
   const formRef = useRef<HTMLFormElement>(null);
   const navigate = useNavigate();
 
-  const { data: suggestionsData, isFetching: isSuggesting } = useSearchSuggestions(value);
+  const { data: suggestionsData, isFetching: isSuggesting } = useSearchSuggestions(
+    value,
+    showSuggestions,
+  );
   const suggestions = suggestionsData ?? [];
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -621,15 +633,31 @@ const DesktopSearchBar = memo<{
   }, []);
 
   const handleSuggestionSelect = useCallback(
-    (item: { label: string; slug: string; type: string }) => {
+    (item: SuggestItem) => {
       onChange(item.label);
       setShowSuggestions(false);
       setSuggestionIndex(-1);
       if (item.type === "artist") {
         navigate(`/artists/${item.slug}`);
+      } else if (item.type === "album") {
+        navigate(`/albums/${item.slug}`);
+      } else if (item.type === "genre") {
+        navigate(`/genres/${item.slug}`);
+      } else if (item.type === "track" && item.id) {
+        navigate(`/tracks/${item.id}`);
       } else {
         navigate(`/search?q=${encodeURIComponent(item.label)}`);
       }
+    },
+    [onChange, navigate],
+  );
+
+  const handleSearchAll = useCallback(
+    (term: string) => {
+      onChange(term);
+      setShowSuggestions(false);
+      setSuggestionIndex(-1);
+      navigate(`/search?q=${encodeURIComponent(term)}`);
     },
     [onChange, navigate],
   );
@@ -667,16 +695,16 @@ const DesktopSearchBar = memo<{
         setShowSuggestions(false);
       }}
       role="search"
-      aria-label="Search music"
+      aria-label="Tìm kiếm âm nhạc"
       data-tour="nav-search"
       className="relative hidden lg:flex items-center group w-[220px] xl:w-[280px]"
     >
       <Search
-        className="absolute left-3.5 size-4 text-muted-foreground/60 group-focus-within:text-primary transition-colors z-10 pointer-events-none"
+        className="absolute left-3.5 size-4 text-muted-foreground/70 group-focus-within:text-primary transition-colors z-10 pointer-events-none"
         aria-hidden="true"
       />
       <Input
-        type="search"
+        type="text"
         placeholder="Tìm kiếm nhạc..."
         value={value}
         onChange={(e) => {
@@ -688,37 +716,46 @@ const DesktopSearchBar = memo<{
           if (value.trim().length >= 2) setShowSuggestions(true);
         }}
         onKeyDown={handleKeyDown}
-        aria-label="Search"
+        aria-label="Tìm kiếm bài hát, nghệ sĩ, album"
         className={cn(
-          "pl-10 pr-4 h-9 rounded-full w-full",
-          "bg-muted/60 border-border/50",
-          "text-[13px] font-medium placeholder:text-muted-foreground/50",
-          "focus-visible:bg-background focus-visible:border-primary/40",
-          "focus-visible:ring-2 focus-visible:ring-primary/15",
+          "pl-10 pr-9 h-9 rounded-full w-full",
+          "bg-surface-1 border-border/60 text-foreground",
+          "text-[13px] font-medium placeholder:text-muted-foreground/60",
+          "focus-visible:bg-background focus-visible:border-primary/50",
+          "focus-visible:ring-2 focus-visible:ring-primary/20",
           "transition-all duration-200",
         )}
       />
 
-      {/* Autocomplete dropdown */}
+      {value && (
+        <button
+          type="button"
+          onClick={() => {
+            onChange("");
+            setShowSuggestions(false);
+            setSuggestionIndex(-1);
+          }}
+          aria-label="Xóa từ khóa"
+          className="absolute right-2.5 size-5 rounded-full flex items-center justify-center text-muted-foreground hover:bg-surface-2 hover:text-foreground transition-colors z-10"
+        >
+          <X className="size-3" aria-hidden="true" />
+        </button>
+      )}
+
+      {/* Autocomplete dropdown (positioned once — no double absolute offset) */}
       <AnimatePresence>
         {showSuggestions && value.trim().length >= 2 && (
-          <motion.div
-            ref={dropdownRef}
-            key="autocomplete-dropdown"
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ type: "spring", stiffness: 400, damping: 30 }}
-            className="absolute top-[calc(100%+6px)] left-0 w-[120%] xl:w-full z-50"
-          >
+          <div ref={dropdownRef}>
             <SuggestionDropdown
               suggestions={suggestions}
               isLoading={isSuggesting && suggestions.length === 0}
               query={value}
               onSelect={handleSuggestionSelect}
+              onSearchAll={handleSearchAll}
               activeIndex={suggestionIndex}
+              className="w-[130%] xl:w-[115%] left-auto right-0"
             />
-          </motion.div>
+          </div>
         )}
       </AnimatePresence>
     </form>
@@ -819,23 +856,37 @@ const MobileSearchOverlay = memo<{
   const navigate = useNavigate();
   const { data: suggestionsData, isFetching: isSuggesting } = useSearchSuggestions(value);
   const suggestions = suggestionsData ?? [];
+  const { recentSearches, saveToHistory, removeHistoryItem, clearAllHistory } =
+    useSearchHistory();
+  const { data: trendingData } = useTrendingSearches(8);
+  const trending = trendingData?.length ? trendingData : TRENDING_FALLBACK;
+
+  const handleQuickTerm = useCallback(
+    (term: string) => {
+      onChange(term);
+      saveToHistory(term);
+      navigate(`/search?q=${encodeURIComponent(term)}`);
+      onClose();
+    },
+    [onChange, saveToHistory, navigate, onClose],
+  );
 
   return (
     <motion.div
       role="dialog"
       aria-modal="true"
-      aria-label="Search"
+      aria-label="Tìm kiếm"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.18 }}
       className="fixed inset-0 z-[60] bg-background/96 backdrop-blur-2xl flex flex-col lg:hidden"
     >
-      <div className="flex items-center gap-3 px-4 pt-4 pb-3 border-b border-border/40">
+      <div className="flex items-center gap-3 px-4 pt-4 pb-3 border-b border-border/50">
         <form
           onSubmit={onSubmit}
           role="search"
-          aria-label="Search"
+          aria-label="Tìm kiếm"
           className="flex-1 relative"
         >
           <Search
@@ -844,17 +895,17 @@ const MobileSearchOverlay = memo<{
           />
           <Input
             ref={focusRef}
-            type="search"
+            type="text"
             placeholder="Tìm nhạc, nghệ sĩ, album..."
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            aria-label="Search"
+            aria-label="Tìm kiếm bài hát, nghệ sĩ, album"
             className={cn(
               "pl-11 pr-12 h-12 rounded-2xl w-full",
-              "bg-muted/60 border-border/50 text-base font-medium",
-              "placeholder:text-muted-foreground/50",
+              "bg-surface-1 border-border/60 text-base font-medium text-foreground",
+              "placeholder:text-muted-foreground/60",
               "focus-visible:bg-background focus-visible:border-primary/50",
-              "focus-visible:ring-2 focus-visible:ring-primary/15",
+              "focus-visible:ring-2 focus-visible:ring-primary/20",
             )}
           />
           <AnimatePresence>
@@ -862,12 +913,12 @@ const MobileSearchOverlay = memo<{
               <motion.button
                 type="button"
                 onClick={() => onChange("")}
-                aria-label="Clear"
+                aria-label="Xóa từ khóa"
                 initial={{ scale: 0, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0, opacity: 0 }}
                 transition={SP_ICON}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-surface-2 transition-colors"
               >
                 <X className="size-4" aria-hidden="true" />
               </motion.button>
@@ -879,10 +930,18 @@ const MobileSearchOverlay = memo<{
                 suggestions={suggestions}
                 isLoading={isSuggesting && suggestions.length === 0}
                 query={value}
+                onSearchAll={handleQuickTerm}
                 onSelect={(item) => {
                   onChange(item.label);
+                  saveToHistory(item.label);
                   if (item.type === "artist") {
                     navigate(`/artists/${item.slug}`);
+                  } else if (item.type === "album") {
+                    navigate(`/albums/${item.slug}`);
+                  } else if (item.type === "genre") {
+                    navigate(`/genres/${item.slug}`);
+                  } else if (item.type === "track" && item.id) {
+                    navigate(`/tracks/${item.id}`);
                   } else {
                     navigate(`/search?q=${encodeURIComponent(item.label)}`);
                   }
@@ -901,16 +960,64 @@ const MobileSearchOverlay = memo<{
           Huỷ
         </button>
       </div>
-      <div className="flex-1 flex flex-col items-center justify-center gap-3 pb-20">
-        <div
-          className="size-14 rounded-2xl bg-muted/60 flex items-center justify-center"
-          aria-hidden="true"
-        >
-          <Mic2 className="size-7 text-muted-foreground/50" />
+      <div className="flex-1 overflow-y-auto px-4 py-6 space-y-8">
+        {recentSearches.length > 0 && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-overline text-muted-foreground">
+                <Clock className="size-3.5 text-primary" aria-hidden="true" />
+                Gần đây
+              </span>
+              <button
+                type="button"
+                onClick={clearAllHistory}
+                className="text-xs font-semibold text-muted-foreground hover:text-destructive transition-colors"
+              >
+                Xóa tất cả
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {recentSearches.map((term) => (
+                <div
+                  key={term}
+                  onClick={() => handleQuickTerm(term)}
+                  className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 rounded-full bg-card border border-border/70 text-sm font-medium text-foreground cursor-pointer"
+                >
+                  <History className="size-3 text-muted-foreground" aria-hidden="true" />
+                  <span>{term}</span>
+                  <button
+                    type="button"
+                    aria-label={`Xóa "${term}"`}
+                    onClick={(e) => removeHistoryItem(e, term)}
+                    className="size-5 rounded-full flex items-center justify-center text-muted-foreground hover:bg-surface-2"
+                  >
+                    <X className="size-3" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="space-y-3">
+          <span className="inline-flex items-center gap-1.5 text-overline text-muted-foreground">
+            <Flame className="size-3.5 text-primary" aria-hidden="true" />
+            Đang thịnh hành
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {trending.map((term) => (
+              <button
+                key={term}
+                type="button"
+                onClick={() => handleQuickTerm(term)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-card border border-border/70 text-sm font-semibold text-foreground hover:border-primary/45 hover:text-primary transition-colors"
+              >
+                <TrendingUp className="size-3.5 text-primary" aria-hidden="true" />
+                {term}
+              </button>
+            ))}
+          </div>
         </div>
-        <p className="text-sm text-muted-foreground/60 font-medium">
-          Nhập để tìm bài hát, nghệ sĩ hay album
-        </p>
       </div>
     </motion.div>
   );
@@ -988,7 +1095,7 @@ const MobileDrawer: FC<MobileDrawerProps> = memo(
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           onClick={onClose}
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-40 bg-overlay/50 backdrop-blur-sm md:hidden"
           aria-hidden="true"
         />
 

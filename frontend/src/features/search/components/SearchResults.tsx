@@ -1,4 +1,4 @@
-import React, { useCallback } from "react";
+import { memo, useCallback } from "react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { useContextSheet } from "@/app/provider/SheetProvider";
@@ -8,7 +8,6 @@ import {
   SearchGenre,
   SearchPlaylist,
   SearchTab,
-  SPRING_MEDIUM,
   staggerContainer,
 } from "@/features/search";
 import { ITrack } from "@/features/track";
@@ -36,7 +35,7 @@ interface Props {
   switchTab: (tab: SearchTab) => void;
 }
 
-function SearchResults({
+const SearchResults = memo(function SearchResults({
   searchResult,
   activeTab,
   tabDir,
@@ -64,11 +63,9 @@ function SearchResults({
   return (
     <motion.div
       key={`results-${activeTab}`}
-      custom={tabDir}
-      initial={{ opacity: 0, x: tabDir * 20 }}
+      initial={{ opacity: 0, x: tabDir * 12 }}
       animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: tabDir * -20 }}
-      transition={SPRING_MEDIUM}
+      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       className="space-y-10 mt-2"
     >
       {/* ── TRACKS + TOP RESULT ─────────────────────────────────────────── */}
@@ -93,10 +90,11 @@ function SearchResults({
           )}
 
           {tracks.length > 0 && (
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1 min-w-0">
               <SectionHeader
                 title="Bài hát"
-                showMore={activeTab === "all" && tracks.length > 4}
+                count={tracks.length}
+                showMore={activeTab === "all" && tracks.length > 5}
                 onMore={() => switchTab("track")}
               />
               <motion.div
@@ -120,7 +118,9 @@ function SearchResults({
                       isActive={currentTrackId === track._id}
                       isLoadingThis={loadingId === track._id}
                       highlightHtml={track.highlightHtml}
-                      onPlay={(e) => handlePlayTrack(e!, track)}
+                      onPlay={(e) => {
+                        if (e) handlePlayTrack(e, track);
+                      }}
                       onMore={(e) => {
                         e.stopPropagation();
                         handleMoreOptions(track);
@@ -135,33 +135,34 @@ function SearchResults({
       )}
 
       {/* ── ARTISTS ─────────────────────────────────────────────────────── */}
-      {(activeTab === "all" || activeTab === "artist") &&
-        artists.length > 0 && (
-          <div>
-            <SectionHeader
-              title="Nghệ sĩ"
-              showMore={activeTab === "all" && artists.length > 6}
-              onMore={() => switchTab("artist")}
-            />
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-              {(activeTab === "all" ? artists.slice(0, 6) : artists).map(
-                (artist: SearchArtist) => (
-                  <SearchArtistCard
-                    key={artist._id}
-                    artist={artist}
-                    onClick={() => handleResultClick(`/artists/${artist.slug}`)}
-                  />
-                ),
-              )}
-            </div>
+      {(activeTab === "all" || activeTab === "artist") && artists.length > 0 && (
+        <section>
+          <SectionHeader
+            title="Nghệ sĩ"
+            count={artists.length}
+            showMore={activeTab === "all" && artists.length > 6}
+            onMore={() => switchTab("artist")}
+          />
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+            {(activeTab === "all" ? artists.slice(0, 6) : artists).map(
+              (artist: SearchArtist) => (
+                <SearchArtistCard
+                  key={artist._id}
+                  artist={artist}
+                  onClick={() => handleResultClick(`/artists/${artist.slug}`)}
+                />
+              ),
+            )}
           </div>
-        )}
+        </section>
+      )}
 
       {/* ── ALBUMS ──────────────────────────────────────────────────────── */}
       {(activeTab === "all" || activeTab === "album") && albums.length > 0 && (
-        <div>
+        <section>
           <SectionHeader
-            title="Đĩa nhạc"
+            title="Album"
+            count={albums.length}
             showMore={activeTab === "all" && albums.length > 5}
             onMore={() => switchTab("album")}
           />
@@ -176,15 +177,16 @@ function SearchResults({
               ),
             )}
           </div>
-        </div>
+        </section>
       )}
 
       {/* ── PLAYLISTS ───────────────────────────────────────────────────── */}
       {(activeTab === "all" || activeTab === "playlist") &&
         playlists.length > 0 && (
-          <div>
+          <section>
             <SectionHeader
               title="Danh sách phát"
+              count={playlists.length}
               showMore={activeTab === "all" && playlists.length > 5}
               onMore={() => switchTab("playlist")}
             />
@@ -199,14 +201,15 @@ function SearchResults({
                 ),
               )}
             </div>
-          </div>
+          </section>
         )}
 
       {/* ── GENRES ──────────────────────────────────────────────────────── */}
       {(activeTab === "all" || activeTab === "genre") && genres.length > 0 && (
-        <div>
+        <section>
           <SectionHeader
             title="Thể loại"
+            count={genres.length}
             showMore={activeTab === "all" && genres.length > 5}
             onMore={() => switchTab("genre")}
           />
@@ -221,9 +224,10 @@ function SearchResults({
               ),
             )}
           </div>
-        </div>
+        </section>
       )}
     </motion.div>
   );
-}
+});
+
 export default SearchResults;

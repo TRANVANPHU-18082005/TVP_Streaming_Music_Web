@@ -11,9 +11,8 @@ import {
   TrendingResponse,
   SuggestItem,
 } from "../types";
-import { handleError } from "@/utils/handleError";
 
-const EMPTY_SEARCH_DATA: SearchData = {
+export const EMPTY_SEARCH_DATA: SearchData = {
   topResult: null,
   tracks: [],
   artists: [],
@@ -22,47 +21,43 @@ const EMPTY_SEARCH_DATA: SearchData = {
   genres: [],
 };
 
+export const VALID_QUERY_REGEX = /[\p{L}\p{N}]/u;
+
 export const searchApi = {
   /**
    * 1. FULL SEARCH
-   * Axios return: { data: { status, data: SearchData } }
+   * Để lỗi bubble lên React Query để QueryErrorResult & nút Thử lại hoạt động đúng.
    */
   search: async (params: SearchInput): Promise<SearchData> => {
-    if (!params.q?.trim()) return EMPTY_SEARCH_DATA;
+    const trimmed = params.q?.trim() || "";
+    if (!trimmed || !VALID_QUERY_REGEX.test(trimmed)) return EMPTY_SEARCH_DATA;
 
-    try {
-      // Ở đây ta dùng SearchResponse để cast cho toàn bộ body trả về từ API
-      const response = await api.get<SearchResponse>("/search", {
-        params: {
-          ...params,
-          q: params.q.trim(),
-        },
-      });
+    const response = await api.get<SearchResponse>("/search", {
+      params: {
+        ...params,
+        q: trimmed,
+      },
+    });
 
-      // Theo cấu trúc BaseSearchResponse, dữ liệu nằm trong response.data.data
-      return response.data.data || EMPTY_SEARCH_DATA;
-    } catch (error) {
-      handleError(error, "Lỗi khi tìm kiếm tổng hợp");
-      return EMPTY_SEARCH_DATA;
-    }
+    return response.data.data || EMPTY_SEARCH_DATA;
   },
 
   /**
    * 2. SUGGEST (Autocomplete)
-   * Axios return: { data: { status, data: SuggestItem[] } }
    */
   suggest: async (params: SuggestInput): Promise<SuggestItem[]> => {
-    if (!params.q?.trim()) return [];
+    const trimmed = params.q?.trim() || "";
+    if (trimmed.length < 2 || !VALID_QUERY_REGEX.test(trimmed)) return [];
 
     try {
       const response = await api.get<SuggestResponse>("/search/suggest", {
         params: {
-          q: params.q.trim(),
-          limit: params.limit || 5,
+          q: trimmed,
+          limit: params.limit || 6,
         },
       });
       return response.data.data || [];
-    } catch (error) {
+    } catch {
       // Im lặng khi lỗi suggest để không gián đoạn trải nghiệm gõ
       return [];
     }
@@ -70,7 +65,6 @@ export const searchApi = {
 
   /**
    * 3. TRENDING
-   * Axios return: { data: { status, data: string[] } }
    */
   getTrending: async (params?: TrendingInput): Promise<string[]> => {
     try {
@@ -80,8 +74,7 @@ export const searchApi = {
         },
       });
       return response.data.data || [];
-    } catch (error) {
-      console.error("[SearchApi] Trending error:", error);
+    } catch {
       return [];
     }
   },

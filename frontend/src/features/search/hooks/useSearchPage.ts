@@ -52,24 +52,40 @@ export function useSearchPage() {
     if (!query) setActiveTab("all");
   }, [query]);
 
-  // 🚀 TỐI ƯU 2: HIỆU ỨNG DEBOUNCE - Trì hoãn cập nhật URL 350ms để gom request mạng
+  // ── Debounce 280ms trước khi đồng bộ lên URL ──────────────────────────────
   useEffect(() => {
-    // Nếu chữ trong ô input trùng với query trên URL thì không làm gì cả
-    if (localInput.trim() === query) return;
+    const trimmed = localInput.trim();
+    if (trimmed === query) return;
 
     const timer = setTimeout(() => {
-      if (localInput.trim()) {
-        setSearchParams({ q: localInput }, { replace: true });
+      if (trimmed) {
+        setSearchParams({ q: trimmed }, { replace: true });
       } else {
         setSearchParams({});
       }
-    }, 350); // Khoảng thời gian vàng cho trải nghiệm tìm kiếm mượt mà
+    }, 280);
 
     return () => clearTimeout(timer);
   }, [localInput, query, setSearchParams]);
 
-  // ── Luồng gọi dữ liệu chính thống ────────────────────────────────────────────
-  const { data, isLoading, isError, error, refetch } = useSearch(query);
+  // ── Phím tắt "/" để focus nhanh vào ô tìm kiếm ───────────────────────────
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || target?.isContentEditable) {
+        return;
+      }
+      e.preventDefault();
+      inputRef.current?.focus();
+    };
+    window.addEventListener("keydown", onGlobalKey);
+    return () => window.removeEventListener("keydown", onGlobalKey);
+  }, []);
+
+  // ── Luồng gọi dữ liệu chính thống ─────────────────────────────────────────
+  const { data, isLoading, isFetching, isError, error, refetch } = useSearch(query);
 
   const trackIds = useMemo(
     () => data?.tracks.map((t) => t._id) ?? [],
@@ -134,14 +150,39 @@ export function useSearchPage() {
     [],
   );
 
+  const clearSearch = useCallback(() => {
+    setLocalInput("");
+    setSearchParams({});
+    setActiveTab("all");
+    setShowSuggestions(false);
+    setSuggestionIndex(-1);
+    inputRef.current?.focus();
+  }, [setSearchParams]);
+
   const handleSuggestionSelect = useCallback(
-    (item: { label: string; slug: string; type: string }) => {
-      setLocalInput(item.label);
-      setSearchParams({ q: item.label }); // Ăn ngay lập tức không cần đợi debounce
+    (item: SuggestItem) => {
       saveToHistory(item.label);
       setShowSuggestions(false);
       setSuggestionIndex(-1);
-      if (item.type === "artist") navigate(`/artists/${item.slug}`);
+
+      if (item.type === "artist") {
+        navigate(`/artists/${item.slug}`);
+        return;
+      }
+      if (item.type === "album") {
+        navigate(`/albums/${item.slug}`);
+        return;
+      }
+      if (item.type === "genre") {
+        navigate(`/genres/${item.slug}`);
+        return;
+      }
+      if (item.type === "track" && item.id) {
+        navigate(`/tracks/${item.id}`);
+        return;
+      }
+      setLocalInput(item.label);
+      setSearchParams({ q: item.label });
     },
     [setSearchParams, saveToHistory, navigate],
   );
@@ -172,7 +213,7 @@ export function useSearchPage() {
       }
       if (e.key === "Enter" && localInput.trim()) {
         saveToHistory(localInput);
-        setSearchParams({ q: localInput }); // Thực thi tìm kiếm ngay lập tức khi nhấn Enter
+        setSearchParams({ q: localInput.trim() });
         setShowSuggestions(false);
       }
       if (e.key === "Escape") {
@@ -187,6 +228,7 @@ export function useSearchPage() {
       saveToHistory,
       setSearchParams,
       handleSuggestionSelect,
+      clearSearch,
     ],
   );
 
@@ -200,15 +242,6 @@ export function useSearchPage() {
     },
     [setSearchParams, saveToHistory],
   );
-
-  const clearSearch = useCallback(() => {
-    setLocalInput("");
-    setSearchParams({});
-    setActiveTab("all");
-    setShowSuggestions(false);
-    setSuggestionIndex(-1);
-    inputRef.current?.focus();
-  }, [setSearchParams]);
 
   const handleResultClick = useCallback(
     (url: string) => {
@@ -328,6 +361,7 @@ export function useSearchPage() {
     clearAllHistory,
     searchResult,
     isLoading,
+    isFetching,
     isError,
     searchError: error,
     refetchSearch: refetch,

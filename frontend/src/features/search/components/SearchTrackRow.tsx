@@ -1,7 +1,7 @@
 import React from "react";
 import { motion } from "framer-motion";
 import { MoreHorizontal } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { formatDuration } from "@/utils/track-helper";
 import PlayCell from "@/features/track/components/PlayCell";
@@ -32,21 +32,26 @@ const SearchTrackRow = React.memo(
     onMore,
     highlightHtml,
   }: TrackRowProps) => {
-    const navigate = useNavigate();
-
     return (
       <motion.div
         custom={index}
         variants={fadeUp}
+        onClick={onPlay}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onPlay();
+          }
+        }}
         className={cn(
           "group relative flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer",
-          "transition-colors duration-150",
+          "border border-transparent transition-colors duration-150",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           isActive
-            ? "bg-[hsl(var(--primary)/0.07)] hover:bg-[hsl(var(--primary)/0.1)]"
-            : "",
-          isCurrentPlaying
-            ? "dark:bg-primary/10 bg-primary/8 shadow-sm"
-            : "dark:hover:bg-white/[0.05] hover:bg-black/[0.04]",
+            ? "bg-primary/10 border-primary/20 hover:bg-primary/15"
+            : "hover:bg-surface-2/80",
         )}
       >
         {isCurrentPlaying && (
@@ -76,44 +81,51 @@ const SearchTrackRow = React.memo(
         />
 
         <div className="flex-1 min-w-0">
-          <p
-            onClick={() => navigate(`/tracks/${track._id}`)}
+          <Link
+            to={`/tracks/${track._id}`}
+            onClick={(e) => e.stopPropagation()}
             className={cn(
-              "text-[13.5px] font-bold truncate leading-tight transition-colors",
+              "block text-sm font-bold truncate leading-tight transition-colors hover:underline",
               isActive
                 ? "text-primary"
-                : "dark:text-white/90 text-gray-900 group-hover:text-primary",
+                : "text-foreground group-hover:text-primary",
             )}
             dangerouslySetInnerHTML={{ __html: highlightHtml || track.title }}
           />
-          <ArtistDisplay
-            mainArtist={track.artist}
-            featuringArtists={track.featuringArtists}
-            className="text-[11px] flex gap-1 items-center text-(--fp-fg-muted) mt-1 truncate max-w-[200px]"
-          />
+          <div onClick={(e) => e.stopPropagation()} className="min-w-0">
+            <ArtistDisplay
+              mainArtist={track.artist}
+              featuringArtists={track.featuringArtists}
+              className="text-xs flex gap-1 items-center text-muted-foreground mt-0.5 truncate max-w-[240px]"
+            />
+          </div>
         </div>
 
         {track.album?.slug ? (
-          <Link to={`/albums/${track.album.slug}`}>
-            <p className="hidden md:block text-[12px] dark:text-white/30 text-gray-400 truncate max-w-[140px] shrink-0 px-4">
-              {track.album.title || "Single"}
-            </p>
+          <Link
+            to={`/albums/${track.album.slug}`}
+            onClick={(e) => e.stopPropagation()}
+            className="hidden md:block text-xs text-muted-foreground hover:text-foreground hover:underline truncate max-w-[150px] shrink-0 px-3 transition-colors"
+          >
+            {track.album.title || "Single"}
           </Link>
         ) : (
-          <p className="hidden md:block text-[12px] dark:text-white/30 text-gray-400 truncate max-w-[140px] shrink-0 px-4">
+          <span className="hidden md:block text-xs text-muted-foreground/70 truncate max-w-[150px] shrink-0 px-3">
             Single
-          </p>
+          </span>
         )}
 
         <div className="flex items-center gap-2 shrink-0">
-          <span className="hidden sm:block text-[11px] font-mono dark:text-white/30 text-gray-400 tabular-nums">
+          <span className="hidden sm:block text-xs font-mono text-muted-foreground tabular-nums">
             {formatDuration(track.duration ?? 0)}
           </span>
           <button
+            type="button"
+            aria-label="Tùy chọn bài hát"
             onClick={onMore}
-            className="opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-full dark:hover:bg-white/10 hover:bg-black/5 text-gray-400 hover:text-primary"
+            className="opacity-100 md:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity p-1.5 rounded-full text-muted-foreground hover:bg-surface-2 hover:text-primary"
           >
-            <MoreHorizontal className="size-4" />
+            <MoreHorizontal className="size-4" aria-hidden="true" />
           </button>
         </div>
       </motion.div>
