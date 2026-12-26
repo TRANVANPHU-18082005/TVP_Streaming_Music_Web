@@ -20,6 +20,7 @@ import {
   FileText,
   Video,
   Sparkles,
+  AudioWaveform,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -63,6 +64,8 @@ interface TrackTableRowProps {
   retryLyrics: (trackId: string) => void;
   retryKaraoke: (trackId: string) => void;
   retryMood: (trackId: string) => void;
+  retryAi?: (trackId: string) => void;
+  onAnalyzeAi?: (track: ITrack) => void;
 }
 
 // ─── Equalizer animation (CSS-in-JS for isolation) ───────────────────────────
@@ -241,6 +244,8 @@ export const TrackTableRow = memo(
     retryLyrics,
     retryKaraoke,
     retryMood,
+    retryAi,
+    onAnalyzeAi,
   }: TrackTableRowProps) => {
     const [isRetrying, setIsRetrying] = useState(false);
 
@@ -324,9 +329,25 @@ export const TrackTableRow = memo(
       (e: React.MouseEvent) => {
         e.stopPropagation();
         navigator.clipboard.writeText(track._id);
-        toast.success("Track ID copied");
+        toast.success("Đã sao chép mã bài hát");
       },
       [track._id],
+    );
+
+    const handleAnalyzeAi = useCallback(
+      (e: React.MouseEvent) => {
+        e.stopPropagation();
+        onAnalyzeAi?.(track);
+      },
+      [onAnalyzeAi, track],
+    );
+
+    const handleRetryAi = useCallback(
+      (e: React.MouseEvent) => {
+        e.stopPropagation();
+        retryAi?.(track._id);
+      },
+      [retryAi, track._id],
     );
 
     const handleSelect = useCallback(
@@ -380,7 +401,7 @@ export const TrackTableRow = memo(
           <Checkbox
             checked={isSelected}
             onCheckedChange={handleSelect}
-            aria-label={`Select ${track.title}`}
+            aria-label={`Chọn ${track.title}`}
             className="transition-transform active:scale-90"
           />
         </TableCell>
@@ -428,17 +449,17 @@ export const TrackTableRow = memo(
               </p>
               <div className="mt-1 flex flex-wrap gap-2 items-center">
                 {!track.isPublic && (
-                  <Badge className="text-[10px] font-semibold px-2 py-1 rounded-full bg-muted/80 text-muted-foreground">
-                    Private
+                  <Badge className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-surface-2 text-muted-foreground border border-border/60">
+                    Riêng tư
                   </Badge>
                 )}
                 {track.isExplicit && (
-                  <Badge className="text-[10px] font-semibold px-2 py-1 rounded-full bg-destructive/10 text-destructive">
-                    Explicit
+                  <Badge className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-destructive/12 text-destructive border border-destructive/25">
+                    18+
                   </Badge>
                 )}
                 {track.lyricType && track.lyricType !== "none" && (
-                  <Badge className="text-[10px] font-semibold px-2 py-1 rounded-full bg-primary/10 text-primary">
+                  <Badge className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/12 text-primary border border-primary/20">
                     {track.lyricType}
                   </Badge>
                 )}
@@ -446,7 +467,7 @@ export const TrackTableRow = memo(
 
               {/* Artist — visible only on mobile (hidden sm+) */}
               <Link
-                to={`/artist/${track.artist?.slug}`}
+                to={`/artists/${track.artist?.slug || track.artist?._id}`}
                 onClick={(e) => e.stopPropagation()}
                 className={cn(
                   "text-[11px] text-muted-foreground truncate mt-0.5 block sm:hidden",
@@ -521,14 +542,14 @@ export const TrackTableRow = memo(
                     size="icon"
                     variant="ghost"
                     onClick={handleEdit}
-                    aria-label="Edit track"
+                    aria-label="Chỉnh sửa bài hát"
                     className="size-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-all"
                   >
                     <Edit className="size-3.5" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent side="bottom" className="text-xs">
-                  Edit track
+                  Chỉnh sửa bài hát
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
@@ -544,7 +565,7 @@ export const TrackTableRow = memo(
                       variant="ghost"
                       onClick={handleFullRetry}
                       disabled={isRetrying}
-                      aria-label="Retry processing"
+                      aria-label="Chạy lại xử lý"
                       className={cn(
                         "size-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-all",
                         isRetrying && "cursor-wait",
@@ -556,7 +577,7 @@ export const TrackTableRow = memo(
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" className="text-xs">
-                    Retry processing
+                    Chạy lại xử lý
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
@@ -567,9 +588,9 @@ export const TrackTableRow = memo(
                 <Button
                   size="icon"
                   variant="ghost"
-                  aria-label="Track options"
+                  aria-label="Tùy chọn bài hát"
                   className={cn(
-                    "size-7 rounded-md opacity-0 group-hover/row:opacity-100",
+                    "size-7 rounded-md opacity-100 md:opacity-0 group-hover/row:opacity-100",
                     "focus-visible:opacity-100 transition-all duration-150",
                     "hover:bg-muted text-muted-foreground hover:text-foreground",
                   )}
@@ -580,58 +601,77 @@ export const TrackTableRow = memo(
               <DropdownMenuContent
                 align="end"
                 sideOffset={4}
-                className="w-44 rounded-xl shadow-elevated border-border/50 bg-popover/95 backdrop-blur-md"
+                className="w-52 rounded-xl shadow-floating border-border/70 bg-popover text-popover-foreground backdrop-blur-md"
               >
                 <DropdownMenuItem
                   onClick={handleEdit}
                   className="gap-2 text-sm cursor-pointer rounded-lg focus:bg-muted"
                 >
                   <Edit className="size-3.5 opacity-70" />
-                  Edit track
+                  Chỉnh sửa bài hát
                 </DropdownMenuItem>
+                {onAnalyzeAi && (
+                  <DropdownMenuItem
+                    onClick={handleAnalyzeAi}
+                    className="gap-2 text-sm cursor-pointer rounded-lg text-primary focus:text-primary focus:bg-primary/10"
+                  >
+                    <AudioWaveform className="size-3.5" />
+                    Xem phân tích AI
+                  </DropdownMenuItem>
+                )}
+                {retryAi && (
+                  <DropdownMenuItem
+                    onClick={handleRetryAi}
+                    className="gap-2 text-sm cursor-pointer rounded-lg focus:bg-muted"
+                  >
+                    <Sparkles className="size-3.5 text-info" />
+                    Chạy lại AI Metadata
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator className="bg-border/50" />
                 <DropdownMenuItem
                   onClick={handleFullRetry}
                   className="gap-2 text-sm cursor-pointer rounded-lg focus:bg-muted"
                 >
                   <RefreshCcw className="size-3.5 opacity-70" />
-                  Retry Full
+                  Chạy lại toàn bộ
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={handleTranscodeRetry}
                   className="gap-2 text-sm cursor-pointer rounded-lg focus:bg-muted"
                 >
                   <RefreshCcw className="size-3.5 opacity-70" />
-                  Retry Transcode
+                  Xử lý lại HLS
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={handleLyricRetry}
                   className="gap-2 text-sm cursor-pointer rounded-lg focus:bg-muted"
                 >
                   <FileText className="size-3.5 opacity-70" />
-                  Retry Lyrics
+                  Tạo lại lời bài hát
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={handleKaraokeRetry}
                   className="gap-2 text-sm cursor-pointer rounded-lg focus:bg-muted"
                 >
                   <Video className="size-3.5 opacity-70" />
-                  Retry Karaoke
+                  Tạo lại Karaoke
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={handleMoodRetry}
                   className="gap-2 text-sm cursor-pointer rounded-lg focus:bg-muted"
                 >
                   <Sparkles className="size-3.5 opacity-70" />
-                  Retry Mood
+                  Gán lại Mood Video
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={handleCopyId}
                   className="gap-2 text-sm cursor-pointer rounded-lg focus:bg-muted"
                 >
                   <Copy className="size-3.5 opacity-70" />
-                  Copy ID
+                  Sao chép ID
                 </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-border/40" />
+                <DropdownMenuSeparator className="bg-border/50" />
                 <DropdownMenuItem
                   onClick={handleDelete}
                   className={cn(
@@ -640,7 +680,7 @@ export const TrackTableRow = memo(
                   )}
                 >
                   <Trash2 className="size-3.5" />
-                  Delete
+                  Xóa bài hát
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

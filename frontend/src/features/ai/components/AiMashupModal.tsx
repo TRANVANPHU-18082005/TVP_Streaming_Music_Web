@@ -1,4 +1,5 @@
 import { memo, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { X, Sparkles, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -14,6 +15,7 @@ interface AiMashupModalProps {
   onClose: () => void;
 }
 
+const PROMPT_MAX = 300;
 const VIBE_PRESETS = [
   "EDM quẩy cuối tuần",
   "Ballad buồn chill",
@@ -76,10 +78,12 @@ const AiMashupModal = memo(({ isOpen, onClose }: AiMashupModalProps) => {
     }
   };
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 sm:p-6">
+        <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -93,11 +97,11 @@ const AiMashupModal = memo(({ isOpen, onClose }: AiMashupModalProps) => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="ai-mashup-modal-title"
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
+            exit={{ opacity: 0, scale: 0.95, y: 12 }}
             className={cn(
-              "relative w-full max-w-lg bg-card text-card-foreground border border-border/70 rounded-3xl shadow-floating overflow-hidden",
+              "relative w-full max-w-lg max-h-[88dvh] bg-card text-card-foreground border border-border/70 rounded-3xl shadow-floating overflow-hidden",
               "flex flex-col",
             )}
           >
@@ -126,7 +130,7 @@ const AiMashupModal = memo(({ isOpen, onClose }: AiMashupModalProps) => {
             </div>
 
             {/* Content */}
-            <div className="flex flex-col p-5 sm:p-6 gap-4">
+            <div className="flex-1 min-h-0 flex flex-col p-4 sm:p-6 gap-4 overflow-y-auto overscroll-contain custom-scrollbar">
               <p className="text-sm text-muted-foreground">
                 Mô tả cảm xúc hoặc thể loại bạn muốn hòa trộn — AI sẽ chọn ra các đoạn nhạc tương thích nhất.
               </p>
@@ -146,15 +150,40 @@ const AiMashupModal = memo(({ isOpen, onClose }: AiMashupModalProps) => {
                 ))}
               </div>
 
-              <textarea
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                disabled={isGenerating}
-                placeholder='Ví dụ: "Một bản mashup EDM quẩy nhiệt tình cuối tuần" hoặc "Nhạc Lofi nhẹ nhàng dễ ngủ"...'
-                className="w-full h-28 p-4 rounded-2xl bg-surface-1/85 border border-border/70 resize-none focus:outline-none focus:ring-2 focus:ring-ring text-sm disabled:opacity-50 transition-all text-foreground placeholder:text-muted-foreground"
-              />
+              <div className="space-y-1.5">
+                <textarea
+                  value={prompt}
+                  maxLength={PROMPT_MAX}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !isGenerating) {
+                      e.preventDefault();
+                      void handleGenerate();
+                    }
+                  }}
+                  disabled={isGenerating}
+                  placeholder='Ví dụ: "Một bản mashup EDM quẩy nhiệt tình cuối tuần" hoặc "Nhạc Lofi nhẹ nhàng dễ ngủ"…'
+                  className="w-full h-28 p-4 rounded-2xl bg-surface-1/85 border border-border/70 resize-none focus:outline-none focus:ring-2 focus:ring-ring text-sm disabled:opacity-50 transition-all text-foreground placeholder:text-muted-foreground"
+                />
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground px-1">
+                  <span>Nhấn Ctrl+Enter để tạo nhanh.</span>
+                  <span className="font-mono tabular-nums">
+                    {prompt.length}/{PROMPT_MAX}
+                  </span>
+                </div>
+              </div>
 
               <div className="flex justify-end gap-2 mt-1">
+                {prompt && !isGenerating && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setPrompt("")}
+                    className="rounded-full mr-auto text-muted-foreground"
+                  >
+                    Xóa nội dung
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="ghost"
@@ -187,7 +216,8 @@ const AiMashupModal = memo(({ isOpen, onClose }: AiMashupModalProps) => {
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 });
 
