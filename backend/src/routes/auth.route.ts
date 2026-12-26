@@ -30,6 +30,7 @@ const router = express.Router();
 router.get("/google", authController.googleAuth);
 
 router.get("/google/callback", (req: any, res: any, next: any) => {
+  const redirectBase = authController.getOAuthRedirectBase(req);
   const callbackLog = oauthCallbackLogFields(req.query);
   logger.info("Google OAuth callback", {
     provider: "google",
@@ -43,7 +44,7 @@ router.get("/google/callback", (req: any, res: any, next: any) => {
     req.query.error === "consent_required"
   ) {
     logger.warn("Google login cancelled by user");
-    return res.redirect(`${config.clientUrl}/login?error=OAUTH_USER_CANCELLED&provider=google`);
+    return res.redirect(`${redirectBase}/login?error=OAUTH_USER_CANCELLED&provider=google`);
   }
 
   // 2. Kiểm tra các lỗi khác trả về từ nhà cung cấp Google
@@ -54,7 +55,7 @@ router.get("/google/callback", (req: any, res: any, next: any) => {
       error: providerError.error,
     });
     return res.redirect(
-      `${config.clientUrl}/login?error=OAUTH_PROVIDER_ERROR&provider=google&reason=${encodeURIComponent(
+      `${redirectBase}/login?error=OAUTH_PROVIDER_ERROR&provider=google&reason=${encodeURIComponent(
         req.query.error_description || req.query.error || "Lỗi từ Google"
       )}`
     );
@@ -62,7 +63,7 @@ router.get("/google/callback", (req: any, res: any, next: any) => {
 
   if (!config.googleOAuthEnabled) {
     return res.redirect(
-      `${config.clientUrl}/login?error=OAUTH_PROVIDER_ERROR&provider=google&reason=${encodeURIComponent("Đăng nhập Google chưa được cấu hình")}`,
+      `${redirectBase}/login?error=OAUTH_PROVIDER_ERROR&provider=google&reason=${encodeURIComponent("Đăng nhập Google chưa được cấu hình")}`,
     );
   }
 
@@ -71,7 +72,7 @@ router.get("/google/callback", (req: any, res: any, next: any) => {
     "google",
     {
       session: false,
-      failureRedirect: `${config.clientUrl}/login?error=OAUTH_ERROR&provider=google`,
+      failureRedirect: `${redirectBase}/login?error=OAUTH_ERROR&provider=google`,
     },
     (err: any, user: any, info: any) => {
       if (err) {
@@ -85,13 +86,13 @@ router.get("/google/callback", (req: any, res: any, next: any) => {
           err.errorCode || (err.name === "TokenError" ? "OAUTH_TOKEN_EXCHANGE_FAILED" : "OAUTH_ERROR");
         const reason = err.message || "Xác thực Google thất bại";
         return res.redirect(
-          `${config.clientUrl}/login?error=${encodeURIComponent(errorCode)}&provider=google&reason=${encodeURIComponent(reason)}`
+          `${redirectBase}/login?error=${encodeURIComponent(errorCode)}&provider=google&reason=${encodeURIComponent(reason)}`
         );
       }
 
       if (!user) {
         return res.redirect(
-          `${config.clientUrl}/login?error=OAUTH_ERROR&provider=google&reason=${encodeURIComponent(
+          `${redirectBase}/login?error=OAUTH_ERROR&provider=google&reason=${encodeURIComponent(
             "Không thể xác thực thông tin tài khoản Google"
           )}`
         );
@@ -107,6 +108,7 @@ router.get("/google/callback", (req: any, res: any, next: any) => {
 router.get("/facebook", authController.facebookAuth);
 
 router.get("/facebook/callback", (req: any, res: any, next: any) => {
+  const redirectBase = authController.getOAuthRedirectBase(req);
   const callbackLog = oauthCallbackLogFields(req.query);
   logger.info("Facebook OAuth callback", {
     provider: "facebook",
@@ -121,7 +123,7 @@ router.get("/facebook/callback", (req: any, res: any, next: any) => {
     String(req.query.error_code) === "200"
   ) {
     logger.warn("Facebook login cancelled by user");
-    return res.redirect(`${config.clientUrl}/login?error=OAUTH_USER_CANCELLED&provider=facebook`);
+    return res.redirect(`${redirectBase}/login?error=OAUTH_USER_CANCELLED&provider=facebook`);
   }
 
   // 2. Kiểm tra các lỗi khác trả về từ nhà cung cấp Facebook
@@ -132,7 +134,7 @@ router.get("/facebook/callback", (req: any, res: any, next: any) => {
       error: providerError.error,
     });
     return res.redirect(
-      `${config.clientUrl}/login?error=OAUTH_PROVIDER_ERROR&provider=facebook&reason=${encodeURIComponent(
+      `${redirectBase}/login?error=OAUTH_PROVIDER_ERROR&provider=facebook&reason=${encodeURIComponent(
         req.query.error_description || req.query.error || "Lỗi từ Facebook"
       )}`
     );
@@ -143,7 +145,7 @@ router.get("/facebook/callback", (req: any, res: any, next: any) => {
     "facebook",
     {
       session: false,
-      failureRedirect: `${config.clientUrl}/login?error=OAUTH_ERROR&provider=facebook`,
+      failureRedirect: `${redirectBase}/login?error=OAUTH_ERROR&provider=facebook`,
     },
     (err: any, user: any, info: any) => {
       if (err) {
@@ -157,13 +159,13 @@ router.get("/facebook/callback", (req: any, res: any, next: any) => {
           err.errorCode || (err.name === "TokenError" ? "OAUTH_TOKEN_EXCHANGE_FAILED" : "OAUTH_ERROR");
         const reason = err.message || "Xác thực Facebook thất bại";
         return res.redirect(
-          `${config.clientUrl}/login?error=${encodeURIComponent(errorCode)}&provider=facebook&reason=${encodeURIComponent(reason)}`
+          `${redirectBase}/login?error=${encodeURIComponent(errorCode)}&provider=facebook&reason=${encodeURIComponent(reason)}`
         );
       }
 
       if (!user) {
         return res.redirect(
-          `${config.clientUrl}/login?error=OAUTH_ERROR&provider=facebook&reason=${encodeURIComponent(
+          `${redirectBase}/login?error=OAUTH_ERROR&provider=facebook&reason=${encodeURIComponent(
             "Không thể xác thực thông tin tài khoản Facebook"
           )}`
         );

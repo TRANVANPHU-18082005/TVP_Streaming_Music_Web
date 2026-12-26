@@ -27,9 +27,24 @@ const readRefreshToken = (req: Request): string | undefined => {
   return undefined;
 };
 
-const redirectGoogleDisabled = (res: Response) => {
+export const MOBILE_OAUTH_REDIRECT_BASE = "site.tvpmusic.app://oauth";
+
+export const isMobileOAuthRequest = (req: Request): boolean => {
+  const platform =
+    typeof req.query?.platform === "string"
+      ? req.query.platform.toLowerCase()
+      : "";
+  const state =
+    typeof req.query?.state === "string" ? req.query.state.toLowerCase() : "";
+  return platform === "mobile" || state === "mobile";
+};
+
+export const getOAuthRedirectBase = (req: Request): string =>
+  isMobileOAuthRequest(req) ? MOBILE_OAUTH_REDIRECT_BASE : config.clientUrl;
+
+const redirectGoogleDisabled = (req: Request, res: Response) => {
   res.redirect(
-    `${config.clientUrl}/login?error=OAUTH_PROVIDER_ERROR&provider=google&reason=${encodeURIComponent("Đăng nhập Google chưa được cấu hình")}`,
+    `${getOAuthRedirectBase(req)}/login?error=OAUTH_PROVIDER_ERROR&provider=google&reason=${encodeURIComponent("Đăng nhập Google chưa được cấu hình")}`,
   );
 };
 
@@ -40,21 +55,23 @@ export const googleAuth = (
   next: NextFunction,
 ) => {
   if (!config.googleOAuthEnabled) {
-    redirectGoogleDisabled(res);
+    redirectGoogleDisabled(req, res);
     return;
   }
   return passport.authenticate("google", {
     scope: ["profile", "email"],
     session: false,
+    ...(isMobileOAuthRequest(req) ? { state: "mobile" } : {}),
   })(req, res, next);
 };
 
 // 2. Google Callback (End)
 export const googleCallbackHandler = async (req: Request, res: Response) => {
   const user: any = req.user;
+  const redirectBase = getOAuthRedirectBase(req);
 
   if (!user) {
-    return res.redirect(`${config.clientUrl}/login?error=OAUTH_ERROR&provider=google&reason=${encodeURIComponent("Không thể xác thực thông tin tài khoản Google")}`);
+    return res.redirect(`${redirectBase}/login?error=OAUTH_ERROR&provider=google&reason=${encodeURIComponent("Không thể xác thực thông tin tài khoản Google")}`);
   }
 
   const { accessToken, refreshToken } = generateTokens(
@@ -74,7 +91,7 @@ export const googleCallbackHandler = async (req: Request, res: Response) => {
   );
 
   logger.info(`Generated social auth code for user=${user._id}`);
-  res.redirect(`${config.clientUrl}/auth/google/callback?code=${authCode}`);
+  res.redirect(`${redirectBase}/auth/google/callback?code=${authCode}`);
 };
 
 // 2b. Social Code Exchange (Mới thêm)
@@ -115,17 +132,31 @@ export const exchangeSocialCode = catchAsync(async (req: Request, res: Response)
 });
 
 // Facebook Auth (Start)
-export const facebookAuth = passport.authenticate("facebook", {
-  scope: ["email"],
-  session: false,
-});
+export const facebookAuth = (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  if (!config.facebookAppId || !config.facebookAppSecret) {
+    res.redirect(
+      `${getOAuthRedirectBase(req)}/login?error=OAUTH_PROVIDER_ERROR&provider=facebook&reason=${encodeURIComponent("Đăng nhập Facebook chưa được cấu hình")}`,
+    );
+    return;
+  }
+  return passport.authenticate("facebook", {
+    scope: ["email"],
+    session: false,
+    ...(isMobileOAuthRequest(req) ? { state: "mobile" } : {}),
+  })(req, res, next);
+};
 
 // Facebook Callback (End)
 export const facebookCallbackHandler = async (req: Request, res: Response) => {
   const user: any = req.user;
+  const redirectBase = getOAuthRedirectBase(req);
 
   if (!user) {
-    return res.redirect(`${config.clientUrl}/login?error=OAUTH_ERROR&provider=facebook&reason=${encodeURIComponent("Không thể xác thực thông tin tài khoản Facebook")}`);
+    return res.redirect(`${redirectBase}/login?error=OAUTH_ERROR&provider=facebook&reason=${encodeURIComponent("Không thể xác thực thông tin tài khoản Facebook")}`);
   }
 
   const { accessToken, refreshToken } = generateTokens(
@@ -144,7 +175,7 @@ export const facebookCallbackHandler = async (req: Request, res: Response) => {
   );
 
   logger.info(`Generated social auth code for user=${user._id}`);
-  res.redirect(`${config.clientUrl}/auth/facebook/callback?code=${authCode}`);
+  res.redirect(`${redirectBase}/auth/facebook/callback?code=${authCode}`);
 };
 
 // 3. Register
