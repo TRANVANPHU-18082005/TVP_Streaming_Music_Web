@@ -172,7 +172,7 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
         </PopoverTrigger>
 
         <PopoverContent
-          className="p-0 w-[var(--radix-popover-trigger-width)] min-w-[300px] sm:min-w-[420px] max-w-[92vw] bg-popover border-border shadow-floating rounded-2xl overflow-hidden"
+          className="z-[140] p-0 w-[var(--radix-popover-trigger-width)] min-w-[300px] sm:min-w-[420px] max-w-[92vw] bg-popover border-border shadow-floating rounded-2xl overflow-hidden"
           align="start"
           onWheel={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.stopPropagation()}
@@ -219,7 +219,7 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
                           {active && <Check className="size-3" />}
                         </div>
 
-                        <div className="relative size-10 rounded-lg overflow-hidden bg-muted shrink-0 border border-border/60">
+                        <div className="relative size-10 rounded-lg overflow-hidden bg-surface-2 shrink-0 border border-border/60">
                           {track.coverImage ? (
                             <ImageWithFallback
                               src={track.coverImage}
@@ -228,7 +228,7 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
                             />
                           ) : (
                             <div className="size-full flex items-center justify-center">
-                              <Music className="size-4 text-muted-foreground/50" />
+                              <Music className="size-4 text-muted-foreground" />
                             </div>
                           )}
                         </div>
@@ -270,7 +270,7 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
       {error && <p className="text-xs font-medium text-destructive">{error}</p>}
 
       {multiple && Array.isArray(value) && value.length > 0 && (
-        <div className="flex flex-wrap gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1">
           {value.map((id, idx) => {
             const cached = selectedMap.get(id);
             return (
@@ -303,6 +303,15 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
               </div>
             );
           })}
+          {value.length > 1 && (
+            <button
+              type="button"
+              onClick={() => onChange([])}
+              className="text-xs font-medium text-muted-foreground hover:text-destructive transition-colors px-1.5 py-1"
+            >
+              Xóa tất cả
+            </button>
+          )}
         </div>
       )}
     </div>

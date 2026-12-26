@@ -34,7 +34,7 @@ export const FilterDropdown = ({
         className={cn(
           "group h-10 px-3.5 rounded-xl border-input bg-background shadow-sm",
           "transition-all duration-200",
-          "hover:bg-accent/50 hover:text-accent-foreground hover:border-accent-foreground/25",
+          "hover:bg-surface-2 hover:text-foreground hover:border-border",
           "data-[state=open]:border-primary data-[state=open]:ring-2 data-[state=open]:ring-primary/12",
           isActive && [
             "bg-primary/10 border-primary/30 text-primary",
@@ -64,7 +64,7 @@ export const FilterDropdown = ({
               <span
                 role="button"
                 tabIndex={0}
-                aria-label="Clear filter"
+                aria-label="Xóa bộ lọc"
                 onClick={(e) => {
                   e.stopPropagation(); // Ngăn Popover mở ra khi click clear
                   onClear();
@@ -100,8 +100,8 @@ export const FilterDropdown = ({
       sideOffset={8}
       onOpenAutoFocus={(e) => e.preventDefault()}
       className={cn(
-        "z-[100] p-1.5 overflow-hidden rounded-xl",
-        "border border-border bg-popover shadow-lg",
+        "z-[140] p-1.5 overflow-hidden rounded-xl",
+        "border border-border bg-popover shadow-floating",
         "animate-in fade-in zoom-in-95 duration-150",
         "w-auto min-w-[240px] max-w-[95vw]",
         contentClassName,

@@ -385,16 +385,20 @@ export const AddToPlaylistSheet = memo(
   ({ tracks, isOpen, onClose }: AddToPlaylistSheetProps) => {
     const [search, setSearch] = useState("");
     const [addingId, setAddingId] = useState<string | null>(null);
+    const [addedPlaylistIds, setAddedPlaylistIds] = useState<Set<string>>(
+      () => new Set(),
+    );
     const [showCreatePopup, setShowCreatePopup] = useState(false);
 
     const { data: playlists, isLoading } = useMyPlaylists();
-    const { addTracks, createQuickPlaylistAsync, isCreating } =
+    const { addTracksAsync, createQuickPlaylistAsync, isCreating } =
       usePlaylistMutations();
 
     useEffect(() => {
       if (!isOpen) {
         setSearch("");
         setAddingId(null);
+        setAddedPlaylistIds(new Set());
         setShowCreatePopup(false);
       }
     }, [isOpen]);
@@ -425,15 +429,22 @@ export const AddToPlaylistSheet = memo(
         if (!tracks || tracks.length === 0) return;
         setAddingId(playlistId);
         try {
-          addTracks(
+          await addTracksAsync(
             playlistId,
             tracks.map((t) => t._id),
           );
+          setAddedPlaylistIds((prev) => {
+            const next = new Set(prev);
+            next.add(playlistId);
+            return next;
+          });
+        } catch {
+          // Error already handled by mutation hook
         } finally {
-          setTimeout(() => setAddingId(null), 600);
+          setAddingId(null);
         }
       },
-      [tracks, addTracks],
+      [tracks, addTracksAsync],
     );
 
     const handleOpenCreatePopup = useCallback(
@@ -451,18 +462,23 @@ export const AddToPlaylistSheet = memo(
           });
           const newId = res?.data?._id;
           if (newId) {
-            addTracks(
+            await addTracksAsync(
               newId,
               tracks.map((t) => t._id),
             );
+            setAddedPlaylistIds((prev) => {
+              const next = new Set(prev);
+              next.add(newId);
+              return next;
+            });
             setShowCreatePopup(false);
-            setTimeout(onClose, 400);
+            setTimeout(onClose, 300);
           }
         } catch {
           toast.error("Tạo playlist thất bại. Vui lòng thử lại.");
         }
       },
-      [tracks, createQuickPlaylistAsync, addTracks, onClose],
+      [tracks, createQuickPlaylistAsync, addTracksAsync, onClose],
     );
 
     return (
@@ -503,13 +519,20 @@ export const AddToPlaylistSheet = memo(
                   )}
                   <div className="flex-1 min-w-0">
                     <p className="font-display text-xs font-bold text-foreground truncate leading-snug">
-                      {tracks[0].title}
+                      {tracks.length > 1
+                        ? `"${tracks[0].title}" và ${tracks.length - 1} bài khác`
+                        : tracks[0].title}
                     </p>
-                    {tracks[0].artist && (
+                    {tracks.length === 1 && tracks[0].artist && (
                       <p className="text-[11px] text-muted-foreground truncate">
                         {typeof tracks[0].artist === "object"
                           ? tracks[0].artist.name
                           : "—"}
+                      </p>
+                    )}
+                    {tracks.length > 1 && (
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        Chọn playlist để thêm hàng loạt
                       </p>
                     )}
                   </div>
@@ -537,19 +560,29 @@ export const AddToPlaylistSheet = memo(
                     aria-hidden
                   />
                   <input
-                    type="search"
+                    type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Tìm playlist…"
                     aria-label="Tìm kiếm playlist"
                     className={cn(
-                      "w-full h-9 pl-9 pr-3 rounded-xl text-[13px]",
+                      "w-full h-9 pl-9 pr-9 rounded-xl text-[13px]",
                       "bg-surface-1/80 border border-border/70",
                       "text-foreground placeholder:text-muted-foreground",
                       "focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20",
                       "transition-all duration-150",
                     )}
                   />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch("")}
+                      aria-label="Xóa từ khóa tìm playlist"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-surface-2 transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -572,6 +605,7 @@ export const AddToPlaylistSheet = memo(
                         isAdding={addingId === pl._id}
                         onAdd={handleAdd}
                         isAlreadyAdded={
+                          addedPlaylistIds.has(pl._id) ||
                           !!(
                             playlists &&
                             tracks.length === 1 &&

@@ -167,6 +167,8 @@ export const usePlaylistMutations = () => {
     // --- Track Actions ---
     addTracks: (id: string, trackIds: string[]) =>
       addTracksMutation.mutate({ id, trackIds }),
+    addTracksAsync: (id: string, trackIds: string[]) =>
+      addTracksMutation.mutateAsync({ id, trackIds }),
     removeTracks: (id: string, trackIds: string[]) =>
       removeTracksMutation.mutate({ id, trackIds }),
     reorderTracks: (id: string, trackIds: string[]) =>

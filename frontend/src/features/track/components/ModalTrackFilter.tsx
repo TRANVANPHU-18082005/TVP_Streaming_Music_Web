@@ -98,7 +98,10 @@ export const ModalTrackFilter: React.FC<ModalTrackFilterProps> = ({
     onChange((prev) => ({ ...prev, keyword: undefined, page: 1 }));
   };
 
-  const updateFilter = (key: keyof TrackFilterParams, value: any) => {
+  const updateFilter = <K extends keyof TrackFilterParams>(
+    key: K,
+    value: TrackFilterParams[K],
+  ) => {
     onChange((prev) => ({ ...prev, [key]: value, page: 1 }));
   };
 
@@ -138,14 +141,13 @@ export const ModalTrackFilter: React.FC<ModalTrackFilterProps> = ({
           autoComplete="off"
           spellCheck="false"
           className={cn(
-            // Mobile: thấp + chữ nhỏ hơn; Desktop: giữ nguyên
             "pl-9 sm:pl-10 pr-9 h-9 sm:h-11",
-            "rounded-xl bg-card border-border/50 shadow-sm",
+            "rounded-xl bg-surface-1/70 border-border/60 shadow-sm",
             "focus-visible:bg-background focus-visible:ring-2",
             "focus-visible:ring-primary/20 focus-visible:border-primary",
-            "transition-all duration-300",
-            "text-[13px] sm:text-[14px] font-semibold",
-            "placeholder:font-medium placeholder:text-muted-foreground/60",
+            "transition-all duration-200",
+            "text-[13px] sm:text-sm font-medium",
+            "placeholder:font-normal placeholder:text-muted-foreground",
           )}
         />
 
@@ -153,9 +155,10 @@ export const ModalTrackFilter: React.FC<ModalTrackFilterProps> = ({
           <button
             type="button"
             onClick={handleClearSearch}
-            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full text-muted-foreground/60 hover:text-foreground hover:bg-muted/80 transition-all duration-200 z-10 animate-in fade-in zoom-in-95"
+            aria-label="Xóa từ khóa tìm kiếm"
+            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full text-muted-foreground hover:text-foreground hover:bg-surface-2 transition-all duration-150 z-10 animate-in fade-in zoom-in-95"
           >
-            <XCircle className="size-4 sm:size-4.5" />
+            <XCircle className="size-4" />
           </button>
         )}
       </div>
@@ -175,31 +178,37 @@ export const ModalTrackFilter: React.FC<ModalTrackFilterProps> = ({
         {/* ---- A. SORT ---- */}
         <Select
           value={currentSort}
-          onValueChange={(val) => updateFilter("sort", val)}
+          onValueChange={(val) =>
+            updateFilter("sort", val as TrackFilterParams["sort"])
+          }
         >
           <SelectTrigger
             className={cn(
-              // Mobile: nhỏ gọn, chỉ hiện text ngắn
-              "h-8 sm:h-9 rounded-[8px] sm:rounded-[10px]",
+              "h-8 sm:h-9 rounded-xl",
               "px-2.5 sm:px-3.5",
-              "text-[11px] sm:text-[13px]",
+              "text-xs sm:text-[13px]",
               "transition-all duration-200 shrink-0 w-fit border shadow-sm",
               "focus:ring-0 focus:ring-offset-0",
               currentSort !== "newest"
-                ? "bg-primary/10 border-primary/30 text-primary font-bold hover:bg-primary/15"
-                : "bg-card border-border/50 text-foreground/80 font-medium hover:bg-muted/50 hover:text-foreground",
+                ? "bg-primary/12 border-primary/35 text-primary font-bold hover:bg-primary/15"
+                : "bg-surface-1/70 border-border/60 text-foreground font-medium hover:bg-surface-2",
             )}
           >
             <div className="flex items-center gap-1.5 whitespace-nowrap">
               <ListFilter
                 className={cn(
-                  "size-3 sm:size-3.5",
+                  "size-3.5",
                   currentSort !== "newest"
                     ? "text-primary"
                     : "text-muted-foreground",
                 )}
               />
-              {/* Mobile: hiện tên ngắn; Desktop: hiện SelectValue đầy đủ */}
+              {currentSort !== "newest" && (
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-primary shrink-0"
+                />
+              )}
               <span className="sm:hidden">{SORT_SHORT[currentSort]}</span>
               <span className="hidden sm:block">
                 <SelectValue />
@@ -207,12 +216,12 @@ export const ModalTrackFilter: React.FC<ModalTrackFilterProps> = ({
             </div>
           </SelectTrigger>
 
-          <SelectContent className="rounded-xl border-border/60 shadow-xl min-w-[130px] z-[9999]">
+          <SelectContent className="rounded-xl bg-popover border-border shadow-floating min-w-[140px] z-[140]">
             {SORT_OPTIONS.map((opt) => (
               <SelectItem
                 key={opt.value}
                 value={opt.value}
-                className="text-[13px] font-bold py-2 cursor-pointer focus:bg-primary/10 focus:text-primary transition-colors"
+                className="text-[13px] font-semibold py-2 cursor-pointer focus:bg-primary/10 focus:text-primary transition-colors"
               >
                 {opt.label}
               </SelectItem>
@@ -225,33 +234,36 @@ export const ModalTrackFilter: React.FC<ModalTrackFilterProps> = ({
           isActive={!!params.artistId}
           onClear={() => updateFilter("artistId", undefined)}
           label={
-            <div className="flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
               <Mic2
                 className={cn(
-                  "size-3 sm:size-3.5 shrink-0",
+                  "size-3.5 shrink-0",
                   params.artistId ? "text-primary" : "text-muted-foreground",
                 )}
               />
-              {/* Mobile: icon-only khi chưa chọn; hiện "Đã chọn" khi active */}
-              <span
-                className={cn(params.artistId ? "block" : "hidden sm:block")}
-              >
-                {params.artistId ? "Nghệ sĩ" : "Nghệ sĩ"}
+              {params.artistId && (
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-primary shrink-0"
+                />
+              )}
+              <span className={cn(params.artistId ? "block" : "hidden sm:block")}>
+                Nghệ sĩ
               </span>
             </div>
           }
-          contentClassName="w-[300px] sm:w-[320px] rounded-2xl shadow-xl border-border/50"
+          contentClassName="w-[300px] sm:w-[320px] rounded-2xl shadow-floating border-border"
           className={cn(
-            "h-8 sm:h-9 rounded-[8px] sm:rounded-[10px]",
+            "h-8 sm:h-9 rounded-xl",
             "px-2.5 sm:px-3.5",
-            "text-[11px] sm:text-[13px]",
+            "text-xs sm:text-[13px]",
             "transition-all duration-200 shrink-0 border shadow-sm",
             params.artistId
-              ? "bg-primary/10 border-primary/30 text-primary font-bold hover:bg-primary/15"
-              : "bg-card border-border/50 text-foreground/80 font-medium hover:bg-muted/50 hover:text-foreground",
+              ? "bg-primary/12 border-primary/35 text-primary font-bold hover:bg-primary/15"
+              : "bg-surface-1/70 border-border/60 text-foreground font-medium hover:bg-surface-2",
           )}
         >
-          <div className="p-2.5 bg-background rounded-2xl">
+          <div className="p-2.5 bg-popover rounded-xl">
             <Suspense fallback={<WaveformLoader />}>
               <ArtistSelector
                 singleSelect
@@ -267,36 +279,40 @@ export const ModalTrackFilter: React.FC<ModalTrackFilterProps> = ({
           isActive={!!params.albumId}
           onClear={() => updateFilter("albumId", undefined)}
           label={
-            <div className="flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
               <Disc3
                 className={cn(
-                  "size-3 sm:size-3.5 shrink-0",
+                  "size-3.5 shrink-0",
                   params.albumId ? "text-primary" : "text-muted-foreground",
                 )}
               />
-              <span
-                className={cn(params.albumId ? "block" : "hidden sm:block")}
-              >
-                {params.albumId ? "Album" : "Album"}
+              {params.albumId && (
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-primary shrink-0"
+                />
+              )}
+              <span className={cn(params.albumId ? "block" : "hidden sm:block")}>
+                Album
               </span>
             </div>
           }
-          contentClassName="w-[300px] sm:w-[320px] rounded-2xl shadow-xl border-border/50"
+          contentClassName="w-[300px] sm:w-[320px] rounded-2xl shadow-floating border-border"
           className={cn(
-            "h-8 sm:h-9 rounded-[8px] sm:rounded-[10px]",
+            "h-8 sm:h-9 rounded-xl",
             "px-2.5 sm:px-3.5",
-            "text-[11px] sm:text-[13px]",
+            "text-xs sm:text-[13px]",
             "transition-all duration-200 shrink-0 border shadow-sm",
             params.albumId
-              ? "bg-primary/10 border-primary/30 text-primary font-bold hover:bg-primary/15"
-              : "bg-card border-border/50 text-foreground/80 font-medium hover:bg-muted/50 hover:text-foreground",
+              ? "bg-primary/12 border-primary/35 text-primary font-bold hover:bg-primary/15"
+              : "bg-surface-1/70 border-border/60 text-foreground font-medium hover:bg-surface-2",
           )}
         >
-          <div className="p-2.5 bg-background rounded-2xl">
+          <div className="p-2.5 bg-popover rounded-xl">
             <Suspense fallback={<WaveformLoader />}>
               <AlbumSelector
                 value={params.albumId || ""}
-                onChange={(val) => updateFilter("albumId", val)}
+                onChange={(val) => updateFilter("albumId", val || undefined)}
               />
             </Suspense>
           </div>
@@ -307,32 +323,36 @@ export const ModalTrackFilter: React.FC<ModalTrackFilterProps> = ({
           isActive={!!params.genreId}
           onClear={() => updateFilter("genreId", undefined)}
           label={
-            <div className="flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
               <Music
                 className={cn(
-                  "size-3 sm:size-3.5 shrink-0",
+                  "size-3.5 shrink-0",
                   params.genreId ? "text-primary" : "text-muted-foreground",
                 )}
               />
-              <span
-                className={cn(params.genreId ? "block" : "hidden sm:block")}
-              >
-                {params.genreId ? "Thể loại" : "Thể loại"}
+              {params.genreId && (
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-primary shrink-0"
+                />
+              )}
+              <span className={cn(params.genreId ? "block" : "hidden sm:block")}>
+                Thể loại
               </span>
             </div>
           }
-          contentClassName="w-[280px] sm:w-[320px] rounded-2xl shadow-xl border-border/50"
+          contentClassName="w-[280px] sm:w-[320px] rounded-2xl shadow-floating border-border"
           className={cn(
-            "h-8 sm:h-9 rounded-[8px] sm:rounded-[10px]",
+            "h-8 sm:h-9 rounded-xl",
             "px-2.5 sm:px-3.5",
-            "text-[11px] sm:text-[13px]",
+            "text-xs sm:text-[13px]",
             "transition-all duration-200 shrink-0 border shadow-sm",
             params.genreId
-              ? "bg-primary/10 border-primary/30 text-primary font-bold hover:bg-primary/15"
-              : "bg-card border-border/50 text-foreground/80 font-medium hover:bg-muted/50 hover:text-foreground",
+              ? "bg-primary/12 border-primary/35 text-primary font-bold hover:bg-primary/15"
+              : "bg-surface-1/70 border-border/60 text-foreground font-medium hover:bg-surface-2",
           )}
         >
-          <div className="p-2 bg-background rounded-2xl">
+          <div className="p-2 bg-popover rounded-xl">
             <Suspense fallback={<WaveformLoader />}>
               <GenreSelector
                 variant="filter"
@@ -348,25 +368,24 @@ export const ModalTrackFilter: React.FC<ModalTrackFilterProps> = ({
         {/* ---- E. CLEAR ALL (có badge đếm số filter) ---- */}
         {isFiltering && (
           <Button
+            type="button"
             variant="ghost"
             size="sm"
             onClick={handleClearAll}
             className={cn(
-              "h-8 sm:h-9 px-2 sm:px-3 shrink-0",
+              "h-8 sm:h-9 px-2.5 sm:px-3 shrink-0",
               "text-muted-foreground hover:text-destructive hover:bg-destructive/10",
-              "rounded-[8px] sm:rounded-[10px] transition-all",
+              "rounded-xl transition-all",
               "animate-in fade-in slide-in-from-left-2",
               "relative",
             )}
           >
             <FilterX className="size-3.5 sm:size-4" />
-            {/* Badge đếm filter – chỉ hiện trên mobile thay cho chữ */}
             {activeFilterCount > 0 && (
               <span className="sm:hidden absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-destructive text-[9px] font-bold text-destructive-foreground leading-none">
                 {activeFilterCount}
               </span>
             )}
-            {/* Text chỉ hiện trên sm+ */}
             <span className="hidden sm:inline ml-1.5 text-xs font-bold uppercase tracking-wider">
               Xóa bộ lọc
             </span>

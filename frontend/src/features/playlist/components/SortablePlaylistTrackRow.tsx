@@ -1,15 +1,21 @@
+import { memo } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Loader2, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  GripVertical,
+  Loader2,
+  Trash2,
+} from "lucide-react";
+import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { ITrack } from "@/features/track/types";
-import { memo } from "react";
 import LazyImage from "@/features/track/components/LazyImage";
-import { selectPlayer } from "@/features/player/slice/playerSlice";
-import { useSelector } from "react-redux";
+import { useAppSelector } from "@/store/hooks";
 import { prefersReducedMotion } from "@/utils/playerLayout";
+import { formatDuration } from "@/utils/track-helper";
 import { ArtistDisplay } from "@/features/artist/components/ArtistDisplay";
-import { Link } from "react-router-dom";
 import { TrackTitleMarquee } from "@/features/player/components/TrackTitleMarquee";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -25,6 +31,11 @@ interface SortablePlaylistTrackRowProps {
   isRemoving?: boolean;
   /** Hiện số thứ tự hay không */
   showIndex?: boolean;
+  /** Hỗ trợ di chuyển nhanh bằng nút bấm */
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -39,6 +50,10 @@ export const SortablePlaylistTrackRow = memo(
     onRemove,
     isRemoving = false,
     showIndex = true,
+    canMoveUp = false,
+    canMoveDown = false,
+    onMoveUp,
+    onMoveDown,
   }: SortablePlaylistTrackRowProps) => {
     const {
       attributes,
@@ -48,49 +63,65 @@ export const SortablePlaylistTrackRow = memo(
       transition,
       isDragging,
     } = useSortable({ id: track._id });
-    const { loadingState } = useSelector(selectPlayer);
-    const isGlobalLoading =
-      loadingState === "loading" || loadingState === "buffering";
 
-    const style = {
+    const isTrackLoading = useAppSelector(
+      (s) =>
+        isActive &&
+        (s.player.loadingState === "loading" ||
+          s.player.loadingState === "buffering"),
+    );
+
+    const style: React.CSSProperties = {
       transform: CSS.Transform.toString(transform),
       transition: transition ?? "transform 200ms ease",
       zIndex: isDragging ? 999 : undefined,
-      position: "relative" as const,
+      position: "relative",
     };
+
+    const showQuickMove = Boolean(onMoveUp || onMoveDown);
 
     return (
       <div
         ref={setNodeRef}
         style={style}
         className={cn(
-          "max-h-50 group flex items-center gap-2.5 pl-2 pr-3 py-2 rounded-2xl border transition-all duration-200 select-none",
+          "relative group flex items-center gap-2 sm:gap-2.5 pl-1.5 pr-2.5 py-2 rounded-2xl border select-none",
+          !prefersReducedMotion && "transition-all duration-150",
           isDragging
             ? [
-                "bg-background border-primary/60",
-                "shadow-floating ring-1 ring-primary/20",
-                "scale-[1.025] opacity-95 cursor-grabbing",
+                "bg-popover border-primary/60",
+                "shadow-floating ring-1 ring-primary/25",
+                "scale-[1.02] opacity-95 cursor-grabbing",
               ]
-            : [
-                "bg-card border-border/50",
-                "hover:border-border hover:shadow-raised",
-                onRemove && "hover:border-destructive/25",
-              ],
+            : isActive
+              ? "bg-primary/[0.06] border-primary/35 hover:bg-primary/[0.09]"
+              : [
+                  "bg-card border-border/60",
+                  "hover:bg-surface-1/80 hover:border-border",
+                ],
         )}
         aria-label={`${track.title} — vị trí ${index + 1}`}
       >
+        {isActive && (
+          <span
+            aria-hidden="true"
+            className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-primary"
+          />
+        )}
+
         {/* ── Drag handle ── */}
         <button
           type="button"
           {...attributes}
           {...listeners}
           className={cn(
-            "flex items-center justify-center size-8 rounded-xl flex-shrink-0",
+            "flex items-center justify-center size-8 rounded-xl shrink-0",
             "touch-none outline-none cursor-grab active:cursor-grabbing",
+            "focus-visible:ring-2 focus-visible:ring-ring",
             "transition-colors duration-150",
             isDragging
               ? "text-primary bg-primary/10"
-              : "text-muted-foreground/40 hover:text-muted-foreground hover:bg-surface-2",
+              : "text-muted-foreground hover:text-foreground hover:bg-surface-2",
           )}
           aria-label="Kéo để thay đổi vị trí"
           title="Kéo để sắp xếp"
@@ -102,48 +133,49 @@ export const SortablePlaylistTrackRow = memo(
         {showIndex && (
           <div
             className={cn(
-              "hidden sm:flex items-center justify-center size-7 rounded-lg flex-shrink-0",
-              "text-[10px] font-mono font-bold tabular-nums",
-              "bg-surface-2 text-muted-foreground transition-colors",
-              isDragging && "bg-primary/10 text-primary",
+              "hidden sm:flex items-center justify-center size-7 rounded-lg shrink-0",
+              "text-[11px] font-mono font-bold tabular-nums",
+              isDragging || isActive
+                ? "bg-primary/12 text-primary"
+                : "bg-surface-2 text-muted-foreground",
             )}
           >
-            {(index + 1).toString().padStart(2, "0")}
+            {String(index + 1).padStart(2, "0")}
           </div>
         )}
 
-        {/* ── Avatar ── */}
+        {/* ── Cover ── */}
         <LazyImage
           src={track.coverImage}
           alt={track.title}
           isActive={isActive}
-          isLoading={isGlobalLoading}
+          isLoading={isTrackLoading}
           isCurrentPlaying={isPlaying && isActive}
-          onClick={() => onPlay && onPlay(track)}
+          onClick={() => onPlay?.(track)}
         />
 
         {/* ── Track info ── */}
-        <div className="min-w-0 flex-1 overflow-hidden max-w-55 md:max-w-none">
+        <div className="min-w-0 flex-1 overflow-hidden">
           {isActive ? (
             <TrackTitleMarquee
               id={track._id}
               title={track.title}
               mainArtist={track.artist}
               featuringArtists={track.featuringArtists}
-              className="text-sm"
-              artistClassName="text-xs"
+              className="text-sm font-semibold text-primary"
+              artistClassName="text-xs text-muted-foreground"
             />
           ) : (
             <>
               <Link
                 to={`/tracks/${track._id}`}
                 title={track.title}
+                onClick={(e) => e.stopPropagation()}
                 className={cn(
                   "block max-w-full truncate",
                   "text-sm font-medium leading-snug mb-0.5",
-                  "text-foreground/90",
-                  "group-hover:text-foreground",
-                  prefersReducedMotion ? "" : "transition-colors duration-100",
+                  "text-foreground hover:text-primary",
+                  !prefersReducedMotion && "transition-colors duration-100",
                 )}
               >
                 {track.title}
@@ -155,17 +187,56 @@ export const SortablePlaylistTrackRow = memo(
                   featuringArtists={track.featuringArtists}
                   className={cn(
                     "block truncate",
-                    "text-xs text-muted-foreground/70",
+                    "text-xs text-muted-foreground",
                     "hover:text-foreground hover:underline underline-offset-2",
-                    prefersReducedMotion
-                      ? ""
-                      : "transition-colors duration-100",
+                    !prefersReducedMotion && "transition-colors duration-100",
                   )}
                 />
               </div>
             </>
           )}
         </div>
+
+        {/* ── Duration ── */}
+        <span className="hidden sm:inline font-mono text-xs tabular-nums text-muted-foreground shrink-0 px-1">
+          {formatDuration(track.duration)}
+        </span>
+
+        {/* ── Quick move up/down buttons ── */}
+        {showQuickMove && (
+          <div className="hidden sm:flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150">
+            <button
+              type="button"
+              disabled={!canMoveUp}
+              onClick={() => onMoveUp?.()}
+              aria-label={`Di chuyển "${track.title}" lên`}
+              title="Di chuyển lên"
+              className={cn(
+                "flex items-center justify-center size-7 rounded-lg",
+                "text-muted-foreground hover:text-foreground hover:bg-surface-2",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "disabled:opacity-25 disabled:pointer-events-none transition-colors",
+              )}
+            >
+              <ChevronUp className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={!canMoveDown}
+              onClick={() => onMoveDown?.()}
+              aria-label={`Di chuyển "${track.title}" xuống`}
+              title="Di chuyển xuống"
+              className={cn(
+                "flex items-center justify-center size-7 rounded-lg",
+                "text-muted-foreground hover:text-foreground hover:bg-surface-2",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "disabled:opacity-25 disabled:pointer-events-none transition-colors",
+              )}
+            >
+              <ChevronDown className="size-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* ── Remove button (optional) ── */}
         {onRemove && (
@@ -174,13 +245,14 @@ export const SortablePlaylistTrackRow = memo(
             onClick={() => !isRemoving && onRemove(track._id)}
             disabled={isRemoving}
             aria-label={`Xóa "${track.title}" khỏi playlist`}
+            title="Xóa khỏi playlist"
             className={cn(
-              "flex items-center justify-center size-8 rounded-full flex-shrink-0",
+              "flex items-center justify-center size-8 rounded-full shrink-0",
               "transition-all duration-150 outline-none",
               "focus-visible:ring-2 focus-visible:ring-destructive/50",
               isRemoving
-                ? "cursor-wait text-muted-foreground/40"
-                : "text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 active:scale-90",
+                ? "cursor-wait text-muted-foreground"
+                : "text-muted-foreground hover:text-destructive hover:bg-destructive/10 active:scale-90",
             )}
           >
             {isRemoving ? (
