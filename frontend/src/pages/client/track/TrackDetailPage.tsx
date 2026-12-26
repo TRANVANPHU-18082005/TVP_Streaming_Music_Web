@@ -848,7 +848,11 @@ const TrackDetailPage = () => {
               : "bg-transparent border-b border-transparent",
           )}
         >
-          <div className="flex items-center flex-nowrap gap-2 sm:gap-2.5 shrink-0">
+          <div
+            role="toolbar"
+            aria-label="Điều khiển bài hát"
+            className="flex items-center flex-nowrap gap-2 sm:gap-2.5 min-w-0 flex-1 max-w-full overflow-x-auto no-scrollbar py-2 -my-2 px-1 -mx-1 overscroll-x-contain"
+          >
             <button
               type="button"
               onClick={handleMainPlayClick}
@@ -916,7 +920,7 @@ const TrackDetailPage = () => {
           <AnimatePresence>
             {isScrolled && (
               <motion.div
-                className="flex items-center gap-2.5 min-w-0 overflow-hidden pointer-events-none select-none"
+                className="flex items-center gap-2.5 shrink-0 min-w-0 overflow-hidden pointer-events-none select-none"
                 initial={{ opacity: 0, x: 12 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: 12 }}

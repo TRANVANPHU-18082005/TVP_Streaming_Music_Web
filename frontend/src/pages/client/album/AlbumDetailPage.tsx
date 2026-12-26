@@ -663,7 +663,7 @@ const AlbumDetailPage: FC<AlbumDetailPageProps> = ({
           <AnimatePresence>
             {isScrolled && (
               <motion.div
-                className="flex items-center gap-2 sm:gap-2.5 min-w-0 overflow-hidden pointer-events-none select-none"
+                className="flex items-center gap-2 sm:gap-2.5 shrink-0 min-w-0 overflow-hidden pointer-events-none select-none"
                 initial={{ opacity: 0, x: 12 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: 12 }}

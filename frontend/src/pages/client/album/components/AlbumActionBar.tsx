@@ -64,7 +64,7 @@ export const AlbumActionBar = memo<AlbumActionBarProps>(
 
     return (
       <div
-        className="flex items-center flex-nowrap gap-2 sm:gap-2.5 shrink-0"
+        className="flex items-center flex-nowrap gap-2 sm:gap-2.5 min-w-0 flex-1 max-w-full overflow-x-auto no-scrollbar py-2 -my-2 px-1 -mx-1 overscroll-x-contain"
         role="toolbar"
         aria-label="Điều khiển phát album"
       >
