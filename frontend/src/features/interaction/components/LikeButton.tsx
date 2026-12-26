@@ -219,11 +219,11 @@ export const AlbumLikeButton = memo(
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1",
           "disabled:opacity-40 disabled:cursor-not-allowed",
 
-          // ── card variant: glass nền tối, icon trắng/tím ──
+          // ── card variant: glass nền tối, icon tương phản ──
           isCard && [
             "size-8",
-            "bg-black/40 backdrop-blur-md border border-white/10",
-            "text-white/70 hover:text-white",
+            "bg-media-bg/55 backdrop-blur-md border border-media-border/20",
+            "text-media-fg/80 hover:text-media-fg",
             "focus-visible:ring-[hsl(var(--wave-1)/0.5)]",
             isLiked &&
               "bg-[hsl(var(--wave-1)/0.25)] border-[hsl(var(--wave-1)/0.35)] text-[hsl(var(--wave-1))]",
@@ -377,8 +377,8 @@ export const PlaylistLikeButton = memo(
           // ── card variant ──
           isCard && [
             "size-8",
-            "bg-black/40 backdrop-blur-md border border-white/10",
-            "text-white/70 hover:text-white",
+            "bg-media-bg/55 backdrop-blur-md border border-media-border/20",
+            "text-media-fg/80 hover:text-media-fg",
             "focus-visible:ring-[hsl(var(--wave-2)/0.5)]",
             isLiked && [
               "bg-[hsl(var(--wave-2)/0.25)]",

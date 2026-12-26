@@ -1,84 +1,114 @@
 import React, { useMemo, memo, useCallback, lazy, Suspense } from "react";
-
-import { History } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowLeft, History, Play, Shuffle } from "lucide-react";
 
 import MusicResult from "@/components/ui/Result";
 import { QueryErrorResult } from "@/components/ui/QueryState";
-
+import { Button } from "@/components/ui/button";
 import { APP_CONFIG } from "@/config/constants";
+import { CLIENT_PATHS } from "@/config/paths";
 import { cn } from "@/lib/utils";
 import SectionAmbient from "@/components/SectionAmbient";
 import { useSmartBack } from "@/hooks/useSmartBack";
-import { AnimatePresence } from "framer-motion";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useRecentlyPlayedInfinite } from "@/features/profile/hooks/useProfileQuery";
 import { WaveformLoader } from "@/components/ui/MusicLoadingEffects";
 import { ITrack } from "@/features/track";
-import { QueueSourceType } from "@/features/player";
+import { QueueSourceType, setQueue } from "@/features/player";
+import { useAppDispatch } from "@/store/hooks";
 
-const TrackListModule = import("@/features/track/components/TrackList");
 const TrackListLazy = lazy(() =>
-  TrackListModule.then((m) => ({ default: m.TrackList })),
+  import("@/features/track/components/TrackList").then((m) => ({
+    default: m.TrackList,
+  })),
 );
 
-// ─────────────────────────────────────────────────────────────────────────────
-// PAGE HERO — section header matching FeaturedAlbums pattern
-// Eyebrow + gradient title + divider-glow + stat badges
-// ─────────────────────────────────────────────────────────────────────────────
-const PageHero = memo(() => (
-  <header className="section-container pt-10 pb-5 sm:pt-14 sm:pb-10">
-    {/* Eyebrow — matches FeaturedAlbums */}
-    <div
-      className="flex items-center gap-2 mb-3 animate-fade-up animation-fill-both"
-      style={{ animationDelay: "40ms" }}
-    >
-      <div
-        className="flex items-center justify-center size-6 rounded-md"
-        style={{
-          background: "hsl(var(--brand-glow) / 0.12)",
-          color: "hsl(var(--brand-glow))",
-        }}
-      >
-        <History className="size-4" aria-hidden="true" />
+const PageHero = memo(
+  ({
+    totalItems,
+    canPlay,
+    onPlayAll,
+    onShuffle,
+  }: {
+    totalItems: number;
+    canPlay: boolean;
+    onPlayAll: () => void;
+    onShuffle: () => void;
+  }) => (
+    <header className="section-container pt-8 pb-6 sm:pt-12 sm:pb-8">
+      <div className="mb-4">
+        <Button
+          asChild
+          variant="ghost"
+          size="sm"
+          className="rounded-full gap-1.5 text-muted-foreground hover:text-foreground -ml-2"
+        >
+          <Link to={CLIENT_PATHS.PROFILE}>
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Quay lại hồ sơ
+          </Link>
+        </Button>
       </div>
-      <span
-        className="text-overline"
-        style={{ color: "hsl(var(--brand-glow))" }}
-      >
-        History
-      </span>
-    </div>
-    {/* Title */}
-    <h1
-      className="text-display-xl text-primary mb-2 animate-fade-up animation-fill-both"
-      style={{ animationDelay: "60ms" }}
-      id="album-page-heading"
-    >
-      Lịch sử Nghe nhạc
-    </h1>
-    {/* Subtitle */}
-    <p
-      className={cn(
-        "text-section-subtitle hidden sm:block mb-5",
-        "animate-fade-up animation-fill-both",
-      )}
-      style={{ animationDelay: "90ms" }}
-    >
-      Lịch sử nghe nhạc của bạn.
-    </p>
 
-    {/* Animated brand divider — .divider-glow token */}
-    <div
-      className="divider-glow animate-fade-up animation-fill-both"
-      style={{ animationDelay: "100ms", maxWidth: "32rem" }}
-    />
-  </header>
-));
+      <div className="flex items-center gap-2 mb-3 animate-fade-up animation-fill-both">
+        <div className="flex items-center justify-center size-7 rounded-lg bg-primary/12 text-primary border border-primary/20">
+          <History className="size-4" aria-hidden="true" />
+        </div>
+        <span className="text-overline text-primary">Lịch sử</span>
+        {totalItems > 0 && (
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono tabular-nums font-bold bg-surface-2 text-muted-foreground border border-border/60">
+            {totalItems.toLocaleString("vi-VN")} bài hát đã nghe
+          </span>
+        )}
+      </div>
+
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-2">
+          <h1
+            className="text-display-xl font-display text-foreground animate-fade-up animation-fill-both"
+            id="history-page-heading"
+          >
+            Lịch sử nghe nhạc
+          </h1>
+          <p className="text-sm sm:text-base text-muted-foreground">
+            Tất cả bài hát bạn vừa thưởng thức gần đây, sắp xếp từ mới nhất.
+          </p>
+        </div>
+
+        {canPlay && (
+          <div className="flex items-center gap-2.5 shrink-0">
+            <Button
+              type="button"
+              onClick={onPlayAll}
+              className="rounded-full font-bold shadow-brand gap-2 px-5"
+            >
+              <Play className="size-4 fill-current" aria-hidden="true" />
+              Phát tất cả
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onShuffle}
+              className="rounded-full font-semibold border-border/70 gap-2"
+            >
+              <Shuffle className="size-4" aria-hidden="true" />
+              Trộn bài
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <div className={cn("divider-glow mt-6")} style={{ maxWidth: "32rem" }} />
+    </header>
+  ),
+);
 PageHero.displayName = "PageHero";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ALBUM PAGE
-// ─────────────────────────────────────────────────────────────────────────────
 const TrackHistoryPage: React.FC = () => {
+  const dispatch = useAppDispatch();
+  const isOnline = useOnlineStatus();
+  const onBack = useSmartBack();
+
   const {
     data: tracksData,
     isLoading: isLoadingTracks,
@@ -98,14 +128,50 @@ const TrackHistoryPage: React.FC = () => {
     () => tracksData?.totalItems ?? 0,
     [tracksData?.totalItems],
   );
-  const TrackIds = useMemo(() => allTracks.map((t) => t._id), [allTracks]);
-  /** Read prefers-reduced-motion once at orchestrator level, pass down */
+  const trackIds = useMemo(() => allTracks.map((t) => t._id), [allTracks]);
 
-  /** Stable retry — prevents ErrorState from re-rendering on unrelated state */
   const handleRetry = useCallback(() => refetchTracks?.(), [refetchTracks]);
+
+  const handlePlayAll = useCallback(() => {
+    if (!allTracks.length) return;
+    dispatch(
+      setQueue({
+        trackIds,
+        initialMetadata: allTracks,
+        startIndex: 0,
+        isShuffling: false,
+        source: {
+          id: "recently-played",
+          type: "recentlyPlayed" as QueueSourceType,
+          title: "Lịch sử nghe nhạc",
+          url: CLIENT_PATHS.TRACK_HISTORY,
+        },
+      }),
+    );
+  }, [allTracks, trackIds, dispatch]);
+
+  const handleShuffle = useCallback(() => {
+    if (!allTracks.length) return;
+    const randomStart = Math.floor(Math.random() * allTracks.length);
+    dispatch(
+      setQueue({
+        trackIds,
+        initialMetadata: allTracks,
+        startIndex: randomStart,
+        isShuffling: true,
+        source: {
+          id: "recently-played",
+          type: "recentlyPlayed" as QueueSourceType,
+          title: "Lịch sử nghe nhạc",
+          url: CLIENT_PATHS.TRACK_HISTORY,
+        },
+      }),
+    );
+  }, [allTracks, trackIds, dispatch]);
+
   const trackListProps = useMemo(
     () => ({
-      allTrackIds: TrackIds,
+      allTrackIds: trackIds,
       tracks: allTracks,
       totalItems,
       isLoading: isLoadingTracks,
@@ -118,11 +184,11 @@ const TrackHistoryPage: React.FC = () => {
         id: "recently-played",
         type: "recentlyPlayed" as QueueSourceType,
         title: "Nghe gần đây",
-        url: `/tracks/history`,
+        url: CLIENT_PATHS.TRACK_HISTORY,
       },
     }),
     [
-      TrackIds,
+      trackIds,
       allTracks,
       totalItems,
       isLoadingTracks,
@@ -133,24 +199,12 @@ const TrackHistoryPage: React.FC = () => {
       refetchTracks,
     ],
   );
-  const hasResults = allTracks.length > 0;
-  const onBack = useSmartBack();
-  const isOffline = !navigator.onLine;
 
-  // Deep Error
-  if (isError && !hasResults) {
+  const hasResults = allTracks.length > 0;
+
+  if (!isOnline && !hasResults) {
     return (
-      <>
-        <div className="section-container space-y-6 sm:space-y-8 pt-4 pb-4">
-          <QueryErrorResult error={tracksError} onRetry={handleRetry} />
-        </div>
-      </>
-    );
-  }
-  // Offline
-  if (isOffline) {
-    return (
-      <div className="section-container space-y-6 sm:space-y-8 pt-4 pb-4">
+      <div className="section-container space-y-6 pt-6 pb-16">
         <MusicResult
           variant="error-network"
           onRetry={handleRetry}
@@ -160,37 +214,54 @@ const TrackHistoryPage: React.FC = () => {
     );
   }
 
+  if (isError && !hasResults) {
+    return (
+      <div className="section-container space-y-6 pt-6 pb-16">
+        <QueryErrorResult error={tracksError} onRetry={handleRetry} />
+      </div>
+    );
+  }
+
   return (
     <div className="relative min-h-screen pb-28">
       <SectionAmbient />
-      {/* ══ HERO HEADER ══ */}
-      <PageHero />
+      <PageHero
+        totalItems={totalItems}
+        canPlay={hasResults}
+        onPlayAll={handlePlayAll}
+        onShuffle={handleShuffle}
+      />
 
-      {/* ══ MAIN CONTENT ══ */}
       <main
-        className="section-container space-y-6 sm:space-y-8"
-        aria-labelledby="album-page-heading"
+        className="section-container space-y-6"
+        aria-labelledby="history-page-heading"
       >
-        {/* ── Album grid — aria-busy signals loading to AT */}
         <section
-          className="min-h-[50vh]"
-          aria-label="Danh sách album"
+          className="min-h-[45vh]"
+          aria-label="Danh sách lịch sử nghe nhạc"
           aria-busy={isLoadingTracks}
         >
-          {" "}
-          <div className="relative">
-            <AnimatePresence mode="popLayout" initial={false}>
-              <Suspense fallback={<WaveformLoader />}>
-                <TrackListLazy
-                  {...trackListProps}
-                  maxHeight="auto"
-                  moodColor={`var(--wave-2)`}
-                  skeletonCount={APP_CONFIG.PAGINATION_LIMIT} // nhiều hơn để fill viewport lúc đầu
-                  staggerAnimation={true}
-                />
-              </Suspense>
-            </AnimatePresence>
-          </div>
+          {!isLoadingTracks && !hasResults ? (
+            <MusicResult
+              variant="empty-tracks"
+              title="Chưa có lịch sử nghe nhạc"
+              description="Hãy phát một vài bài hát để hệ thống lưu lại hành trình âm nhạc của bạn."
+              action={{
+                label: "Khám phá nhạc",
+                onClick: () => onBack(),
+              }}
+            />
+          ) : (
+            <Suspense fallback={<WaveformLoader />}>
+              <TrackListLazy
+                {...trackListProps}
+                maxHeight="auto"
+                moodColor="var(--primary)"
+                skeletonCount={APP_CONFIG.PAGINATION_LIMIT}
+                staggerAnimation
+              />
+            </Suspense>
+          )}
         </section>
       </main>
     </div>

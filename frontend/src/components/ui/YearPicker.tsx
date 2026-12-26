@@ -124,7 +124,7 @@ const YearGrid = memo(
       <div
         ref={scrollRef}
         role="listbox"
-        aria-label="Select year"
+        aria-label="Chọn năm"
         className="overflow-y-auto scrollbar-thin"
         style={{ maxHeight }}
       >
@@ -224,7 +224,7 @@ export const YearPicker: React.FC<YearPickerProps> = ({
   label,
   required,
   error,
-  placeholder = "Release year",
+  placeholder = "Năm phát hành",
   disabled = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -301,10 +301,10 @@ export const YearPicker: React.FC<YearPickerProps> = ({
     return (
       <div className={cn("w-full flex flex-col gap-2", className)}>
         {label && (
-          <label className="text-[10px] font-bold uppercase text-muted-foreground/60 tracking-widest flex items-center gap-1 ml-0.5">
+          <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-widest flex items-center gap-1 ml-0.5">
             {label}
             {required && (
-              <span className="text-rose-500" aria-hidden="true">
+              <span className="text-destructive" aria-hidden="true">
                 *
               </span>
             )}
@@ -315,26 +315,26 @@ export const YearPicker: React.FC<YearPickerProps> = ({
           className={cn(
             "rounded-xl bg-card border overflow-hidden transition-all duration-200",
             error
-              ? "border-rose-500/50 ring-1 ring-rose-500/22"
-              : "border-border/60 shadow-sm",
+              ? "border-destructive/60 ring-1 ring-destructive/25"
+              : "border-border/60 shadow-xs",
           )}
         >
           {/* Panel header */}
-          <div className="flex items-center justify-between px-3 py-2 border-b border-border/40 bg-muted/18">
-            <div className="flex items-center gap-2 text-muted-foreground/60">
+          <div className="flex items-center justify-between px-3 py-2 border-b border-border/40 bg-surface-1/60">
+            <div className="flex items-center gap-2 text-muted-foreground">
               <Calendar className="size-3.5" aria-hidden="true" />
               <span className="text-[10px] font-bold uppercase tracking-widest">
-                {value ? `Selected: ${value}` : placeholder}
+                {value ? `Đã chọn: ${value}` : placeholder}
               </span>
             </div>
             {value && (
               <button
                 type="button"
                 onClick={() => onChange(undefined)}
-                className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground/55 hover:text-rose-500 transition-colors px-2 py-0.5 rounded-md hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-500/40"
+                className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-destructive transition-colors px-2 py-0.5 rounded-md hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive/40"
               >
                 <X className="size-3" aria-hidden="true" />
-                Clear
+                Xóa
               </button>
             )}
           </div>
@@ -352,10 +352,10 @@ export const YearPicker: React.FC<YearPickerProps> = ({
         {error && (
           <p
             role="alert"
-            className="text-[12px] font-semibold text-rose-500 flex items-center gap-1.5 animate-in slide-in-from-top-1 duration-200"
+            className="text-[12px] font-semibold text-destructive flex items-center gap-1.5 animate-in slide-in-from-top-1 duration-200"
           >
             <span
-              className="size-3.5 rounded-full border border-rose-500 flex items-center justify-center shrink-0 text-[9px] font-black"
+              className="size-3.5 rounded-full border border-destructive flex items-center justify-center shrink-0 text-[9px] font-black"
               aria-hidden="true"
             >
               !
@@ -372,10 +372,10 @@ export const YearPicker: React.FC<YearPickerProps> = ({
   return (
     <div className={cn("relative", className)} ref={containerRef}>
       {label && (
-        <label className="block text-[10px] font-bold uppercase text-muted-foreground/60 tracking-widest mb-1.5 ml-0.5">
+        <label className="block text-[10px] font-bold uppercase text-muted-foreground tracking-widest mb-1.5 ml-0.5">
           {label}
           {required && (
-            <span className="text-rose-500 ml-0.5" aria-hidden="true">
+            <span className="text-destructive ml-0.5" aria-hidden="true">
               *
             </span>
           )}
@@ -400,19 +400,19 @@ export const YearPicker: React.FC<YearPickerProps> = ({
               ? "border-primary/30 text-primary bg-primary/[0.05] hover:bg-primary/[0.08]"
               : "border-border/60 text-foreground/75 hover:text-foreground hover:border-border",
           disabled && "opacity-50 cursor-not-allowed pointer-events-none",
-          error && "border-rose-500/50",
+          error && "border-destructive/60",
         )}
       >
         <span className="flex items-center gap-1.5 truncate">
           <Calendar
             className={cn(
               "size-3.5 shrink-0 transition-colors",
-              value ? "text-primary" : "text-muted-foreground/55",
+              value ? "text-primary" : "text-muted-foreground",
             )}
             aria-hidden="true"
           />
           <span className="truncate">
-            {value ? `Year ${value}` : placeholder}
+            {value ? `Năm ${value}` : placeholder}
           </span>
         </span>
 
@@ -420,16 +420,16 @@ export const YearPicker: React.FC<YearPickerProps> = ({
           {value ? (
             <span
               role="button"
-              aria-label="Clear year"
+              aria-label="Xóa năm"
               onClick={handleClear}
-              className="flex items-center justify-center size-5 rounded-full text-muted-foreground/50 hover:text-rose-500 hover:bg-rose-500/10 transition-all duration-150 cursor-pointer"
+              className="flex items-center justify-center size-5 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all duration-150 cursor-pointer"
             >
               <X className="size-3.5" aria-hidden="true" />
             </span>
           ) : (
             <ChevronDown
               className={cn(
-                "size-3.5 text-muted-foreground/45 transition-transform duration-200",
+                "size-3.5 text-muted-foreground transition-transform duration-200",
                 isOpen && "rotate-180 text-primary",
               )}
               aria-hidden="true"
@@ -441,17 +441,17 @@ export const YearPicker: React.FC<YearPickerProps> = ({
       {/* Popover */}
       {isOpen && (
         <div
-          aria-label="Select release year"
+          aria-label="Chọn năm phát hành"
           className={cn(
             "absolute z-[100] top-full left-0 mt-1.5 w-56 rounded-2xl",
-            "bg-popover border border-border/60 shadow-xl shadow-black/10 overflow-hidden",
+            "bg-popover border border-border/70 shadow-floating overflow-hidden",
             "animate-in fade-in zoom-in-95 duration-150",
           )}
         >
           {/* Popover header */}
-          <div className="flex items-center justify-between px-3 py-2 border-b border-border/40 bg-muted/18">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">
-              {value ? `Selected: ${value}` : "Choose year"}
+          <div className="flex items-center justify-between px-3 py-2 border-b border-border/40 bg-surface-1/60">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+              {value ? `Đã chọn: ${value}` : "Chọn năm"}
             </span>
             {value && (
               <button
@@ -460,10 +460,10 @@ export const YearPicker: React.FC<YearPickerProps> = ({
                   onChange(undefined);
                   setIsOpen(false);
                 }}
-                className="text-[10px] font-bold text-muted-foreground/55 hover:text-rose-500 transition-colors flex items-center gap-0.5 px-1.5 py-0.5 rounded hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-500/40"
+                className="text-[10px] font-bold text-muted-foreground hover:text-destructive transition-colors flex items-center gap-0.5 px-1.5 py-0.5 rounded hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive/40"
               >
                 <X className="size-2.5" aria-hidden="true" />
-                Clear
+                Xóa
               </button>
             )}
           </div>
@@ -484,7 +484,7 @@ export const YearPicker: React.FC<YearPickerProps> = ({
               onClick={() => setIsOpen(false)}
               className="text-[11px] font-bold text-primary hover:text-primary/75 px-2 py-0.5 rounded-md hover:bg-primary/10 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40"
             >
-              Done
+              Xong
             </button>
           </div>
         </div>
@@ -493,10 +493,10 @@ export const YearPicker: React.FC<YearPickerProps> = ({
       {error && (
         <p
           role="alert"
-          className="text-[12px] font-semibold text-rose-500 flex items-center gap-1.5 mt-1.5 animate-in slide-in-from-top-1 duration-200"
+          className="text-[12px] font-semibold text-destructive flex items-center gap-1.5 mt-1.5 animate-in slide-in-from-top-1 duration-200"
         >
           <span
-            className="size-3.5 rounded-full border border-rose-500 flex items-center justify-center shrink-0 text-[9px] font-black"
+            className="size-3.5 rounded-full border border-destructive flex items-center justify-center shrink-0 text-[9px] font-black"
             aria-hidden="true"
           >
             !

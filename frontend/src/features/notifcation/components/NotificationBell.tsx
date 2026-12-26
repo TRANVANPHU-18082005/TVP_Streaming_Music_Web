@@ -1,34 +1,45 @@
-// src/features/notification/components/NotificationBell.tsx
-import { Bell } from "lucide-react";
-import { useNotificationListener } from "../hooks/useNotificationListener";
 import { useState } from "react";
+import { Bell } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useNotificationListener } from "../hooks/useNotificationListener";
 import { useNotifications } from "../hooks/useNotifications";
 import NotificationList from "./NotificationList";
 
 export const NotificationBell = () => {
-  useNotificationListener(); // Kích hoạt lắng nghe real-time
+  useNotificationListener();
   const { unreadCount, markAsRead } = useNotifications();
   const [isOpen, setIsOpen] = useState(false);
 
   const handleOpen = () => {
-    setIsOpen(!isOpen);
-    if (!isOpen && unreadCount > 0) {
-      markAsRead(); // Đánh dấu đã đọc khi mở menu
+    const next = !isOpen;
+    setIsOpen(next);
+    if (next && unreadCount > 0) {
+      markAsRead();
     }
   };
 
   return (
     <div className="relative">
       <button
+        type="button"
         onClick={handleOpen}
-        className="p-2 hover:bg-white/10 rounded-full transition relative"
+        aria-label={
+          unreadCount > 0
+            ? `Thông báo (${unreadCount} chưa đọc)`
+            : "Thông báo"
+        }
+        aria-expanded={isOpen}
+        className="relative flex items-center justify-center size-9 rounded-full hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Bell
-          size={24}
-          className={unreadCount > 0 ? "text-white" : "text-gray-400"}
+          className={cn(
+            "size-5 transition-colors",
+            unreadCount > 0 ? "text-foreground" : "text-muted-foreground",
+          )}
+          aria-hidden="true"
         />
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 bg-red-500 text-white text-[10px] w-5 h-5 flex items-center justify-center rounded-full border-2 border-[#121212] animate-pulse">
+          <span className="absolute -top-0.5 -right-0.5 bg-destructive text-destructive-foreground text-[10px] font-bold font-mono tabular-nums min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full border-2 border-background">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}
@@ -38,4 +49,5 @@ export const NotificationBell = () => {
     </div>
   );
 };
+
 export default NotificationBell;

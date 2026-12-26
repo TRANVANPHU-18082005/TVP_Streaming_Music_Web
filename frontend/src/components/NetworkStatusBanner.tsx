@@ -46,11 +46,11 @@ export function NetworkStatusBanner({ className }: { className?: string }) {
       className={cn(
         "fixed left-1/2 bottom-24 z-[70] w-[calc(100%-2rem)] max-w-md -translate-x-1/2",
         "flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm shadow-lg backdrop-blur",
-        "border-amber-500/30 bg-background/95 text-foreground",
+        "border-warning/30 bg-background/95 text-foreground",
         className,
       )}
     >
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-500">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning">
         <Icon className="size-4" aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1">

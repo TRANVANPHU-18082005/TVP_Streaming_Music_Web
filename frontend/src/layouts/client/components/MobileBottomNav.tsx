@@ -61,8 +61,8 @@ export const MobileBottomNav = memo(() => {
       aria-label="Mobile Bottom Navigation"
       className={cn(
         "fixed bottom-0 inset-x-0 z-40 md:hidden",
-        "h-16 bg-background/95 dark:bg-zinc-950/95 backdrop-blur-2xl",
-        "border-t border-border/50 shadow-[0_-8px_24px_rgba(0,0,0,0.12)]",
+        "h-16 bg-background/95 backdrop-blur-2xl",
+        "border-t border-border/60 shadow-floating",
         "flex items-center justify-around px-2",
         "pb-[env(safe-area-inset-bottom,0px)] select-none",
       )}

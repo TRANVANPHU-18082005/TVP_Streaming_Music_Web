@@ -110,56 +110,43 @@ const LIMIT_OPTIONS = [
 
 const EXPAND_PANEL_ID = "track-filter-panel";
 
-// Tag meta — mỗi filter key có màu + icon riêng
-const TAG_DEFS = {
-  status: {
-    label: "Trạng thái",
-    icon: CheckCircle2,
-    color: "hsl(var(--info))",
-  },
-  artistId: { label: "Nghệ sĩ", icon: Mic2, color: "hsl(var(--wave-1))" },
-  albumId: { label: "Album", icon: Disc, color: "hsl(var(--wave-4))" },
-  genreId: { label: "Thể loại", icon: Tag, color: "hsl(var(--wave-2))" },
-  isPublic: { label: "Công khai", icon: Eye, color: "#378ADD" },
-  isDeleted: { label: "Đã xóa", icon: Trash2, color: "#E24B4A" },
-  moodVideoId: { label: "Video cảm xúc", icon: Video, color: "#8B4513" },
-  lyricType: { label: "Lời nhạc", icon: FileText, color: "#D85A30" },
-  limit: { label: "Limit", icon: LayoutGrid, color: "#7F77DD" },
-  page: { label: "Trang", icon: BookOpen, color: "#BA7517" },
+// Tag meta — mỗi filter key dùng semantic tone token
+const TONE_MAP = {
+  primary: { icon: "text-primary", pillBg: "bg-primary/12" },
+  info: { icon: "text-info", pillBg: "bg-info/12" },
+  success: { icon: "text-success", pillBg: "bg-success/12" },
+  warning: { icon: "text-warning", pillBg: "bg-warning/12" },
+  destructive: { icon: "text-destructive", pillBg: "bg-destructive/12" },
+  muted: { icon: "text-muted-foreground", pillBg: "bg-surface-2" },
 } as const;
+
+type FilterTone = keyof typeof TONE_MAP;
+
+const TAG_DEFS: Record<string, { label: string; icon: React.ElementType; tone: FilterTone }> = {
+  status: { label: "Trạng thái", icon: CheckCircle2, tone: "info" },
+  artistId: { label: "Nghệ sĩ", icon: Mic2, tone: "primary" },
+  albumId: { label: "Album", icon: Disc, tone: "warning" },
+  genreId: { label: "Thể loại", icon: Tag, tone: "primary" },
+  isPublic: { label: "Công khai", icon: Eye, tone: "info" },
+  isDeleted: { label: "Đã xóa", icon: Trash2, tone: "destructive" },
+  moodVideoId: { label: "Mood Video", icon: Video, tone: "primary" },
+  lyricType: { label: "Lời nhạc", icon: FileText, tone: "warning" },
+  limit: { label: "Hiển thị", icon: LayoutGrid, tone: "muted" },
+  page: { label: "Trang", icon: BookOpen, tone: "muted" },
+};
 
 interface StatusOption {
   value: string;
   label: string;
-  iconColor: string;
+  tone: FilterTone;
   icon: React.ElementType;
 }
 
 const STATUS_OPTIONS: StatusOption[] = [
-  {
-    value: "ready",
-    label: "Đã xử lý",
-    iconColor: "hsl(var(--success))",
-    icon: CheckCircle2,
-  },
-  {
-    value: "processing",
-    label: "Đang xử lý",
-    iconColor: "hsl(var(--info))",
-    icon: Loader,
-  },
-  {
-    value: "pending",
-    label: "Chờ xử lý",
-    iconColor: "hsl(var(--warning))",
-    icon: Clock3,
-  },
-  {
-    value: "failed",
-    label: "Lỗi",
-    iconColor: "hsl(var(--error))",
-    icon: AlertTriangle,
-  },
+  { value: "ready", label: "Đã xử lý", tone: "success", icon: CheckCircle2 },
+  { value: "processing", label: "Đang xử lý", tone: "info", icon: Loader },
+  { value: "pending", label: "Chờ xử lý", tone: "warning", icon: Clock3 },
+  { value: "failed", label: "Lỗi", tone: "destructive", icon: AlertTriangle },
 ];
 
 const LYRIC_TYPES = [
@@ -217,24 +204,23 @@ const FilterField = memo(
   ({
     icon: Icon,
     label,
-    iconColor,
+    tone = "muted",
     children,
     adminOnly,
   }: {
     icon: React.ElementType;
     label: string;
-    iconColor?: string;
+    tone?: FilterTone;
     children: React.ReactNode;
     adminOnly?: boolean;
   }) => (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-1.5">
         <Icon
-          className="size-3 shrink-0"
-          style={iconColor ? { color: iconColor } : undefined}
+          className={cn("size-3 shrink-0", TONE_MAP[tone].icon)}
           aria-hidden="true"
         />
-        <span className="text-[11px] font-medium text-muted-foreground/70 uppercase tracking-wider">
+        <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
           {label}
         </span>
         {adminOnly && (
@@ -256,22 +242,24 @@ const ActiveFilterTag = memo(
   ({
     label,
     value,
-    color,
+    tone,
     icon: Icon,
     onRemove,
   }: {
     label: string;
     value: string;
-    color: string;
+    tone: FilterTone;
     icon: React.ElementType;
     onRemove: () => void;
   }) => (
-    <div className="inline-flex items-center gap-1.5 h-7 pl-2 pr-1 rounded-full border border-border/60 bg-card/70 backdrop-blur-sm animate-fade-in">
+    <div className="inline-flex items-center gap-1.5 h-7 pl-2 pr-1 rounded-full border border-border/60 bg-card/80 backdrop-blur-sm animate-fade-in">
       <span
-        className="flex items-center justify-center size-4 rounded-full shrink-0"
-        style={{ background: `${color}18` }}
+        className={cn(
+          "flex items-center justify-center size-4 rounded-full shrink-0",
+          TONE_MAP[tone].pillBg,
+        )}
       >
-        <Icon className="size-2.5" style={{ color }} aria-hidden="true" />
+        <Icon className={cn("size-2.5", TONE_MAP[tone].icon)} aria-hidden="true" />
       </span>
       <span className="text-[10px] text-muted-foreground">{label}:</span>
       <span className="text-[10px] font-semibold text-foreground max-w-[100px] truncate capitalize">
@@ -280,8 +268,8 @@ const ActiveFilterTag = memo(
       <button
         type="button"
         onClick={onRemove}
-        aria-label={`Xóa filter ${label}`}
-        className="ml-0.5 p-0.5 rounded-full text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive/40"
+        aria-label={`Xóa bộ lọc ${label}`}
+        className="ml-0.5 p-0.5 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive/40"
       >
         <X className="size-2.5" aria-hidden="true" />
       </button>
@@ -539,7 +527,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
                 value={localSearch}
                 onChange={(e) => setLocalSearch(e.target.value)}
                 placeholder="Tìm bài hát, ISRC, lời nhạc…"
-                aria-label="Search tracks"
+                aria-label="Tìm kiếm bài hát"
                 autoComplete="off"
                 spellCheck={false}
                 className={cn(
@@ -553,7 +541,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
                 <button
                   type="button"
                   onClick={handleClearSearch}
-                  aria-label="Clear search"
+                  aria-label="Xóa từ khóa tìm kiếm"
                   className="absolute right-3 top-1/2 -translate-y-1/2 z-10 p-1 rounded-full text-muted-foreground/50 hover:text-foreground hover:bg-muted/50 transition-all"
                 >
                   <X className="size-3" aria-hidden="true" />
@@ -641,7 +629,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
             ref={gridRef}
             id={EXPAND_PANEL_ID}
             role="region"
-            aria-label="Track filter options"
+            aria-label="Tùy chọn lọc bài hát"
             className={cn(
               "grid transition-[grid-template-rows] duration-300 ease-in-out",
               "border-t border-transparent",
@@ -669,7 +657,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
                   <FilterField
                     icon={CheckCircle2}
                     label="Trạng thái"
-                    iconColor="hsl(var(--info))"
+                    tone="info"
                   >
                     <Select
                       value={params.status || "all"}
@@ -684,8 +672,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
                           <SelectItem key={opt.value} value={opt.value}>
                             <span className="flex items-center gap-2">
                               <opt.icon
-                                className="size-3.5 shrink-0"
-                                style={{ color: opt.iconColor }}
+                                className={cn("size-3.5 shrink-0", TONE_MAP[opt.tone].icon)}
                                 aria-hidden="true"
                               />
                               {opt.label}
@@ -701,7 +688,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
                 <FilterField
                   icon={Mic2}
                   label="Nghệ sĩ"
-                  iconColor="hsl(var(--wave-1))"
+                  tone="primary"
                 >
                   <FilterDropdown
                     isActive={!!params.artistId}
@@ -716,7 +703,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
                       "w-full h-9 text-sm font-normal px-3 justify-start rounded-lg border-border/60",
                       "bg-background/80 shadow-raised transition-all",
                       "hover:border-border focus:ring-1 focus:ring-primary/30",
-                      params.artistId && "border-brand-300/50",
+                      params.artistId && "border-primary/50",
                     )}
                   >
                     <div className="p-1">
@@ -735,7 +722,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
                 <FilterField
                   icon={Disc}
                   label="Album"
-                  iconColor="hsl(var(--wave-4))"
+                  tone="warning"
                 >
                   <FilterDropdown
                     isActive={!!params.albumId}
@@ -768,7 +755,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
                 <FilterField
                   icon={Tag}
                   label="Thể loại"
-                  iconColor="hsl(var(--wave-2))"
+                  tone="primary"
                 >
                   <FilterDropdown
                     isActive={!!params.genreId}
@@ -783,7 +770,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
                       "w-full h-9 text-sm font-normal px-3 justify-start rounded-lg border-border/60",
                       "bg-background/80 shadow-raised transition-all",
                       "hover:border-border focus:ring-1 focus:ring-primary/30",
-                      params.genreId && "border-pink-500/40",
+                      params.genreId && "border-primary/40",
                     )}
                   >
                     <div className="p-1">
@@ -801,9 +788,9 @@ export const TrackFilters = memo<TrackFiltersProps>(
                 </FilterField>
                 {/* ── 8. moodVideoId (user + admin) */}
                 <FilterField
-                  icon={Tag}
+                  icon={Video}
                   label="Mood Video"
-                  iconColor="hsl(var(--wave-2))"
+                  tone="primary"
                 >
                   <div className="p-1">
                     <Suspense fallback={<SelectorFallback />}>
@@ -821,7 +808,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
                 <FilterField
                   icon={FileText}
                   label="Lời nhạc"
-                  iconColor="#D85A30"
+                  tone="warning"
                 >
                   <Select
                     value={params.lyricType || "all"}
@@ -858,7 +845,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
                       min={1}
                       value={params.page ?? 1}
                       onChange={handlePageChange}
-                      aria-label="Page number"
+                      aria-label="Số trang"
                       className={cn(
                         "w-20 h-9 px-3 text-sm text-center rounded-lg",
                         "border border-border/60 bg-background/80",
@@ -877,7 +864,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
                   <FilterField
                     icon={Eye}
                     label="Công khai"
-                    iconColor="#378ADD"
+                    tone="info"
                     adminOnly
                   >
                     <Segmented
@@ -896,8 +883,8 @@ export const TrackFilters = memo<TrackFiltersProps>(
                 {showAdminFields && (
                   <FilterField
                     icon={Trash2}
-                    label="isDeleted"
-                    iconColor="#E24B4A"
+                    label="Trạng thái xóa"
+                    tone="destructive"
                     adminOnly
                   >
                     <Segmented
@@ -930,14 +917,14 @@ export const TrackFilters = memo<TrackFiltersProps>(
 
                 // Override status icon to contextual icon
                 let icon: React.ElementType = def.icon;
-                let color: string = def.color;
+                let tone: FilterTone = def.tone;
                 if (key === "status" && params.status) {
                   const opt = STATUS_OPTIONS.find(
                     (o) => o.value === params.status,
                   );
                   if (opt) {
                     icon = opt.icon;
-                    color = opt.iconColor;
+                    tone = opt.tone;
                   }
                 }
 
@@ -946,7 +933,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
                     key={key}
                     label={def.label}
                     value={displayValue}
-                    color={color}
+                    tone={tone}
                     icon={icon}
                     onRemove={() => removeFilter(key)}
                   />
@@ -956,7 +943,7 @@ export const TrackFilters = memo<TrackFiltersProps>(
               <button
                 type="button"
                 onClick={onReset}
-                aria-label="Clear all filters"
+                aria-label="Xóa toàn bộ bộ lọc"
                 className="ml-auto h-7 px-3 gap-1.5 inline-flex items-center text-[11px] font-medium rounded-full border border-border/50 text-muted-foreground hover:text-destructive hover:border-destructive/30 hover:bg-destructive/5 transition-all"
               >
                 <Trash2 className="size-3" aria-hidden="true" />

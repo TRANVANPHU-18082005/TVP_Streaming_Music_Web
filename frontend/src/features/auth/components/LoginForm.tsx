@@ -230,7 +230,7 @@ export default function LoginForm() {
                   {requiredProviders.includes("facebook") && (
                     <a href={`${env.API_URL}/auth/facebook`} className="w-full block">
                       <Button variant="outline" size="lg" className="w-full h-12 rounded-2xl">
-                        <FaFacebook className="w-5 h-5 text-[#1877F2]" /> Tiếp tục với Facebook
+                        <FaFacebook className="w-5 h-5 text-info" /> Tiếp tục với Facebook
                       </Button>
                     </a>
                   )}
@@ -350,7 +350,7 @@ export default function LoginForm() {
                       window.location.href = `${env.API_URL}/auth/facebook`;
                     }}
                   >
-                    <FaFacebook size={18} className="text-[#1877F2]" /> Facebook
+                    <FaFacebook size={18} className="text-info" /> Facebook
                   </Button>
                   <Button
                     type="button"
