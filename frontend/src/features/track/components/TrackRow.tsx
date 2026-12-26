@@ -1,18 +1,18 @@
 import React, { memo, useCallback } from "react";
 import { Link } from "react-router-dom";
+import { EllipsisVertical } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDuration } from "@/utils/track-helper";
 import { ITrack } from "@/features/track/types";
 import ArtistDisplay from "@/features/artist/components/ArtistDisplay";
 import { TrackTitleMarquee } from "@/features/player/components/TrackTitleMarquee";
-import { useSelector } from "react-redux";
-import { selectPlayer } from "@/features/player";
+import { TrackLikeButton } from "@/features/interaction/components/LikeButton";
+import { useAppSelector } from "@/store/hooks";
+import { prefersReducedMotion } from "@/utils/playerLayout";
 
 import TrackRowShell from "./TrackRowShell";
 import PlayCell from "./PlayCell";
 import LazyImage from "./LazyImage";
-import { prefersReducedMotion } from "@/utils/playerLayout";
-import { EllipsisVertical } from "lucide-react";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
@@ -29,6 +29,7 @@ export interface TrackRowProps {
   onContextMenu?: (track: ITrack) => void;
   onNavigate?: (direction: "up" | "down") => void;
   animationDelay?: number;
+  style?: React.CSSProperties;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -38,6 +39,8 @@ export interface TrackRowProps {
 function trackRowAreEqual(prev: TrackRowProps, next: TrackRowProps): boolean {
   return (
     prev.track._id === next.track._id &&
+    prev.track.title === next.track.title &&
+    prev.track.coverImage === next.track.coverImage &&
     prev.index === next.index &&
     prev.isActive === next.isActive &&
     prev.isPlaying === next.isPlaying &&
@@ -46,18 +49,14 @@ function trackRowAreEqual(prev: TrackRowProps, next: TrackRowProps): boolean {
     prev.onSelect === next.onSelect &&
     prev.onContextMenu === next.onContextMenu &&
     prev.onNavigate === next.onNavigate &&
-    prev.animationDelay === next.animationDelay
+    prev.animationDelay === next.animationDelay &&
+    prev.style?.transform === next.style?.transform &&
+    prev.style?.height === next.style?.height
   );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TrackRow — main export
-//
-// Key decisions:
-// - Row is the primary tab stop (tabIndex=0), not individual cells
-// - Long-press triggers context menu on mobile (same path as right-click)
-// - Ctrl/Cmd+click → toggle selection, Shift+click → range selection
-// - Hover actions use hasFocused lazy mount to avoid 1000x hidden DOM nodes
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const TrackRow = memo(
@@ -72,10 +71,14 @@ export const TrackRow = memo(
     onContextMenu,
     onNavigate,
     animationDelay = 0,
+    style,
   }: TrackRowProps) => {
-    const { loadingState } = useSelector(selectPlayer);
-    const isGlobalLoading =
-      loadingState === "loading" || loadingState === "buffering";
+    const isTrackLoading = useAppSelector(
+      (s) =>
+        isActive &&
+        (s.player.loadingState === "loading" ||
+          s.player.loadingState === "buffering"),
+    );
 
     const handlePlayClick = useCallback(
       (e: React.MouseEvent) => {
@@ -84,6 +87,7 @@ export const TrackRow = memo(
       },
       [onPlay],
     );
+
     const handleMore = useCallback(
       (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -91,13 +95,19 @@ export const TrackRow = memo(
       },
       [track, onContextMenu],
     );
+
+    const artistName =
+      typeof track.artist === "string"
+        ? track.artist
+        : track.artist?.name ?? "Nghệ sĩ";
+
     const center = (
       <>
         <LazyImage
           src={track.coverImage}
           alt={track.title}
           isActive={isActive}
-          isLoading={isGlobalLoading}
+          isLoading={isTrackLoading}
           isCurrentPlaying={isPlaying && isActive}
           onClick={handlePlayClick}
         />
@@ -109,20 +119,21 @@ export const TrackRow = memo(
               title={track.title}
               mainArtist={track.artist}
               featuringArtists={track.featuringArtists}
-              className="text-sm"
-              artistClassName="text-xs"
+              className="text-sm font-semibold text-primary"
+              artistClassName="text-xs text-muted-foreground"
             />
           ) : (
             <>
               <Link
                 to={`/tracks/${track._id}`}
                 title={track.title}
+                onClick={(e) => e.stopPropagation()}
+                data-no-row-click=""
                 className={cn(
                   "block max-w-full truncate",
                   "text-sm font-medium leading-snug mb-0.5",
-                  "text-foreground/90",
-                  "group-hover:text-foreground",
-                  prefersReducedMotion ? "" : "transition-colors duration-100",
+                  "text-foreground hover:text-primary",
+                  !prefersReducedMotion && "transition-colors duration-100",
                 )}
               >
                 {track.title}
@@ -134,11 +145,9 @@ export const TrackRow = memo(
                   featuringArtists={track.featuringArtists}
                   className={cn(
                     "block truncate",
-                    "text-xs text-muted-foreground/55",
-                    "hover:text-foreground/70 hover:underline underline-offset-2",
-                    prefersReducedMotion
-                      ? ""
-                      : "transition-colors duration-100",
+                    "text-xs text-muted-foreground",
+                    "hover:text-foreground hover:underline underline-offset-2",
+                    !prefersReducedMotion && "transition-colors duration-100",
                   )}
                 />
               </div>
@@ -154,10 +163,10 @@ export const TrackRow = memo(
         title={track.album.title}
         tabIndex={-1}
         className={cn(
-          "block truncate max-w-[180px]",
-          "text-xs text-muted-foreground/50",
-          "hover:text-foreground/70 hover:underline underline-offset-2",
-          prefersReducedMotion ? "" : "transition-colors duration-100",
+          "block truncate max-w-full",
+          "text-xs text-muted-foreground",
+          "hover:text-foreground hover:underline underline-offset-2",
+          !prefersReducedMotion && "transition-colors duration-100",
         )}
         onClick={(e) => e.stopPropagation()}
         data-no-row-click=""
@@ -165,37 +174,44 @@ export const TrackRow = memo(
         {track.album.title}
       </Link>
     ) : (
-      <span className="text-xs text-muted-foreground/30 italic">Single</span>
+      <span className="text-xs text-muted-foreground/70 italic">Single</span>
     );
 
-    const actionsNode = handleMore ? (
+    const actionsNode = onContextMenu ? (
       <button
+        type="button"
         tabIndex={-1}
         aria-label={`Tùy chọn cho ${track.title}`}
         data-no-row-click=""
         className={cn(
-          "flex items-center justify-center w-8 h-8 rounded-full",
-          "text-muted-foreground/40 hover:text-foreground/70",
-          "hover:bg-muted/50",
+          "flex items-center justify-center size-8 rounded-full",
+          "text-muted-foreground hover:text-foreground",
+          "hover:bg-surface-3/80",
+          "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+          !prefersReducedMotion && "transition-colors duration-100",
         )}
         onClick={handleMore}
       >
-        <EllipsisVertical width={14} height={14} />
+        <EllipsisVertical className="size-4" aria-hidden="true" />
       </button>
     ) : null;
 
     const durationNode = (
-      <span className="text-xs tabular-nums text-muted-foreground/45 font-medium px-1">
-        {formatDuration(track.duration)}
-      </span>
+      <>
+        <TrackLikeButton
+          id={track._id}
+          className="p-1.5 hover:bg-surface-3/70 transition-colors"
+        />
+        <span className="font-mono text-xs tabular-nums text-muted-foreground font-medium w-10 text-right">
+          {formatDuration(track.duration)}
+        </span>
+      </>
     );
 
     return (
       <TrackRowShell
         id={track._id}
-        ariaLabel={`${track.title} by ${
-          typeof track.artist === "string" ? track.artist : track.artist?.name
-        }, ${formatDuration(track.duration)}`}
+        ariaLabel={`${track.title} - ${artistName}, ${formatDuration(track.duration)}`}
         index={index}
         isActive={isActive}
         isPlaying={isPlaying}
@@ -205,6 +221,7 @@ export const TrackRow = memo(
         onContextMenu={onContextMenu ? () => onContextMenu(track) : undefined}
         onNavigate={(dir) => onNavigate?.(dir)}
         animationDelay={animationDelay}
+        style={style}
         left={
           <PlayCell
             index={index}

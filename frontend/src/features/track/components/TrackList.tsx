@@ -16,16 +16,9 @@ import {
   ListChevronsUpDown,
 } from "lucide-react";
 import { shallowEqual } from "react-redux";
-import {
-  Table,
-  TableBody,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableCell,
-} from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { TrackRow } from "./TrackRow";
+import { TRACK_LIST_GRID_CLS } from "./TrackRowShell";
 import {
   setQueue,
   setIsPlaying,
@@ -36,40 +29,17 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { ITrack } from "@/features/track/types";
 import { useContextSheet } from "@/app/provider/SheetProvider";
 import { useSyncInteractionsPaged } from "@/features/interaction/hooks/useSyncInteractionsPaged";
+import { prefersReducedMotion } from "@/utils/playerLayout";
 
 // ─────────────────────────────────────────────────────────────
 // Module constants
 // ─────────────────────────────────────────────────────────────
 
-const ROW_H = 56; // px — used as estimateSize, not enforced
+const ROW_H = 60;
+const HEADER_H = 40;
 const SKELETON_BATCH = 3;
-const RESIZE_DEBOUNCE_MS = 150;
+const DEFAULT_OVERSCAN = 10;
 const SCROLL_RESTORE_KEY_PREFIX = "tracklist-scroll:";
-
-const prefersReducedMotion =
-  typeof window !== "undefined"
-    ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    : false;
-
-// Stable colgroup — same reference every render, React skips reconciliation
-// Render `col` elements as an array inside <colgroup> to avoid
-// accidental whitespace text nodes (which are invalid children of
-// <colgroup> and cause hydration errors).
-const COLGROUP = (
-  <colgroup>
-    {[
-      <col key="c-1" style={{ width: "2rem" }} />,
-      <col key="c-2" />,
-      <col
-        key="c-3"
-        style={{ width: "200px" }}
-        className="hidden md:table-column"
-      />,
-      <col key="c-4" style={{ width: "4rem" }} />,
-      <col key="c-5" style={{ width: "3rem" }} />,
-    ]}
-  </colgroup>
-);
 
 // ─────────────────────────────────────────────────────────────
 // TYPES
@@ -102,9 +72,7 @@ export interface TrackListProps {
 }
 
 // ─────────────────────────────────────────────────────────────
-// useCallbackRef — gives a stable function reference that always
-// calls the latest version of the callback without being in deps.
-// Solves the #2 problem described above (stable play handler).
+// useCallbackRef — stable ref wrapper without stale closures
 // ─────────────────────────────────────────────────────────────
 
 function useCallbackRef<T extends (...args: never[]) => unknown>(
@@ -121,96 +89,98 @@ function useCallbackRef<T extends (...args: never[]) => unknown>(
 }
 
 // ─────────────────────────────────────────────────────────────
-// TrackSkeleton — deterministic widths, no randomness
+// TrackSkeletonRow — CSS Grid, matches 60px TrackRow rhythm
 // ─────────────────────────────────────────────────────────────
 
-const TrackSkeleton = memo(({ index }: { index: number }) => {
-  const i10 = index % 10;
-  const titleW = 45 + (index % 4) * 12;
-  const artistW = 28 + (index % 3) * 10;
-  const albumW = 35 + (index % 5) * 8;
-  const opacity = Math.max(0.12, 1 - i10 * 0.08);
-  const d = (extra = 0) =>
-    prefersReducedMotion ? {} : { animationDelay: `${i10 * 55 + extra}ms` };
+const TrackSkeletonRow = memo(
+  ({ index, style }: { index: number; style?: React.CSSProperties }) => {
+    const i10 = index % 10;
+    const titleW = 42 + (index % 4) * 12;
+    const artistW = 26 + (index % 3) * 10;
+    const albumW = 38 + (index % 5) * 8;
+    const baseOpacity = Math.max(0.32, 1 - i10 * 0.06);
+    const delayStyle = (extra = 0) =>
+      prefersReducedMotion ? {} : { animationDelay: `${i10 * 50 + extra}ms` };
 
-  return (
-    <TableRow
-      aria-hidden="true"
-      className="h-14 border-b border-border/[0.05] hover:bg-transparent last:border-b-0"
-      style={{ opacity }}
-    >
-      <TableCell className="w-12 p-0">
-        <div className="flex h-14 items-center justify-center">
-          <div className="skeleton size-3 rounded-sm" style={d()} />
+    return (
+      <div
+        aria-hidden="true"
+        className={cn(
+          TRACK_LIST_GRID_CLS,
+          "h-[60px] w-full border-b border-border/30 last:border-b-0",
+        )}
+        style={{ ...style, opacity: baseOpacity }}
+      >
+        <div className="flex items-center justify-center">
+          <div
+            className="skeleton size-3.5 rounded-sm bg-surface-3"
+            style={delayStyle()}
+          />
         </div>
-      </TableCell>
-      <TableCell className="py-0 pl-1 pr-4">
-        <div className="flex items-center gap-3">
-          <div className="skeleton size-10 shrink-0 rounded-md" style={d()} />
-          <div className="flex flex-col gap-1.5 flex-1">
+
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className="skeleton size-10 shrink-0 rounded-lg bg-surface-3"
+            style={delayStyle()}
+          />
+          <div className="flex flex-col gap-1.5 flex-1 min-w-0">
             <div
-              className="skeleton h-[11px] rounded-sm"
-              style={{ width: `${titleW}%`, ...d(70) }}
+              className="skeleton h-3 rounded-full bg-surface-3"
+              style={{ width: `${titleW}%`, ...delayStyle(60) }}
             />
             <div
-              className="skeleton h-[9px] rounded-sm"
-              style={{ width: `${artistW}%`, opacity: 0.65, ...d(140) }}
+              className="skeleton h-2.5 rounded-full bg-surface-2"
+              style={{ width: `${artistW}%`, ...delayStyle(120) }}
             />
           </div>
         </div>
-      </TableCell>
-      <TableCell className="hidden md:table-cell py-0 pr-4">
-        <div
-          className="skeleton h-[9px] rounded-sm"
-          style={{ width: `${albumW}%`, opacity: 0.5, ...d(200) }}
-        />
-      </TableCell>
-      <TableCell className="py-0 pr-1">
-        <div className="flex justify-center">
+
+        <div className="hidden md:flex items-center min-w-0">
           <div
-            className="skeleton size-6 rounded-full"
-            style={{ opacity: 0.4, ...d(240) }}
+            className="skeleton h-2.5 rounded-full bg-surface-2"
+            style={{ width: `${albumW}%`, ...delayStyle(180) }}
           />
         </div>
-      </TableCell>
-      <TableCell className="py-0 pr-3">
-        <div className="flex justify-end">
+
+        <div className="flex items-center justify-end gap-2">
           <div
-            className="skeleton h-[9px] w-9 rounded-sm"
-            style={{ opacity: 0.5, ...d(280) }}
+            className="skeleton size-4 rounded-full bg-surface-2"
+            style={delayStyle(220)}
+          />
+          <div
+            className="skeleton h-2.5 w-9 rounded-full bg-surface-3"
+            style={delayStyle(250)}
           />
         </div>
-      </TableCell>
-    </TableRow>
-  );
-});
-TrackSkeleton.displayName = "TrackSkeleton";
+
+        <div className="flex items-center justify-center">
+          <div
+            className="skeleton size-6 rounded-full bg-surface-2"
+            style={delayStyle(270)}
+          />
+        </div>
+      </div>
+    );
+  },
+);
+TrackSkeletonRow.displayName = "TrackSkeletonRow";
 
 // ─────────────────────────────────────────────────────────────
 // EmptyState
 // ─────────────────────────────────────────────────────────────
 
 const EmptyState = memo(() => (
-  <TableRow className="hover:bg-transparent border-0">
-    <TableCell colSpan={5} className="p-0 border-0">
-      <div className="flex flex-col items-center justify-center gap-5 py-20 sm:py-24 animate-fade-up">
-        <div className="flex size-14 items-center justify-center rounded-2xl bg-muted/60 border border-border/40 shadow-sm">
-          <Music2
-            className="size-6 text-muted-foreground/40"
-            aria-hidden="true"
-          />
-        </div>
-        <div className="text-center space-y-1">
-          <p className="text-sm font-medium text-foreground/70">
-            Danh sách trống
-          </p>
-          <p className="text-xs text-muted-foreground/50 max-w-[200px] mx-auto leading-relaxed">
-            Chưa có bài hát nào. Hãy thêm nhạc để bắt đầu.
-          </p>
-        </div>
-      </div>
-    </TableCell>
-  </TableRow>
+  <div className="flex flex-col items-center justify-center gap-4 py-20 sm:py-24 px-4 animate-fade-up">
+    <div className="flex size-14 items-center justify-center rounded-2xl bg-surface-2 border border-border/60 shadow-sm">
+      <Music2 className="size-6 text-muted-foreground" aria-hidden="true" />
+    </div>
+    <div className="text-center space-y-1">
+      <p className="text-sm font-semibold text-foreground">Danh sách trống</p>
+      <p className="text-xs text-muted-foreground max-w-[240px] mx-auto leading-relaxed">
+        Chưa có bài hát nào. Hãy thêm nhạc để bắt đầu thưởng thức.
+      </p>
+    </div>
+  </div>
 ));
 EmptyState.displayName = "EmptyState";
 
@@ -219,128 +189,40 @@ EmptyState.displayName = "EmptyState";
 // ─────────────────────────────────────────────────────────────
 
 const ErrorState = memo(({ onRetry }: { onRetry?: () => void }) => (
-  <TableRow className="hover:bg-transparent border-0">
-    <TableCell colSpan={5} className="p-0 border-0">
-      <div className="flex flex-col items-center justify-center gap-4 py-16 animate-fade-up">
-        <div className="flex size-12 items-center justify-center rounded-xl bg-destructive/8 border border-destructive/15">
-          <AlertCircle
-            className="size-5 text-destructive/60"
-            aria-hidden="true"
-          />
-        </div>
-        <div className="text-center space-y-0.5">
-          <p className="text-sm font-medium text-foreground/80">
-            Không thể tải danh sách
-          </p>
-          <p className="text-xs text-muted-foreground/50">
-            Đã có lỗi xảy ra khi tải bài hát.
-          </p>
-        </div>
-        {onRetry && (
-          <button
-            onClick={onRetry}
-            className={cn(
-              "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg",
-              "text-xs font-medium text-foreground/70",
-              "bg-muted/80 hover:bg-muted border border-border/50",
-              "transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            )}
-          >
-            <RotateCcw className="size-3" aria-hidden="true" />
-            Thử lại
-          </button>
+  <div className="flex flex-col items-center justify-center gap-4 py-16 px-4 animate-fade-up">
+    <div className="flex size-12 items-center justify-center rounded-2xl bg-destructive/10 border border-destructive/20">
+      <AlertCircle className="size-5 text-destructive" aria-hidden="true" />
+    </div>
+    <div className="text-center space-y-1">
+      <p className="text-sm font-semibold text-foreground">
+        Không thể tải danh sách
+      </p>
+      <p className="text-xs text-muted-foreground">
+        Đã có lỗi xảy ra khi tải bài hát. Vui lòng thử lại.
+      </p>
+    </div>
+    {onRetry && (
+      <button
+        type="button"
+        onClick={onRetry}
+        className={cn(
+          "inline-flex items-center gap-1.5 px-4 py-2 rounded-xl",
+          "text-xs font-medium text-foreground",
+          "bg-surface-2 hover:bg-surface-3 border border-border/60",
+          "transition-colors duration-150",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         )}
-      </div>
-    </TableCell>
-  </TableRow>
+      >
+        <RotateCcw className="size-3.5" aria-hidden="true" />
+        Thử lại
+      </button>
+    )}
+  </div>
 ));
 ErrorState.displayName = "ErrorState";
 
 // ─────────────────────────────────────────────────────────────
-// ColumnHeaders — sticky, backdrop-blur
-// ─────────────────────────────────────────────────────────────
-
-const ColumnHeaders = memo(
-  ({
-    totalItems,
-    loadedCount,
-    selectedCount,
-  }: {
-    totalItems?: number;
-    loadedCount?: number;
-    selectedCount?: number;
-  }) => {
-    const showBadge = !!totalItems && totalItems > 0;
-    const isPartial = loadedCount != null && loadedCount < (totalItems ?? 0);
-
-    return (
-      <TableHeader>
-        <TableRow
-          className="hover:bg-transparent"
-          style={{
-            background: "transparent",
-            WebkitBackdropFilter: "blur(20px)",
-            backdropFilter: "blur(20px)",
-            borderBottom: "1px solid hsl(var(--border) / 0.18)",
-          }}
-        >
-          <TableHead className="w-12 p-0 h-9">
-            <div className="flex h-9 items-center justify-center">
-              <span className="text-[11px] font-medium text-muted-foreground/50 tabular-nums">
-                #
-              </span>
-            </div>
-          </TableHead>
-          <TableHead className="pl-1 pr-4 h-9">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-medium text-muted-foreground/60 uppercase tracking-wider">
-                Bài hát
-              </span>
-              {selectedCount != null && selectedCount > 0 ? (
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded-full tabular-nums leading-none text-[10px] font-medium bg-primary/15 text-primary/70 border border-primary/20">
-                  {selectedCount} đã chọn
-                </span>
-              ) : (
-                showBadge && (
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-full tabular-nums leading-none text-[10px] font-medium bg-primary/8 text-primary/50 border border-primary/12">
-                    {isPartial ? `${loadedCount} / ${totalItems}` : totalItems}
-                  </span>
-                )
-              )}
-            </div>
-          </TableHead>
-          <TableHead className="hidden md:table-cell pr-4 h-9">
-            <span className="text-[11px] font-medium text-muted-foreground/60 uppercase tracking-wider">
-              Album
-            </span>
-          </TableHead>
-          <TableHead className="pr-3 h-9">
-            <div className="flex items-center justify-center">
-              <Clock
-                className="size-3 text-muted-foreground/50"
-                aria-label="Thời lượng"
-              />
-            </div>
-          </TableHead>
-          <TableHead className="pr-1 h-9">
-            <div className="flex items-center justify-center">
-              <ListChevronsUpDown
-                className="size-3 text-muted-foreground/50"
-                aria-label="Tùy chọn"
-              />
-            </div>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-    );
-  },
-);
-ColumnHeaders.displayName = "ColumnHeaders";
-
-// ─────────────────────────────────────────────────────────────
-// ScrollProgressBar — RAF-driven, imperative DOM update
-// Decision: using style.transform instead of useState avoids
-// React render cycles on every scroll event (~60fps).
+// ScrollProgressBar — RAF-driven GPU transform
 // ─────────────────────────────────────────────────────────────
 
 const ScrollProgressBar = memo(
@@ -372,7 +254,7 @@ const ScrollProgressBar = memo(
       };
 
       container.addEventListener("scroll", onScroll, { passive: true });
-      update(); // Initial paint
+      update();
       return () => {
         cancelAnimationFrame(rafRef.current);
         container.removeEventListener("scroll", onScroll);
@@ -383,16 +265,13 @@ const ScrollProgressBar = memo(
 
     return (
       <div
-        className="absolute top-[39px] inset-x-0 h-px z-20 overflow-hidden"
+        className="pointer-events-none absolute bottom-0 inset-x-0 h-[2px] overflow-hidden"
         aria-hidden="true"
       >
         <div
           ref={fillRef}
-          className="h-full origin-left bg-linear-to-r from-primary/40 via-primary/70 to-primary/40"
-          style={{
-            transform: "scaleX(0)",
-            transition: "transform 80ms linear",
-          }}
+          className="h-full origin-left bg-gradient-to-r from-primary/50 via-primary to-primary/50"
+          style={{ transform: "scaleX(0)" }}
         />
       </div>
     );
@@ -401,43 +280,137 @@ const ScrollProgressBar = memo(
 ScrollProgressBar.displayName = "ScrollProgressBar";
 
 // ─────────────────────────────────────────────────────────────
+// ColumnHeaders — unified CSS Grid, sticky frosted glass
+// ─────────────────────────────────────────────────────────────
+
+const ColumnHeaders = memo(
+  ({
+    totalItems,
+    loadedCount,
+    selectedCount,
+    isFixedHeight,
+    scrollContainerRef,
+  }: {
+    totalItems?: number;
+    loadedCount?: number;
+    selectedCount?: number;
+    isFixedHeight: boolean;
+    scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  }) => {
+    const showBadge = !!totalItems && totalItems > 0;
+    const isPartial = loadedCount != null && loadedCount < (totalItems ?? 0);
+
+    return (
+      <div
+        role="rowgroup"
+        className={cn(
+          "sticky z-20 shrink-0",
+          isFixedHeight
+            ? "top-0"
+            : "top-[var(--navbar-height,64px)] rounded-t-2xl",
+          "bg-card/92 backdrop-blur-xl border-b border-border/60",
+        )}
+      >
+        <div
+          role="row"
+          className={cn(TRACK_LIST_GRID_CLS, "h-10")}
+          style={{ height: HEADER_H }}
+        >
+          <div
+            role="columnheader"
+            className="flex items-center justify-center"
+          >
+            <span className="font-mono text-[11px] font-semibold text-muted-foreground tabular-nums">
+              #
+            </span>
+          </div>
+
+          <div
+            role="columnheader"
+            className="flex items-center gap-2 min-w-0"
+          >
+            <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+              Bài hát
+            </span>
+            {selectedCount != null && selectedCount > 0 ? (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full tabular-nums leading-none text-[10px] font-semibold bg-primary/12 text-primary border border-primary/25">
+                {selectedCount} đã chọn
+              </span>
+            ) : (
+              showBadge && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full tabular-nums leading-none text-[10px] font-semibold bg-surface-2 text-muted-foreground border border-border/60">
+                  {isPartial ? `${loadedCount} / ${totalItems}` : totalItems}
+                </span>
+              )
+            )}
+          </div>
+
+          <div role="columnheader" className="hidden md:flex items-center">
+            <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+              Album
+            </span>
+          </div>
+
+          <div role="columnheader" className="flex items-center justify-end pr-2">
+            <Clock
+              className="size-3.5 text-muted-foreground"
+              aria-label="Thời lượng"
+            />
+          </div>
+
+          <div role="columnheader" className="flex items-center justify-center">
+            <ListChevronsUpDown
+              className="size-3.5 text-muted-foreground"
+              aria-label="Tùy chọn"
+            />
+          </div>
+        </div>
+
+        {isFixedHeight && (
+          <ScrollProgressBar containerRef={scrollContainerRef} />
+        )}
+      </div>
+    );
+  },
+);
+ColumnHeaders.displayName = "ColumnHeaders";
+
+// ─────────────────────────────────────────────────────────────
 // FetchingIndicator
 // ─────────────────────────────────────────────────────────────
 
 const FetchingIndicator = memo(() => (
   <div className="flex items-center justify-center gap-2 py-3 animate-fade-up">
-    <div className="flex gap-[3px] items-end h-3">
+    <div className="flex gap-[3px] items-end h-3.5" aria-hidden="true">
       {[0, 1, 2].map((i) => (
         <div
           key={i}
-          className="w-[3px] rounded-full bg-primary/40 animate-bounce"
+          className="w-[3px] rounded-full bg-primary/70 animate-bounce"
           style={{
-            height: `${8 + i * 2}px`,
-            animationDelay: prefersReducedMotion ? "0ms" : `${i * 100}ms`,
+            height: `${7 + i * 3}px`,
+            animationDelay: prefersReducedMotion ? "0ms" : `${i * 110}ms`,
             animationDuration: "0.8s",
             animationPlayState: prefersReducedMotion ? "paused" : "running",
           }}
         />
       ))}
     </div>
-    <span className="text-[11px] text-muted-foreground/50 font-medium">
-      Đang tải thêm
+    <span className="text-xs text-muted-foreground font-medium">
+      Đang tải thêm bài hát...
     </span>
   </div>
 ));
 FetchingIndicator.displayName = "FetchingIndicator";
 
 // ─────────────────────────────────────────────────────────────
-// VirtualTableBody — isolated memo to prevent full-list re-render
-// when only player state (activeId / isPlaying) changes.
-// Custom areEqual checks each prop explicitly.
+// VirtualTrackRows — GPU translate3d absolute positioning
 // ─────────────────────────────────────────────────────────────
 
-interface VirtualTableBodyProps {
+interface VirtualTrackRowsProps {
   virtualItems: ReturnType<
     ReturnType<typeof useVirtualizer>["getVirtualItems"]
   >;
-  totalVirtualH: number;
+  scrollMargin: number;
   tracks: ITrack[];
   activeId: string | null;
   isPlaying: boolean;
@@ -449,28 +422,29 @@ interface VirtualTableBodyProps {
   onNavigate?: (index: number, direction: "up" | "down") => void;
 }
 
-function virtualBodyAreEqual(
-  prev: VirtualTableBodyProps,
-  next: VirtualTableBodyProps,
+function virtualRowsAreEqual(
+  prev: VirtualTrackRowsProps,
+  next: VirtualTrackRowsProps,
 ) {
-  if (prev.virtualItems !== next.virtualItems) return false;
-  if (prev.totalVirtualH !== next.totalVirtualH) return false;
-  if (prev.tracks !== next.tracks) return false;
-  if (prev.activeId !== next.activeId) return false;
-  if (prev.isPlaying !== next.isPlaying) return false;
-  if (prev.selectedIds !== next.selectedIds) return false;
-  if (prev.staggerAnimation !== next.staggerAnimation) return false;
-  if (prev.onPlay !== next.onPlay) return false;
-  if (prev.onSelect !== next.onSelect) return false;
-  if (prev.onContextMenu !== next.onContextMenu) return false;
-  if (prev.onNavigate !== next.onNavigate) return false;
-  return true;
+  return (
+    prev.virtualItems === next.virtualItems &&
+    prev.scrollMargin === next.scrollMargin &&
+    prev.tracks === next.tracks &&
+    prev.activeId === next.activeId &&
+    prev.isPlaying === next.isPlaying &&
+    prev.selectedIds === next.selectedIds &&
+    prev.staggerAnimation === next.staggerAnimation &&
+    prev.onPlay === next.onPlay &&
+    prev.onSelect === next.onSelect &&
+    prev.onContextMenu === next.onContextMenu &&
+    prev.onNavigate === next.onNavigate
+  );
 }
 
-const VirtualTableBody = memo(
+const VirtualTrackRows = memo(
   ({
     virtualItems,
-    totalVirtualH,
+    scrollMargin,
     tracks,
     activeId,
     isPlaying,
@@ -480,55 +454,58 @@ const VirtualTableBody = memo(
     onSelect,
     onContextMenu,
     onNavigate,
-  }: VirtualTableBodyProps) => {
-    const first = virtualItems[0];
-    const last = virtualItems[virtualItems.length - 1];
-    const topH = first && first.start > 0 ? first.start : 0;
-    const botH = last ? totalVirtualH - last.end : 0;
+  }: VirtualTrackRowsProps) => (
+    <>
+      {virtualItems.map((vRow) => {
+        const track = tracks[vRow.index];
+        const y = Math.max(0, vRow.start - scrollMargin);
+        const rowStyle: React.CSSProperties = {
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: "100%",
+          height: vRow.size,
+          transform: `translate3d(0, ${y}px, 0)`,
+        };
 
-    return (
-      <TableBody>
-        {topH > 0 && <tr aria-hidden="true" style={{ height: topH }} />}
-
-        {virtualItems.map((vRow) => {
-          const track = tracks[vRow.index];
-
-          if (!track) {
-            return (
-              <TrackSkeleton key={`sk-tail-${vRow.index}`} index={vRow.index} />
-            );
-          }
-
+        if (!track) {
           return (
-            <TrackRow
-              key={track._id}
-              track={track}
+            <TrackSkeletonRow
+              key={`sk-tail-${vRow.index}`}
               index={vRow.index}
-              isActive={activeId === track._id}
-              isPlaying={isPlaying}
-              isSelected={selectedIds.has(track._id)}
-              onPlay={() => onPlay(track, vRow.index)}
-              onSelect={onSelect}
-              onContextMenu={onContextMenu}
-              onNavigate={
-                onNavigate ? (dir) => onNavigate(vRow.index, dir) : undefined
-              }
-              animationDelay={
-                staggerAnimation && !prefersReducedMotion
-                  ? Math.min(vRow.index * 24, 240)
-                  : 0
-              }
+              style={rowStyle}
             />
           );
-        })}
+        }
 
-        {botH > 0 && <tr aria-hidden="true" style={{ height: botH }} />}
-      </TableBody>
-    );
-  },
-  virtualBodyAreEqual,
+        return (
+          <TrackRow
+            key={track._id}
+            track={track}
+            index={vRow.index}
+            isActive={activeId === track._id}
+            isPlaying={isPlaying}
+            isSelected={selectedIds.has(track._id)}
+            onPlay={() => onPlay(track, vRow.index)}
+            onSelect={onSelect}
+            onContextMenu={onContextMenu}
+            onNavigate={
+              onNavigate ? (dir) => onNavigate(vRow.index, dir) : undefined
+            }
+            animationDelay={
+              staggerAnimation && !prefersReducedMotion
+                ? Math.min(vRow.index * 20, 200)
+                : 0
+            }
+            style={rowStyle}
+          />
+        );
+      })}
+    </>
+  ),
+  virtualRowsAreEqual,
 );
-VirtualTableBody.displayName = "VirtualTableBody";
+VirtualTrackRows.displayName = "VirtualTrackRows";
 
 // ─────────────────────────────────────────────────────────────
 // TrackList — main export
@@ -552,7 +529,7 @@ export const TrackList = memo(
     showHeader = true,
     skeletonCount = 10,
     maxHeight = "auto",
-    overscan = 6,
+    overscan = DEFAULT_OVERSCAN,
     staggerAnimation = true,
     listId = "default",
     enableSelection = false,
@@ -569,23 +546,28 @@ export const TrackList = memo(
       }),
       shallowEqual,
     );
-    /** Read prefers-reduced-motion once at orchestrator level, pass down */
+
     useSyncInteractionsPaged(tracks, "like", "track", !isLoading);
+
     // ── Local UI state ─────────────────────────────────────────
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+    const [windowScrollMargin, setWindowScrollMargin] = useState(0);
 
     const activeId = currentTrackId;
+    const outerRef = useRef<HTMLDivElement>(null);
     const scrollContainerRef = useRef<HTMLDivElement>(null);
+    const listViewportRef = useRef<HTMLDivElement>(null);
     const sentinelRef = useRef<HTMLDivElement>(null);
-    const scrollMarginRef = useRef(0);
     const lastSelectedIndexRef = useRef<number>(-1);
 
     const isFixedHeight = maxHeight !== "auto";
     const isEmpty = !isLoading && !error && tracks.length === 0;
+    const showVirtualList = !isLoading && !error && tracks.length > 0;
     const skeletonRows = isFetchingNextPage ? SKELETON_BATCH : 0;
     const virtualCount = tracks.length + skeletonRows;
+    const fixedScrollMargin = showHeader ? HEADER_H : 0;
 
-    // ── Stable data refs — track latest without causing re-renders
+    // ── Stable data refs ────────────────────────────────────────
     const trackIdsRef = useRef<string[]>([]);
     useEffect(() => {
       trackIdsRef.current = allTrackIds ?? tracks.map((t) => t._id);
@@ -596,7 +578,6 @@ export const TrackList = memo(
       tracksRef.current = tracks;
     }, [tracks]);
 
-    // Volatile player state in refs — read at call time in stable handler
     const activeIdRef = useRef(activeId);
     const isPlayingRef = useRef(isPlaying);
     useEffect(() => {
@@ -604,29 +585,58 @@ export const TrackList = memo(
       isPlayingRef.current = isPlaying;
     }, [activeId, isPlaying]);
 
-    // Keep latest source in a ref so the stable play handler can read it
     const currentSourceRef = useRef(currentSource);
     useEffect(() => {
       currentSourceRef.current = currentSource;
     }, [currentSource]);
 
-    // Keep latest prop source in a ref too (optional)
-    const sourceRef = useRef<
-      | { id: string; type: QueueSourceType; title?: string; url?: string }
-      | undefined
-    >(source);
+    const sourceRef = useRef(source);
     useEffect(() => {
       sourceRef.current = source;
     }, [source]);
 
-    // ── Scroll margin: captured once after mount ────────────────
-    useLayoutEffect(() => {
-      if (!isFixedHeight) {
-        scrollMarginRef.current = scrollContainerRef.current?.offsetTop ?? 0;
-      }
+    // ── Measure exact document-space scrollMargin (window mode) ─
+    const measureWindowScrollMargin = useCallback(() => {
+      if (isFixedHeight) return;
+      const el = listViewportRef.current ?? scrollContainerRef.current;
+      if (!el) return;
+      const next = Math.max(
+        0,
+        Math.round(el.getBoundingClientRect().top + window.scrollY),
+      );
+      setWindowScrollMargin((prev) => (Math.abs(prev - next) >= 1 ? next : prev));
     }, [isFixedHeight]);
 
-    // ── Scroll restoration ──────────────────────────────────────
+    useLayoutEffect(() => {
+      measureWindowScrollMargin();
+    }, [measureWindowScrollMargin, showVirtualList, showHeader, isLoading]);
+
+    useEffect(() => {
+      if (isFixedHeight) return;
+
+      let rafId = 0;
+      const scheduleMeasure = () => {
+        cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(measureWindowScrollMargin);
+      };
+
+      window.addEventListener("resize", scheduleMeasure, { passive: true });
+
+      let ro: ResizeObserver | undefined;
+      if (typeof ResizeObserver !== "undefined") {
+        ro = new ResizeObserver(scheduleMeasure);
+        if (document.body) ro.observe(document.body);
+        if (outerRef.current) ro.observe(outerRef.current);
+      }
+
+      return () => {
+        cancelAnimationFrame(rafId);
+        window.removeEventListener("resize", scheduleMeasure);
+        ro?.disconnect();
+      };
+    }, [isFixedHeight, measureWindowScrollMargin]);
+
+    // ── Scroll restoration (fixed-height mode) ──────────────────
     const scrollKey = `${SCROLL_RESTORE_KEY_PREFIX}${listId}`;
 
     useLayoutEffect(() => {
@@ -645,7 +655,6 @@ export const TrackList = memo(
         sessionStorage.setItem(scrollKey, String(container.scrollTop));
       };
 
-      // Save on unmount and on visibility change (tab switch, navigation)
       window.addEventListener("beforeunload", save);
       document.addEventListener("visibilitychange", save);
       return () => {
@@ -655,48 +664,39 @@ export const TrackList = memo(
       };
     }, [isFixedHeight, scrollKey]);
 
-    // ── Virtualizer ────────────────────────────────────────────
+    // ── Stable item keys ────────────────────────────────────────
+    const getItemKey = useCallback(
+      (index: number) => tracks[index]?._id ?? `sk-tail-${index}`,
+      [tracks],
+    );
+
+    // ── Virtualizers ────────────────────────────────────────────
     const fixedVirtualizer = useVirtualizer({
       count: isFixedHeight ? virtualCount : 0,
       getScrollElement: () =>
         isFixedHeight ? scrollContainerRef.current : null,
       estimateSize: () => ROW_H,
+      getItemKey,
       overscan,
+      scrollMargin: fixedScrollMargin,
       enabled: isFixedHeight,
     });
 
     const windowVirtualizer = useWindowVirtualizer({
       count: !isFixedHeight ? virtualCount : 0,
       estimateSize: () => ROW_H,
+      getItemKey,
       overscan,
-      scrollMargin: scrollMarginRef.current,
+      scrollMargin: windowScrollMargin,
       enabled: !isFixedHeight,
     });
 
     const virtualizer = isFixedHeight ? fixedVirtualizer : windowVirtualizer;
+    const activeScrollMargin = isFixedHeight
+      ? fixedVirtualizer.options.scrollMargin
+      : windowVirtualizer.options.scrollMargin;
     const virtualItems = virtualizer.getVirtualItems();
     const totalVirtualH = virtualizer.getTotalSize();
-
-    // ── Resize observer: update scroll margin for window mode ───
-    useEffect(() => {
-      if (isFixedHeight) return;
-      const container = scrollContainerRef.current;
-      if (!container || typeof ResizeObserver === "undefined") return;
-
-      let debounce: ReturnType<typeof setTimeout>;
-      const observer = new ResizeObserver(() => {
-        clearTimeout(debounce);
-        debounce = setTimeout(() => {
-          scrollMarginRef.current = container.offsetTop;
-        }, RESIZE_DEBOUNCE_MS);
-      });
-
-      observer.observe(container);
-      return () => {
-        clearTimeout(debounce);
-        observer.disconnect();
-      };
-    }, [isFixedHeight]);
 
     // ── Infinite scroll sentinel ────────────────────────────────
     const onFetchNextPageStable = useCallbackRef(onFetchNextPage);
@@ -710,22 +710,20 @@ export const TrackList = memo(
         ([entry]) => {
           if (entry?.isIntersecting) onFetchNextPageStable?.();
         },
-        { root, rootMargin: "300px", threshold: 0 },
+        { root, rootMargin: "450px", threshold: 0 },
       );
 
       observer.observe(sentinel);
       return () => observer.disconnect();
     }, [hasNextPage, isFetchingNextPage, isFixedHeight, onFetchNextPageStable]);
+
     const { openTrackSheet } = useContextSheet();
     const onContextMenu = useCallback(
       (t: ITrack) => openTrackSheet(t),
       [openTrackSheet],
     );
-    // ── STABLE play handler (key optimization) ─────────────────
-    // This function's identity NEVER changes (no deps array items that change).
-    // It reads volatile values from refs at call time.
-    // Without this pattern, every player state change recreates the callback,
-    // which propagates through memo to every visible TrackRow.
+
+    // ── Stable play handler ─────────────────────────────────────
     const handlePlayTrack = useCallback(
       (track: ITrack, index: number) => {
         if (activeIdRef.current === track._id) {
@@ -734,14 +732,9 @@ export const TrackList = memo(
           return;
         }
 
-        // Resolve index in the full id list when possible (handles paged lists)
-        const resolvedIndex =
-          trackIdsRef.current.indexOf(track._id) !== -1
-            ? trackIdsRef.current.indexOf(track._id)
-            : index;
+        const idxInAll = trackIdsRef.current.indexOf(track._id);
+        const resolvedIndex = idxInAll !== -1 ? idxInAll : index;
 
-        // If a `source` prop was provided and it matches the current player
-        // source, just jump to the index to preserve collection state/animation.
         const propSource = sourceRef.current;
         const playingSource = currentSourceRef.current;
         const isSameCollection =
@@ -756,7 +749,6 @@ export const TrackList = memo(
           return;
         }
 
-        // Default: set a fresh queue for this list, using provided source if any
         dispatch(
           setQueue({
             trackIds: trackIdsRef.current,
@@ -774,7 +766,6 @@ export const TrackList = memo(
 
         onTrackPlay?.(track, resolvedIndex);
       },
-      // Keep handler stable: only dispatch is required; state refs used for volatile values
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [dispatch],
     );
@@ -803,7 +794,6 @@ export const TrackList = memo(
               if (t) next.add(t._id);
             }
           } else {
-            // Single: clear and select one
             next.clear();
             next.add(id);
             lastSelectedIndexRef.current = idx;
@@ -815,10 +805,7 @@ export const TrackList = memo(
       [enableSelection],
     );
 
-    // ── Keyboard navigation between rows ────────────────────────
-    // Focuses the adjacent row's DOM element without scrollIntoView (virtualizer
-    // handles scroll). The virtualizer must have the target row rendered, so we
-    // scrollToIndex first if needed.
+    // ── Keyboard navigation between virtualized rows ────────────
     const handleNavigate = useCallback(
       (currentIndex: number, direction: "up" | "down") => {
         const targetIndex =
@@ -827,15 +814,19 @@ export const TrackList = memo(
 
         virtualizer.scrollToIndex(targetIndex, { align: "auto" });
 
-        // Focus after virtualizer renders the row (next frame)
-        requestAnimationFrame(() => {
-          const container = scrollContainerRef.current ?? document;
-          const rows = container.querySelectorAll<HTMLElement>(
-            "[role='row'][tabindex='0']",
+        const tryFocus = (retriesLeft: number) => {
+          const scope = listViewportRef.current ?? scrollContainerRef.current;
+          const el = scope?.querySelector<HTMLElement>(
+            `[data-track-index="${targetIndex}"]`,
           );
-          // rows are in DOM order which matches virtual item order
-          rows[targetIndex]?.focus({ preventScroll: true });
-        });
+          if (el) {
+            el.focus({ preventScroll: true });
+          } else if (retriesLeft > 0) {
+            requestAnimationFrame(() => tryFocus(retriesLeft - 1));
+          }
+        };
+
+        requestAnimationFrame(() => tryFocus(2));
       },
       [tracks.length, virtualizer],
     );
@@ -856,15 +847,16 @@ export const TrackList = memo(
       [skeletonCount],
     );
 
-    const scrollStyle = useMemo<React.CSSProperties>(
+    const scrollStyle = useMemo<React.CSSProperties | undefined>(
       () =>
         isFixedHeight
           ? {
-            maxHeight: `${maxHeight}px`,
-            overflowY: "auto",
-            overflowX: "hidden",
-          }
-          : { overflowX: "hidden" },
+              maxHeight: `${maxHeight}px`,
+              overflowY: "auto",
+              overflowX: "hidden",
+              overscrollBehavior: "contain",
+            }
+          : undefined,
       [isFixedHeight, maxHeight],
     );
 
@@ -874,15 +866,18 @@ export const TrackList = memo(
 
     return (
       <div
+        ref={outerRef}
         className={cn(
           "relative rounded-2xl flex flex-col",
-          "border border-border/40 dark:border-white/[0.07]",
+          "bg-card/80 backdrop-blur-md",
+          "border border-border/60",
           "shadow-brand-dynamic",
-          "animate-fade-up animation-fill-both",
+          isFixedHeight ? "overflow-hidden" : "overflow-x-clip",
+          !prefersReducedMotion && "animate-fade-up animation-fill-both",
         )}
         style={
           {
-            animationDelay: "80ms",
+            animationDelay: "60ms",
             "--local-shadow-color": moodColor || "hsl(var(--primary))",
           } as React.CSSProperties
         }
@@ -890,92 +885,52 @@ export const TrackList = memo(
         aria-label="Danh sách bài hát"
         aria-rowcount={totalItems || tracks.length}
       >
-        {isFixedHeight && (
-          <ScrollProgressBar containerRef={scrollContainerRef} />
-        )}
-
-        {/* ── Sticky header (outside scroll container to stay fixed) */}
-        {showHeader && (
-          <div className="px-2 pt-2 shrink-0">
-            <Table
-              className="w-full border-collapse"
-              style={{ tableLayout: "fixed" }}
-            >
-              {COLGROUP}
-              <ColumnHeaders
-                totalItems={totalItems || tracks.length}
-                loadedCount={tracks.length}
-                selectedCount={selectedIds.size}
-              />
-            </Table>
-          </div>
-        )}
-
-        {/* ── Scroll container ────────────────────────────────── */}
         <div
           ref={scrollContainerRef}
-          className={cn("px-2 pb-2 flex-1", className)}
+          className={cn("relative flex-1 min-w-0", className)}
           style={scrollStyle}
-          // Momentum scrolling on iOS
-          // @ts-expect-error — vendor prefix
-          css={{ WebkitOverflowScrolling: "touch" }}
         >
+          {/* Sticky column header inside scroll container so columns stay 100% aligned */}
+          {showHeader && (
+            <ColumnHeaders
+              totalItems={totalItems || tracks.length}
+              loadedCount={tracks.length}
+              selectedCount={selectedIds.size}
+              isFixedHeight={isFixedHeight}
+              scrollContainerRef={scrollContainerRef}
+            />
+          )}
+
           {/* CASE 1 — Initial loading skeleton */}
           {isLoading && (
-            <Table
-              className="w-full border-collapse"
-              style={{ tableLayout: "fixed" }}
-            >
-              {COLGROUP}
-              <TableBody>
-                {skeletons.map((i) => (
-                  <TrackSkeleton key={`sk-init-${i}`} index={i} />
-                ))}
-              </TableBody>
-            </Table>
+            <div role="rowgroup" className="divide-y-0">
+              {skeletons.map((i) => (
+                <TrackSkeletonRow key={`sk-init-${i}`} index={i} />
+              ))}
+            </div>
           )}
 
           {/* CASE 2 — Error */}
-          {!isLoading && !!error && (
-            <Table
-              className="w-full border-collapse"
-              style={{ tableLayout: "fixed" }}
-            >
-              {COLGROUP}
-              <TableBody>
-                <ErrorState onRetry={onRetry} />
-              </TableBody>
-            </Table>
-          )}
+          {!isLoading && !!error && <ErrorState onRetry={onRetry} />}
 
           {/* CASE 3 — Empty */}
-          {isEmpty && (
-            <Table
-              className="w-full border-collapse"
-              style={{ tableLayout: "fixed" }}
-            >
-              {COLGROUP}
-              <TableBody>
-                <EmptyState />
-              </TableBody>
-            </Table>
-          )}
+          {isEmpty && <EmptyState />}
 
-          {/* CASE 4 — Virtual list */}
-          {!isLoading && !error && tracks.length > 0 && (
+          {/* CASE 4 — GPU-accelerated virtualized rows */}
+          {showVirtualList && (
             <>
-              {/*
-               * No height on <Table> — only spacer <tr> rows drive the total
-               * scroll height. Setting height here would double-count.
-               */}
-              <Table
-                className="w-full border-collapse"
-                style={{ tableLayout: "fixed" }}
+              <div
+                ref={listViewportRef}
+                role="rowgroup"
+                className="relative w-full"
+                style={{
+                  height: totalVirtualH,
+                  contain: "layout style",
+                }}
               >
-                {COLGROUP}
-                <VirtualTableBody
+                <VirtualTrackRows
                   virtualItems={virtualItems}
-                  totalVirtualH={totalVirtualH}
+                  scrollMargin={activeScrollMargin}
                   tracks={tracks}
                   activeId={activeId}
                   isPlaying={isPlaying}
@@ -986,35 +941,38 @@ export const TrackList = memo(
                   onContextMenu={onContextMenu}
                   onNavigate={handleNavigate}
                 />
-              </Table>
+              </div>
 
-              {/* Infinite scroll trigger point */}
-              <div ref={sentinelRef} aria-hidden="true" style={{ height: 1 }} />
+              {/* Infinite scroll trigger */}
+              <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
 
               {/* Bottom status bar */}
-              <div className="flex items-center justify-center min-h-[44px]">
+              <div className="flex items-center justify-center min-h-[44px] px-3 border-t border-border/30 bg-surface-1/40 rounded-b-2xl">
                 {isFetchingNextPage && <FetchingIndicator />}
 
                 {isFetchNextPageError && !isFetchingNextPage && (
                   <button
                     type="button"
                     onClick={() => onFetchNextPage?.()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-border/50 bg-muted/80 px-3 py-1.5 text-xs font-medium text-foreground/70 hover:bg-muted"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-border/60 bg-surface-2 px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-surface-3 transition-colors"
                   >
-                    <RotateCcw className="size-3" aria-hidden="true" />
+                    <RotateCcw className="size-3.5" aria-hidden="true" />
                     Tải thêm thất bại, thử lại
                   </button>
                 )}
 
-                {!hasNextPage && !isFetchingNextPage && !isFetchNextPageError && tracks.length > 0 && (
-                  <p className="text-[11px] text-muted-foreground/30 tabular-nums font-medium">
-                    {tracks.length}
-                    {totalItems > 0 && tracks.length < totalItems
-                      ? ` / ${totalItems}`
-                      : ""}{" "}
-                    bài hát
-                  </p>
-                )}
+                {!hasNextPage &&
+                  !isFetchingNextPage &&
+                  !isFetchNextPageError &&
+                  tracks.length > 0 && (
+                    <p className="font-mono text-[11px] text-muted-foreground tabular-nums font-medium">
+                      {tracks.length}
+                      {totalItems > 0 && tracks.length < totalItems
+                        ? ` / ${totalItems}`
+                        : ""}{" "}
+                      bài hát
+                    </p>
+                  )}
               </div>
             </>
           )}

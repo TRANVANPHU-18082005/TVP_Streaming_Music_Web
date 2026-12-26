@@ -39,6 +39,8 @@ interface TrackTableProps {
   retryLyrics: (trackId: string) => void;
   retryKaraoke: (trackId: string) => void;
   retryMood: (trackId: string) => void;
+  retryAi?: (trackId: string) => void;
+  onAnalyzeAi?: (track: ITrack) => void;
 }
 
 // ─── Column header config — single source of truth ───────────────────────────
@@ -62,11 +64,11 @@ interface TrackTableProps {
 
 const EmptyState = memo(() => (
   <TableRow className="hover:bg-transparent border-none">
-    <TableCell colSpan={8} className="h-[400px] p-0">
+    <TableCell colSpan={8} className="h-[360px] p-0">
       <div className="flex flex-col items-center justify-center h-full gap-4 animate-fade-up">
         <MusicResult
           variant="empty-tracks"
-          description="Tracks hiện đang trống"
+          description="Chưa có bài hát nào"
         />
       </div>
     </TableCell>
@@ -79,60 +81,81 @@ EmptyState.displayName = "EmptyState";
 interface TrackTableHeaderProps {
   isAllSelected: boolean;
   isIndeterminate: boolean;
+  totalCount: number;
+  selectedCount: number;
   onSelectAll: (checked: boolean) => void;
 }
 
 const TrackTableHeader = memo(
-  ({ isAllSelected, isIndeterminate, onSelectAll }: TrackTableHeaderProps) => (
-    <TableHeader>
-      <TableRow className="hover:bg-transparent border-b border-border/40">
+  ({
+    isAllSelected,
+    isIndeterminate,
+    totalCount,
+    selectedCount,
+    onSelectAll,
+  }: TrackTableHeaderProps) => (
+    <TableHeader className="sticky top-0 z-10 bg-surface-1/90 backdrop-blur-xl">
+      <TableRow className="hover:bg-transparent border-b border-border/50">
         {/* Checkbox */}
         <TableHead className="w-10 pl-3 pr-1">
           <Checkbox
             checked={isAllSelected}
             data-state={isIndeterminate ? "indeterminate" : undefined}
             onCheckedChange={(val) => onSelectAll(val as boolean)}
-            aria-label="Select all tracks"
+            aria-label="Chọn tất cả bài hát"
             className="transition-transform active:scale-90"
           />
         </TableHead>
 
         {/* Index */}
         <TableHead className="w-10 text-center px-0">
-          <Hash className="size-3 mx-auto text-muted-foreground/50" />
+          <Hash className="size-3 mx-auto text-muted-foreground" aria-hidden="true" />
         </TableHead>
 
         {/* Track */}
         <TableHead className="pl-2">
-          <span className="text-[10px] font-black uppercase tracking-[0.12em] text-muted-foreground/60">
-            Track
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-muted-foreground">
+              Bài hát
+            </span>
+            {selectedCount > 0 ? (
+              <span className="inline-flex items-center rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-primary leading-none">
+                {selectedCount} đã chọn
+              </span>
+            ) : (
+              totalCount > 0 && (
+                <span className="inline-flex items-center rounded-full border border-border/60 bg-surface-2 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground leading-none">
+                  {totalCount} bài
+                </span>
+              )
+            )}
+          </div>
         </TableHead>
 
         {/* Artist */}
         <TableHead className="hidden sm:table-cell">
-          <span className="text-[10px] font-black uppercase tracking-[0.12em] text-muted-foreground/60">
-            Artist
+          <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-muted-foreground">
+            Nghệ sĩ
           </span>
         </TableHead>
 
         {/* Album */}
         <TableHead className="hidden md:table-cell">
-          <span className="text-[10px] font-black uppercase tracking-[0.12em] text-muted-foreground/60">
+          <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-muted-foreground">
             Album
           </span>
         </TableHead>
 
         {/* Status */}
         <TableHead className="w-[160px]">
-          <span className="text-[10px] font-black uppercase tracking-[0.12em] text-muted-foreground/60">
-            Status
+          <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-muted-foreground">
+            Trạng thái
           </span>
         </TableHead>
 
         {/* Duration */}
         <TableHead className="hidden lg:table-cell w-16 text-center">
-          <Clock className="size-3 mx-auto text-muted-foreground/50" />
+          <Clock className="size-3.5 mx-auto text-muted-foreground" aria-label="Thời lượng" />
         </TableHead>
 
         {/* Actions spacer */}
@@ -159,6 +182,8 @@ export const TrackTable: React.FC<TrackTableProps> = ({
   retryLyrics,
   retryKaraoke,
   retryMood,
+  retryAi,
+  onAnalyzeAi,
 }) => {
   const dispatch = useAppDispatch();
   const { currentTrackId, isPlaying } = useAppSelector((s) => s.player);
@@ -172,43 +197,41 @@ export const TrackTable: React.FC<TrackTableProps> = ({
     };
   }, [tracks.length, selectedIds.length]);
 
-  // ── Spotify-style play: toggle if active, else start queue at index ───────
+  // ── Play: toggle if active, else queue all tracks on current page at index ──
   const handlePlayTrack = useCallback(
     (track: ITrack, index: number) => {
       if (currentTrackId === track._id) {
         dispatch(setIsPlaying(!isPlaying));
       } else {
+        const ids = tracks.map((t) => t._id);
         dispatch(
           setQueue({
-            trackIds: track._id ? [track._id] : [],
-            initialMetadata: [track],
-            startIndex: index,
+            trackIds: ids,
+            initialMetadata: tracks,
+            startIndex: Math.max(0, index),
             isShuffling: false,
             source: {
-              id: track._id,
+              id: `admin-tracks-${track._id}`,
               type: "single",
               title: track.title,
-              // Tự động thêm chữ 's' vào sourceType để match với route (ví dụ: /albums/, /playlists/)
-              url: ``,
+              url: "",
             },
           }),
         );
       }
     },
-    [currentTrackId, dispatch, isPlaying],
+    [currentTrackId, dispatch, isPlaying, tracks],
   );
 
   return (
     <div
       className={cn(
-        // Container: glass card with layered shadows
         "relative w-full overflow-hidden rounded-2xl",
-        "border border-border/40",
-        "bg-card/40 backdrop-blur-md",
-        "shadow-elevated",
-        // Subtle top highlight
+        "border border-border/60",
+        "bg-card/85 backdrop-blur-md",
+        "shadow-raised",
         "before:absolute before:inset-x-0 before:top-0 before:h-px",
-        "before:bg-gradient-to-r before:from-transparent before:via-white/[0.08] before:to-transparent",
+        "before:bg-gradient-to-r before:from-transparent before:via-primary/20 before:to-transparent",
         "before:pointer-events-none before:z-10",
       )}
     >
@@ -216,6 +239,8 @@ export const TrackTable: React.FC<TrackTableProps> = ({
         <TrackTableHeader
           isAllSelected={isAllSelected}
           isIndeterminate={isIndeterminate}
+          totalCount={tracks.length}
+          selectedCount={selectedIds.length}
           onSelectAll={onSelectAll}
         />
 
@@ -240,6 +265,8 @@ export const TrackTable: React.FC<TrackTableProps> = ({
                 retryLyrics={retryLyrics}
                 retryKaraoke={retryKaraoke}
                 retryMood={retryMood}
+                retryAi={retryAi}
+                onAnalyzeAi={onAnalyzeAi}
               />
             ))
           ) : (

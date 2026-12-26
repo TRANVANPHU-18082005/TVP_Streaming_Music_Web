@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { TableCell, TableRow } from "@/components/ui/table";
+import React, { useCallback, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { LONG_PRESS_MS, prefersReducedMotion } from "@/utils/playerLayout";
+
+export const TRACK_LIST_GRID_CLS =
+  "grid grid-cols-[44px_minmax(0,1fr)_auto_40px] md:grid-cols-[44px_minmax(0,1.6fr)_minmax(0,0.9fr)_104px_40px] items-center gap-2 sm:gap-3 px-2.5 sm:px-3";
 
 interface TrackRowShellProps {
   id?: string;
@@ -15,6 +17,8 @@ interface TrackRowShellProps {
   onContextMenu?: (anchor: HTMLElement) => void;
   onNavigate?: (direction: "up" | "down") => void;
   animationDelay?: number;
+  style?: React.CSSProperties;
+  className?: string;
   left?: React.ReactNode;
   center?: React.ReactNode;
   album?: React.ReactNode;
@@ -25,25 +29,26 @@ interface TrackRowShellProps {
 export const TrackRowShell = ({
   id,
   ariaLabel,
+  index,
   isActive,
   isSelected = false,
   onPlay,
   onSelect,
   onContextMenu,
   onNavigate,
-  animationDelay = 0,
+  style,
+  className,
   left,
   center,
   album,
   actions,
   duration,
 }: TrackRowShellProps) => {
-  const rowRef = useRef<HTMLTableRowElement>(null);
-
+  const rowRef = useRef<HTMLDivElement>(null);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleRowClick = useCallback(
-    (e: React.MouseEvent<HTMLTableRowElement>) => {
+    (e: React.MouseEvent<HTMLDivElement>) => {
       const target = e.target as HTMLElement;
       if (target.closest("a, button, [role='button'], [data-no-row-click]"))
         return;
@@ -60,7 +65,7 @@ export const TrackRowShell = ({
   );
 
   const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLTableRowElement>) => {
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
       switch (e.key) {
         case "Enter":
           e.preventDefault();
@@ -87,7 +92,7 @@ export const TrackRowShell = ({
   );
 
   const handleContextMenu = useCallback(
-    (e: React.MouseEvent<HTMLTableRowElement>) => {
+    (e: React.MouseEvent<HTMLDivElement>) => {
       if (!onContextMenu) return;
       e.preventDefault();
       onContextMenu(e.currentTarget);
@@ -118,16 +123,12 @@ export const TrackRowShell = ({
     };
   }, []);
 
-  const [hasHovered, setHasHovered] = useState(false);
-  const handleMouseEnter = useCallback(() => {
-    if (!hasHovered) setHasHovered(true);
-  }, [hasHovered]);
-
   return (
-    <TableRow
+    <div
       ref={rowRef}
       data-active={isActive || undefined}
       data-selected={isSelected || undefined}
+      data-track-index={index}
       tabIndex={0}
       role="row"
       aria-label={ariaLabel}
@@ -136,43 +137,55 @@ export const TrackRowShell = ({
       onClick={handleRowClick}
       onKeyDown={handleKeyDown}
       onContextMenu={handleContextMenu}
-      onMouseEnter={handleMouseEnter}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onTouchMove={handleTouchEnd}
       className={cn(
-        "group relative h-14 cursor-pointer select-none outline-none",
-        "border-b border-border/[0.05] last:border-b-0",
+        TRACK_LIST_GRID_CLS,
+        "group relative h-[60px] w-full cursor-pointer select-none outline-none",
+        "border-b border-border/35",
         "focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset focus-visible:z-10",
-        prefersReducedMotion ? "" : "transition-colors duration-100 ease-out",
+        !prefersReducedMotion && "transition-colors duration-100 ease-out",
         isSelected
-          ? "bg-primary/[0.08] hover:bg-primary/[0.11]"
+          ? "bg-primary/10 hover:bg-primary/15"
           : isActive
-            ? "bg-primary/[0.06] hover:bg-primary/[0.09]"
-            : "hover:bg-muted/30",
+            ? "bg-primary/[0.07] hover:bg-primary/10"
+            : "hover:bg-surface-2/75",
+        className,
       )}
-      style={{ animationDelay: `${animationDelay}ms` }}
+      style={style}
     >
-      <TableCell className="w-12 p-0" role="gridcell">
-        <div className="flex h-14 items-center justify-center">{left}</div>
-      </TableCell>
+      {isActive && (
+        <span
+          aria-hidden="true"
+          className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-primary"
+        />
+      )}
 
-      <TableCell className="py-0 pl-1 pr-4" role="gridcell">
-        <div className="flex items-center gap-3 min-w-0">{center}</div>
-      </TableCell>
+      <div className="flex h-full items-center justify-center" role="gridcell">
+        {left}
+      </div>
 
-      <TableCell className="hidden md:table-cell py-0 pr-4" role="gridcell">
+      <div className="flex items-center gap-3 min-w-0" role="gridcell">
+        {center}
+      </div>
+
+      <div className="hidden md:flex items-center min-w-0" role="gridcell">
         {album}
-      </TableCell>
+      </div>
 
-      <TableCell className="py-0 pr-3" role="gridcell" data-no-row-click="">
-        <div className="flex items-center justify-end">{duration}</div>
-      </TableCell>
+      <div
+        className="flex items-center justify-end gap-2"
+        role="gridcell"
+        data-no-row-click=""
+      >
+        {duration}
+      </div>
 
-      <TableCell className="py-0 w-10 pr-3" role="gridcell">
+      <div className="flex items-center justify-center" role="gridcell">
         {actions}
-      </TableCell>
-    </TableRow>
+      </div>
+    </div>
   );
 };
 

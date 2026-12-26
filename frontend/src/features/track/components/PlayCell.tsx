@@ -1,4 +1,5 @@
 import React, { memo, useCallback } from "react";
+import { Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EqualizerBars } from "@/components/MusicVisualizer";
 import { prefersReducedMotion } from "@/utils/playerLayout";
@@ -7,7 +8,6 @@ interface PlayCellProps {
   index: number;
   isActive: boolean;
   isPlaying: boolean;
-  // Accept an optional MouseEvent so callers can receive the click event
   onPlay: (e?: React.MouseEvent) => void;
 }
 
@@ -34,6 +34,10 @@ export const PlayCell = memo(
       [onPlay],
     );
 
+    const transitionCls = prefersReducedMotion
+      ? ""
+      : "transition-[opacity,transform] duration-150 ease-out";
+
     return (
       <div
         role="button"
@@ -46,29 +50,59 @@ export const PlayCell = memo(
         onClick={handleClick}
         onKeyDown={handleKeyDown}
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "absolute text-[12px] font-medium tabular-nums leading-none pointer-events-none",
-            isActive ? "text-primary" : "text-muted-foreground/60",
-            prefersReducedMotion
-              ? showBars
-                ? "opacity-0"
-                : "opacity-100 group-hover:opacity-0"
-              : [
-                  "transition-[opacity,transform] duration-200 ease-out",
-                  showBars
-                    ? "opacity-0 scale-75"
-                    : "opacity-100 scale-100 group-hover:opacity-0 group-hover:scale-75",
-                ],
-          )}
-        >
-          {index + 1}
-        </span>
-
-        {isActive && isPlaying ? (
-          <EqualizerBars active={showBars} color="primary" bars={3} />
-        ) : null}
+        {showBars ? (
+          <>
+            <span
+              className={cn(
+                "flex items-center justify-center",
+                transitionCls,
+                "opacity-100 scale-100 group-hover:opacity-0 group-hover:scale-75 group-focus-visible:opacity-0",
+              )}
+              aria-hidden="true"
+            >
+              <EqualizerBars active color="primary" bars={3} />
+            </span>
+            <span
+              aria-hidden="true"
+              className={cn(
+                "absolute inset-0 flex items-center justify-center pointer-events-none",
+                transitionCls,
+                "opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 group-focus-visible:opacity-100",
+              )}
+            >
+              <Pause className="size-3.5 fill-current text-primary" />
+            </span>
+          </>
+        ) : (
+          <>
+            <span
+              aria-hidden="true"
+              className={cn(
+                "font-mono text-xs font-medium tabular-nums leading-none pointer-events-none",
+                isActive ? "text-primary font-semibold" : "text-muted-foreground",
+                transitionCls,
+                "opacity-100 scale-100 group-hover:opacity-0 group-hover:scale-75 group-focus-visible:opacity-0",
+              )}
+            >
+              {index + 1}
+            </span>
+            <span
+              aria-hidden="true"
+              className={cn(
+                "absolute inset-0 flex items-center justify-center pointer-events-none",
+                transitionCls,
+                "opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 group-focus-visible:opacity-100",
+              )}
+            >
+              <Play
+                className={cn(
+                  "size-3.5 fill-current ml-0.5",
+                  isActive ? "text-primary" : "text-foreground",
+                )}
+              />
+            </span>
+          </>
+        )}
       </div>
     );
   },
