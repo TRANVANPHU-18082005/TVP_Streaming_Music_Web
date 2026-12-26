@@ -14,6 +14,7 @@ import {
 } from "react";
 import {
   motion,
+  useDragControls,
   useMotionValue,
   useTransform,
   AnimatePresence,
@@ -56,7 +57,7 @@ import { ProgressBar } from "./ProgressBar";
 import { ILyricLine, ITrack } from "@/features/track";
 import { useLyrics } from "../hooks/useLyrics";
 import { usePlainLyrics } from "../hooks/usePlainLyrics";
-import { MarqueeText } from "./MarqueeText";
+import { MarqueeContent, MarqueeText } from "./MarqueeText";
 import { PlayerBackground } from "@/components/PlayerBackground";
 import { TrackLikeButton } from "@/features/interaction/components/LikeButton";
 import { EyeViewBadge } from "@/components/ui/LiveViewBadge";
@@ -956,18 +957,19 @@ interface ViewHeaderProps {
   setView: Dispatch<SetStateAction<PlayerView>>;
   setSwipeDir: Dispatch<SetStateAction<number>>;
   onCollapse: () => void;
+  onDragPointerDown?: (e: React.PointerEvent) => void;
   track: ITrack;
 }
 
 const ViewHeader = memo(
   ({
     handleMoreOptions,
-
     currentView,
     phase,
     setView,
     setSwipeDir,
     onCollapse,
+    onDragPointerDown,
   }: ViewHeaderProps) => {
     const handleViewChange = useCallback(
       (v: PlayerView) => {
@@ -979,7 +981,14 @@ const ViewHeader = memo(
     const { currentSource } = useSelector(selectPlayer);
 
     return (
-      <header className="flex items-center justify-between px-4 h-16 shrink-0 bg-transparent">
+      <header
+        onPointerDown={onDragPointerDown}
+        className="relative flex items-center justify-between px-4 h-16 shrink-0 bg-transparent touch-none lg:touch-auto"
+      >
+        <div
+          className="lg:hidden absolute top-1.5 left-1/2 -translate-x-1/2 w-10 h-1 rounded-full bg-media-fg/30 pointer-events-none"
+          aria-hidden="true"
+        />
         <button
           data-tour="fullplayer-collapse"
           onClick={onCollapse}
@@ -1204,6 +1213,8 @@ interface SwipeableViewsProps {
   showQueue: boolean;
   accentColor: string;
   toggleQueue: () => void;
+  onQueueDragStateChange: (isDragging: boolean) => void;
+  onArtworkPointerDown?: (e: React.PointerEvent) => void;
   track: ITrack;
   isPlaying: boolean;
   phase: number;
@@ -1219,6 +1230,8 @@ const SwipeableViews = memo(
     showQueue,
     accentColor,
     toggleQueue,
+    onQueueDragStateChange,
+    onArtworkPointerDown,
     loadingLyrics,
     currentTime,
     currentView,
@@ -1245,6 +1258,7 @@ const SwipeableViews = memo(
             animate="center"
             exit="exit"
             transition={SP.swipe}
+            onPointerDown={onArtworkPointerDown}
             className="absolute inset-0 flex items-center justify-center p-8 lg:p-10"
           >
             <AnimatePresence>
@@ -1369,7 +1383,11 @@ const SwipeableViews = memo(
                 </div>
               }
             >
-              <QueuePanelLazy showCloseButton onClose={toggleQueue} />
+              <QueuePanelLazy
+                showCloseButton
+                onClose={toggleQueue}
+                onDragStateChange={onQueueDragStateChange}
+              />
             </Suspense>
           </motion.div>
         )}
@@ -1410,17 +1428,28 @@ const TrackInfoRow = memo(
         <MarqueeText
           text={track.title}
           className={cn(
-            "flex-1 min-w-0 font-display font-bold tracking-tight text-media-fg",
+            "w-full min-w-0 font-display font-bold tracking-tight text-media-fg",
             size === "sm" ? "text-sm" : "text-lg",
           )}
-          speed={38}
+          speed={34}
           pauseMs={1600}
         />
-        <ArtistDisplay
-          mainArtist={track.artist}
-          featuringArtists={track.featuringArtists}
-          className="text-xs text-[var(--fp-fg-muted)] flex items-center justify-center gap-1 mt-0.5"
-        />
+        <MarqueeContent
+          className={cn(
+            "w-full min-w-0 text-xs mt-0.5",
+            size !== "sm" && "text-center",
+          )}
+          speed={30}
+          pauseMs={1800}
+        >
+          <ArtistDisplay
+            mainArtist={track.artist}
+            featuringArtists={track.featuringArtists}
+            variant="media"
+            singleLine
+            className="text-xs"
+          />
+        </MarqueeContent>
       </div>
       {phase >= 1 ? (
         <div data-tour="fullplayer-like">
@@ -1465,6 +1494,7 @@ const FullPlayerComponent = ({
   const [currentView, setCurrentView] = useState<PlayerView>("artwork");
   const [swipeDir, setSwipeDir] = useState(0);
   const [showQueue, setShowQueue] = useState(false);
+  const [isQueueDragging, setIsQueueDragging] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [isCinematic, setIsCinematic] = useState(false);
   // Keep-alive: track views đã mount, không bao giờ unmount sau lần đầu
@@ -1533,11 +1563,11 @@ const FullPlayerComponent = ({
 
   useFocusTrap(showQueue, queueSheetRef as React.RefObject<HTMLElement>);
 
-  // PERF: merged Escape handlers — let Cinematic/Sheet close first, then Queue, then FullPlayer
+  // PERF: merged Escape handlers — let Queue drag/Cinematic/Sheet block/close first, then Queue, then FullPlayer
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (isCinematic || hasActiveSheet) return;
+      if (isQueueDragging || isCinematic || hasActiveSheet) return;
       if (showQueue) {
         setShowQueue(false);
         return;
@@ -1546,7 +1576,7 @@ const FullPlayerComponent = ({
     };
     document.addEventListener("keydown", h);
     return () => document.removeEventListener("keydown", h);
-  }, [isCinematic, hasActiveSheet, showQueue, onCollapse]);
+  }, [isQueueDragging, isCinematic, hasActiveSheet, showQueue, onCollapse]);
 
   // Prefetch heavy view chunks shortly after mount to reduce latency on first open
   useEffect(() => {
@@ -1559,28 +1589,57 @@ const FullPlayerComponent = ({
     return () => clearTimeout(id);
   }, []);
 
+  const dragControls = useDragControls();
   const dragY = useMotionValue(0);
   const cardScale = useTransform(dragY, [0, 300], [1, 0.94]);
   const rimOpacity = useTransform(dragY, [0, 80, 300], [0, 0, 0.45]);
   const bgOpacity = useTransform(dragY, [0, 300], [1, 0.5]);
 
-  const handleViewSwipe = useCallback((dir: "left" | "right") => {
-    setCurrentView((cur) => {
-      const i = VIEWS.indexOf(cur);
-      if (dir === "right" && i > 0) {
-        setSwipeDir(1);
-        return VIEWS[i - 1];
+  const canSwipeCollapse =
+    !showQueue && !isCinematic && !hasActiveSheet && !isQueueDragging;
+
+  const handleCollapsePointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      if (!canSwipeCollapse) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest(
+          'button, a, input, textarea, [role="slider"], [role="tab"], [data-no-player-drag]',
+        )
+      ) {
+        return;
       }
-      if (dir === "left" && i < VIEWS.length - 1) {
-        setSwipeDir(-1);
-        return VIEWS[i + 1];
-      }
-      return cur;
-    });
-  }, []);
+      dragControls.start(e);
+    },
+    [canSwipeCollapse, dragControls],
+  );
+
+  const handleViewSwipe = useCallback(
+    (dir: "left" | "right") => {
+      if (showQueue || isQueueDragging) return;
+      setCurrentView((cur) => {
+        const i = VIEWS.indexOf(cur);
+        if (dir === "right" && i > 0) {
+          setSwipeDir(1);
+          return VIEWS[i - 1];
+        }
+        if (dir === "left" && i < VIEWS.length - 1) {
+          setSwipeDir(-1);
+          return VIEWS[i + 1];
+        }
+        return cur;
+      });
+    },
+    [showQueue, isQueueDragging],
+  );
 
   const swipeHandlers = useHorizontalSwipe(handleViewSwipe);
-  const toggleQueue = useCallback(() => setShowQueue((v) => !v), []);
+  const toggleQueue = useCallback(() => {
+    setShowQueue((v) => {
+      if (v) setIsQueueDragging(false);
+      return !v;
+    });
+  }, []);
   const toggleFocus = useCallback(() => setFocusMode((v) => !v), []);
   const toggleCinematic = useCallback(() => setIsCinematic((v) => !v), []);
   const isArtwork = currentView === "artwork";
@@ -1590,17 +1649,24 @@ const FullPlayerComponent = ({
   return (
     <motion.div
       className="fp-surface fixed inset-0 z-[60] flex flex-col h-dvh overflow-hidden select-none bg-media-bg isolate"
-      style={{ scale: cardScale, ["--fp-accent" as string]: accentColor }}
-      drag="y"
+      style={{
+        y: dragY,
+        scale: cardScale,
+        ["--fp-accent" as string]: accentColor,
+      }}
+      drag={canSwipeCollapse ? "y" : false}
+      dragListener={false}
+      dragControls={dragControls}
       dragConstraints={{ top: 0, bottom: 0 }}
       dragElastic={{ top: 0, bottom: 0.13 }}
       dragMomentum={false}
       onDragEnd={(_, info) => {
         if (
-          info.offset.y > DRAG_COLLAPSE_Y ||
-          info.velocity.y > DRAG_COLLAPSE_VY
-        )
+          canSwipeCollapse &&
+          (info.offset.y > DRAG_COLLAPSE_Y || info.velocity.y > DRAG_COLLAPSE_VY)
+        ) {
           onCollapse();
+        }
       }}
       role="dialog"
       aria-modal="true"
@@ -1638,6 +1704,7 @@ const FullPlayerComponent = ({
               setView={setCurrentView}
               setSwipeDir={setSwipeDir}
               onCollapse={onCollapse}
+              onDragPointerDown={handleCollapsePointerDown}
             />
           )}
 
@@ -1660,6 +1727,8 @@ const FullPlayerComponent = ({
             accentColor={accentColor}
             showQueue={showQueue}
             toggleQueue={toggleQueue}
+            onQueueDragStateChange={setIsQueueDragging}
+            onArtworkPointerDown={handleCollapsePointerDown}
             lyrics={lyrics}
             loadingLyrics={loading}
             currentTime={currentTime}
@@ -1732,18 +1801,26 @@ const FullPlayerComponent = ({
               className="absolute inset-0 shrink-0 px-10 pt-16 pb-6 flex flex-col"
             >
               <div className="flex items-start justify-between gap-4 mb-6">
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <MarqueeText
                     text={track.title}
-                    className="font-display text-3xl font-bold text-foreground truncate leading-tight tracking-tight"
-                    speed={38}
+                    className="font-display text-3xl font-bold text-media-fg leading-tight tracking-tight"
+                    speed={34}
                     pauseMs={1600}
                   />
-                  <ArtistDisplay
-                    mainArtist={track.artist}
-                    featuringArtists={track.featuringArtists}
-                    className="text-sm sm:text-base font-medium flex gap-1 items-center text-[var(--fp-fg-muted)] mt-1.5"
-                  />
+                  <MarqueeContent
+                    className="text-sm sm:text-base mt-1.5"
+                    speed={30}
+                    pauseMs={1800}
+                  >
+                    <ArtistDisplay
+                      mainArtist={track.artist}
+                      featuringArtists={track.featuringArtists}
+                      variant="media"
+                      singleLine
+                      className="text-sm sm:text-base font-medium"
+                    />
+                  </MarqueeContent>
                 </div>
                 {phase >= 1 ? (
                   <div className="flex justify-center gap-2">

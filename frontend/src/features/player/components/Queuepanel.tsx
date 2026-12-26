@@ -359,6 +359,8 @@ const QueueItem = memo(
               title={track.title}
               mainArtist={track.artist}
               featuringArtists={track.featuringArtists}
+              tone="media"
+              titleClassName="text-primary font-semibold"
               className="text-sm"
               artistClassName="text-xs"
             />
@@ -367,20 +369,21 @@ const QueueItem = memo(
               title={track.title}
               className={cn(
                 "truncate text-sm font-medium leading-snug mb-0.5 transition-colors duration-150",
-                "text-foreground",
+                "text-media-fg",
               )}
             >
               {track.title}
             </p>
           )}
 
-          {/* Artist name — FIX B4: was missing entirely */}
           <div className="min-w-0 truncate text-xs">
             {!isCurrent && (
               <ArtistDisplay
                 mainArtist={track.artist}
                 featuringArtists={track.featuringArtists}
-                className="hover:text-[hsl(var(--foreground))] hover:underline underline-offset-2 transition-colors duration-150 text-track-meta"
+                variant="media"
+                singleLine
+                className="text-xs"
               />
             )}
           </div>
@@ -419,21 +422,24 @@ interface DragHandleProps {
 const DragHandle = memo(
   ({ listeners, attributes, isDragging }: DragHandleProps) => (
     <button
+      type="button"
       {...listeners}
       {...attributes}
-      aria-label="Drag to reorder"
+      data-no-player-drag=""
+      aria-label="Kéo để sắp xếp"
       tabIndex={-1}
+      onClick={(e) => e.stopPropagation()}
       className={cn(
-        "flex items-center justify-center size-6 rounded-md shrink-0",
+        "flex items-center justify-center size-8 sm:size-7 rounded-lg shrink-0",
         "touch-none select-none",
-        "text-[var(--fp-fg-faint)] transition-all duration-150",
+        "text-media-fg/55 transition-all duration-150",
         isDragging
-          ? "cursor-grabbing text-[var(--fp-fg-muted)]"
-          : "cursor-grab hover:text-[var(--fp-fg)] hover:bg-[var(--fp-hover-bg)]",
+          ? "cursor-grabbing text-media-fg bg-media-fg/15"
+          : "cursor-grab hover:text-media-fg hover:bg-[var(--fp-hover-bg)] active:bg-media-fg/15",
         "-mr-1",
       )}
     >
-      <GripVertical className="size-3.5" aria-hidden="true" />
+      <GripVertical className="size-4 sm:size-3.5" aria-hidden="true" />
     </button>
   ),
 );
@@ -546,9 +552,12 @@ export const SortableQueueItem = memo(
             ? "bg-[var(--fp-active-bg)]"
             : "hover:bg-[var(--fp-hover-bg)]",
           isOverlay &&
-            "shadow-2xl ring-1 ring-[var(--fp-border)] bg-[hsl(var(--surface-2))] opacity-95 scale-[1.02]",
+            "shadow-2xl ring-1 ring-primary/40 bg-media-surface/95 opacity-95 scale-[1.02]",
         )}
-        onClick={onPlay}
+        onClick={(e) => {
+          if (isDragging) return;
+          onPlay(e);
+        }}
         role="button"
         aria-label={`${track.title} by ${track.artist?.name}${isCurrent ? " (currently playing)" : ""}`}
         tabIndex={0}
@@ -584,6 +593,8 @@ export const SortableQueueItem = memo(
               title={track.title}
               mainArtist={track.artist}
               featuringArtists={track.featuringArtists}
+              tone="media"
+              titleClassName="text-primary font-semibold"
               className="text-sm"
               artistClassName="text-xs"
             />
@@ -592,20 +603,21 @@ export const SortableQueueItem = memo(
               title={track.title}
               className={cn(
                 "truncate text-sm font-medium leading-snug mb-0.5 transition-colors duration-150",
-                "text-foreground",
+                "text-media-fg",
               )}
             >
               {track.title}
             </p>
           )}
 
-          {/* Artist name — FIX B4: was missing entirely */}
           <div className="min-w-0 truncate text-xs">
             {!isCurrent && (
               <ArtistDisplay
                 mainArtist={track.artist}
                 featuringArtists={track.featuringArtists}
-                className="hover:text-[hsl(var(--foreground))] hover:underline underline-offset-2 transition-colors duration-150 text-track-meta"
+                variant="media"
+                singleLine
+                className="text-xs"
               />
             )}
           </div>
@@ -709,6 +721,7 @@ interface UpNextDndSectionProps {
   currentTrackId: string | null;
   currentIndex: number;
   onPlay: (index: number, trackId: string) => void;
+  onDragStateChange?: (isDragging: boolean) => void;
 }
 
 const UpNextDndSection = memo(
@@ -719,6 +732,7 @@ const UpNextDndSection = memo(
     currentTrackId,
     currentIndex,
     onPlay,
+    onDragStateChange,
   }: UpNextDndSectionProps) => {
     const dispatch = useDispatch();
     const activeQueueIdsRef = useRef<string[]>([]);
@@ -757,9 +771,9 @@ const UpNextDndSection = memo(
     const playCallbacks = useStablePlayCallbacks(localEntries, onPlay);
 
     const sensors = useSensors(
-      useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+      useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
       useSensor(TouchSensor, {
-        activationConstraint: { delay: 150, tolerance: 8 },
+        activationConstraint: { delay: 100, tolerance: 8 },
       }),
       useSensor(KeyboardSensor, {
         coordinateGetter: sortableKeyboardCoordinates,
@@ -767,14 +781,27 @@ const UpNextDndSection = memo(
     );
 
     const handleDragStart = useCallback(
-      (e: DragStartEvent) => setActiveId(e.active.id),
-      [],
+      (e: DragStartEvent) => {
+        setActiveId(e.active.id);
+        onDragStateChange?.(true);
+      },
+      [onDragStateChange],
     );
-    const handleDragCancel = useCallback(() => setActiveId(null), []);
+    const handleDragCancel = useCallback(() => {
+      setActiveId(null);
+      onDragStateChange?.(false);
+    }, [onDragStateChange]);
+
+    useEffect(() => {
+      return () => {
+        onDragStateChange?.(false);
+      };
+    }, [onDragStateChange]);
 
     const handleDragEnd = useCallback(
       (event: DragEndEvent) => {
         setActiveId(null);
+        onDragStateChange?.(false);
         const { active, over } = event;
         if (!over || active.id === over.id) return;
 
@@ -792,7 +819,7 @@ const UpNextDndSection = memo(
           return reordered;
         });
       },
-      [dispatch, currentIndex],
+      [dispatch, currentIndex, onDragStateChange],
     );
 
     const sortableIds = useMemo(
@@ -899,10 +926,11 @@ UpNextDndSection.displayName = "UpNextDndSection";
 interface QueuePanelProps {
   onClose?: () => void;
   showCloseButton?: boolean;
+  onDragStateChange?: (isDragging: boolean) => void;
 }
 
 export const QueuePanel = memo(
-  ({ onClose, showCloseButton }: QueuePanelProps) => {
+  ({ onClose, showCloseButton, onDragStateChange }: QueuePanelProps) => {
     const dispatch = useDispatch();
 
     const { activeQueueIds, currentTrackId, currentIndex, isPlaying } =
@@ -1036,10 +1064,10 @@ export const QueuePanel = memo(
                 />
               </div>
               <div className="space-y-1.5">
-                <p className="text-[13px] font-semibold text-foreground/75">
+                <p className="text-[13px] font-semibold text-media-fg/85">
                   Hàng chờ trống
                 </p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-[11px] text-media-fg/60">
                   Thêm bài hát để bắt đầu
                 </p>
               </div>
@@ -1082,6 +1110,7 @@ export const QueuePanel = memo(
                     currentTrackId={currentTrackId}
                     currentIndex={currentIndex}
                     onPlay={handleItemPlay}
+                    onDragStateChange={onDragStateChange}
                   />
                 </>
               )}
